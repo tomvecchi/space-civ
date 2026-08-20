@@ -1,0 +1,27 @@
+import type { MinorPlanetCategory } from './minorPlanetClassification';
+import { MINOR_PLANET_CATEGORY_ORDER } from './minorPlanetClassification';
+
+/**
+ * Filter criteria applied to the minor-planet point cloud (see MinorPlanetField.applyFilters).
+ * Dimensions combine with AND; `categories` is itself an OR — the set of categories currently
+ * allowed through. Lives here rather than in ui/store or scene-map so both the UI layer and the
+ * renderer can depend on the shape without depending on each other. Adding a new filter dimension
+ * (e.g. once the civilisation layer needs its own) means adding a field here, a matching UI
+ * control, and a check in MinorPlanetField.applyFilters — no other wiring changes.
+ */
+export interface MinorPlanetFilterState {
+  categories: Set<MinorPlanetCategory>;
+  minDiameterKm: number;
+  maxDiameterKm: number;
+  /** Case-insensitive substring match against designation; empty string = no restriction. */
+  nameQuery: string;
+}
+
+export function createDefaultMinorPlanetFilters(): MinorPlanetFilterState {
+  return {
+    categories: new Set(MINOR_PLANET_CATEGORY_ORDER),
+    minDiameterKm: 0,
+    maxDiameterKm: Infinity,
+    nameQuery: '',
+  };
+}

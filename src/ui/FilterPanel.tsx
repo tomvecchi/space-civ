@@ -1,0 +1,186 @@
+import { useEffect, useState } from 'react';
+import type { MinorPlanetCategory } from '../data/minorPlanetClassification';
+import {
+  MINOR_PLANET_CATEGORY_COLOR,
+  MINOR_PLANET_CATEGORY_LABEL,
+  MINOR_PLANET_CATEGORY_ORDER,
+} from '../data/minorPlanetClassification';
+import { useDebouncedCallback } from './hooks/useDebouncedCallback';
+import { useAppStore } from './store';
+
+function hexColor(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
+}
+
+function formatDiameterKm(km: number): string {
+  if (km >= 100) return `${Math.round(km)} km`;
+  if (km >= 1) return `${km.toFixed(1)} km`;
+  return `${Math.round(km * 1000)} m`;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+// A dual range slider needs a discrete integer domain; steps are mapped log-scale onto the
+// dataset's real [min, max] km bounds since minor-planet diameters span sub-km to ~1000km — a
+// linear slider would put almost every object in its first percent of travel.
+const SIZE_SLIDER_STEPS = 1000;
+const MIN_LOG_DOMAIN_KM = 0.01;
+
+function toSliderStep(km: number, minKm: number, maxKm: number): number {
+  const logMin = Math.log10(Math.max(minKm, MIN_LOG_DOMAIN_KM));
+  const logMax = Math.log10(Math.max(maxKm, minKm + 1));
+  const logKm = Math.log10(Math.max(km, MIN_LOG_DOMAIN_KM));
+  const t = logMax > logMin ? (logKm - logMin) / (logMax - logMin) : 0;
+  return Math.round(clamp(t, 0, 1) * SIZE_SLIDER_STEPS);
+}
+
+function fromSliderStep(step: number, minKm: number, maxKm: number): number {
+  const logMin = Math.log10(Math.max(minKm, MIN_LOG_DOMAIN_KM));
+  const logMax = Math.log10(Math.max(maxKm, minKm + 1));
+  const t = step / SIZE_SLIDER_STEPS;
+  return Math.pow(10, logMin + t * (logMax - logMin));
+}
+
+/**
+ * Filters the minor-planet point cloud by dynamical category, diameter range, and name — replaces
+ * the old static category legend (the category checkboxes double as one, each still carrying its
+ * color swatch). Reads/writes `minorPlanetFilters` in the shared store; MapScene reacts to that
+ * state and re-applies it to MinorPlanetField, so this component only ever touches state, never
+ * the renderer directly. Adding a new filter dimension later means adding a field to
+ * MinorPlanetFilterState, a control here, and a check in MinorPlanetField.applyFilters.
+ */
+export function FilterPanel() {
+  const filters = useAppStore((state) => state.minorPlanetFilters);
+  const diameterBoundsKm = useAppStore((state) => state.minorPlanetDiameterBoundsKm);
+  const patchFilters = useAppStore((state) => state.patchMinorPlanetFilters);
+  const resetFilters = useAppStore((state) => state.resetMinorPlanetFilters);
+
+  const [nameInput, setNameInput] = useState(filters.nameQuery);
+  const commitNameQuery = useDebouncedCallback((query: string) => patchFilters({ nameQuery: query }), 150);
+
+  const boundsMinKm = diameterBoundsKm?.[0] ?? 0;
+  const boundsMaxKm = diameterBoundsKm?.[1] ?? 1000;
+
+  const [minStep, setMinStep] = useState(() => toSliderStep(filters.minDiameterKm, boundsMinKm, boundsMaxKm));
+  const [maxStep, setMaxStep] = useState(() => toSliderStep(filters.maxDiameterKm, boundsMinKm, boundsMaxKm));
+
+  // Keeps the sliders in sync when filters change from outside this component (Reset, or the
+  // dataset's real bounds arriving after load) — a normal drag's own debounced commit round-trips
+  // back through here too, but log/pow is idempotent enough that it doesn't visibly jitter.
+  useEffect(() => {
+    setMinStep(toSliderStep(filters.minDiameterKm, boundsMinKm, boundsMaxKm));
+    setMaxStep(toSliderStep(filters.maxDiameterKm, boundsMinKm, boundsMaxKm));
+  }, [filters.minDiameterKm, filters.maxDiameterKm, boundsMinKm, boundsMaxKm]);
+
+  const commitDiameterRange = useDebouncedCallback((minStepValue: number, maxStepValue: number) => {
+    patchFilters({
+      minDiameterKm: fromSliderStep(Math.min(minStepValue, maxStepValue), boundsMinKm, boundsMaxKm),
+      maxDiameterKm: fromSliderStep(Math.max(minStepValue, maxStepValue), boundsMinKm, boundsMaxKm),
+    });
+  }, 120);
+
+  const toggleCategory = (category: MinorPlanetCategory): void => {
+    const next = new Set(filters.categories);
+    if (next.has(category)) next.delete(category);
+    else next.add(category);
+    patchFilters({ categories: next });
+  };
+
+  const isActive =
+    filters.categories.size < MINOR_PLANET_CATEGORY_ORDER.length ||
+    filters.nameQuery.trim() !== '' ||
+    (diameterBoundsKm !== null && (filters.minDiameterKm > boundsMinKm || filters.maxDiameterKm < boundsMaxKm));
+
+  return (
+    <div className="map-canvas__filters">
+      <div className="map-canvas__filters-header">
+        <h3>Minor planets</h3>
+        {isActive && (
+          <button
+            type="button"
+            className="map-canvas__filters-reset"
+            onClick={() => {
+              resetFilters();
+              setNameInput('');
+            }}
+          >
+            Reset
+          </button>
+        )}
+      </div>
+
+      <input
+        type="text"
+        className="map-canvas__filters-search"
+        placeholder="Search by name…"
+        value={nameInput}
+        onChange={(event) => {
+          setNameInput(event.target.value);
+          commitNameQuery(event.target.value);
+        }}
+      />
+
+      <div className="map-canvas__filters-section">
+        <h4>Category</h4>
+        <ul className="map-canvas__filters-categories">
+          {MINOR_PLANET_CATEGORY_ORDER.map((category) => (
+            <li key={category}>
+              <label>
+                <input type="checkbox" checked={filters.categories.has(category)} onChange={() => toggleCategory(category)} />
+                <span
+                  className="map-canvas__legend-swatch"
+                  style={{ backgroundColor: hexColor(MINOR_PLANET_CATEGORY_COLOR[category]) }}
+                />
+                {MINOR_PLANET_CATEGORY_LABEL[category]}
+              </label>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="map-canvas__filters-section">
+        <h4>Size</h4>
+        {diameterBoundsKm === null ? (
+          <p className="map-canvas__filters-hint">Loading…</p>
+        ) : (
+          <>
+            <div className="map-canvas__filters-range-readout">
+              {formatDiameterKm(fromSliderStep(minStep, boundsMinKm, boundsMaxKm))} –{' '}
+              {formatDiameterKm(fromSliderStep(maxStep, boundsMinKm, boundsMaxKm))}
+            </div>
+            <label className="map-canvas__filters-range">
+              <span>Min</span>
+              <input
+                type="range"
+                min={0}
+                max={SIZE_SLIDER_STEPS}
+                value={minStep}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  setMinStep(value);
+                  commitDiameterRange(value, maxStep);
+                }}
+              />
+            </label>
+            <label className="map-canvas__filters-range">
+              <span>Max</span>
+              <input
+                type="range"
+                min={0}
+                max={SIZE_SLIDER_STEPS}
+                value={maxStep}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  setMaxStep(value);
+                  commitDiameterRange(minStep, value);
+                }}
+              />
+            </label>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,154 @@
+[
+  {
+    "id": "mercury",
+    "name": "Mercury",
+    "kind": "planet",
+    "elements": {
+      "a": 0.38709927,
+      "e": 0.20563593,
+      "iDeg": 7.00497902,
+      "omDeg": 48.33076593,
+      "wDeg": 29.12703035,
+      "ma0Deg": 174.79252722,
+      "epochJD": 2451545
+    },
+    "physical": {
+      "radiusKm": 2439.7,
+      "diameterSource": "measured"
+    },
+    "shapeType": "sphere"
+  },
+  {
+    "id": "venus",
+    "name": "Venus",
+    "kind": "planet",
+    "elements": {
+      "a": 0.72333566,
+      "e": 0.00677672,
+      "iDeg": 3.39467605,
+      "omDeg": 76.67984255,
+      "wDeg": 54.92262462999999,
+      "ma0Deg": 50.37663232,
+      "epochJD": 2451545
+    },
+    "physical": {
+      "radiusKm": 6051.8,
+      "diameterSource": "measured"
+    },
+    "shapeType": "sphere"
+  },
+  {
+    "id": "earth",
+    "name": "Earth",
+    "kind": "planet",
+    "elements": {
+      "a": 1.00000261,
+      "e": 0.01671123,
+      "iDeg": -0.00001531,
+      "omDeg": 0,
+      "wDeg": 102.93768193,
+      "ma0Deg": -2.4731102699999923,
+      "epochJD": 2451545
+    },
+    "physical": {
+      "radiusKm": 6371,
+      "diameterSource": "measured"
+    },
+    "shapeType": "sphere"
+  },
+  {
+    "id": "mars",
+    "name": "Mars",
+    "kind": "planet",
+    "elements": {
+      "a": 1.52371034,
+      "e": 0.0933941,
+      "iDeg": 1.84969142,
+      "omDeg": 49.55953891,
+      "wDeg": -73.5031685,
+      "ma0Deg": 19.390197540000003,
+      "epochJD": 2451545
+    },
+    "physical": {
+      "radiusKm": 3389.5,
+      "diameterSource": "measured"
+    },
+    "shapeType": "sphere"
+  },
+  {
+    "id": "jupiter",
+    "name": "Jupiter",
+    "kind": "planet",
+    "elements": {
+      "a": 5.202887,
+      "e": 0.04838624,
+      "iDeg": 1.30439695,
+      "omDeg": 100.47390909,
+      "wDeg": -85.74542926000001,
+      "ma0Deg": 19.66796068,
+      "epochJD": 2451545
+    },
+    "physical": {
+      "radiusKm": 69911,
+      "diameterSource": "measured"
+    },
+    "shapeType": "sphere"
+  },
+  {
+    "id": "saturn",
+    "name": "Saturn",
+    "kind": "planet",
+    "elements": {
+      "a": 9.53667594,
+      "e": 0.05386179,
+      "iDeg": 2.48599187,
+      "omDeg": 113.66242448,
+      "wDeg": -21.063546169999995,
+      "ma0Deg": -42.64463408,
+      "epochJD": 2451545
+    },
+    "physical": {
+      "radiusKm": 58232,
+      "diameterSource": "measured"
+    },
+    "shapeType": "sphere"
+  },
+  {
+    "id": "uranus",
+    "name": "Uranus",
+    "kind": "planet",
+    "elements": {
+      "a": 19.18916464,
+      "e": 0.04725744,
+      "iDeg": 0.77263783,
+      "omDeg": 74.01692503,
+      "wDeg": 96.93735127000001,
+      "ma0Deg": 142.28382821000002,
+      "epochJD": 2451545
+    },
+    "physical": {
+      "radiusKm": 25362,
+      "diameterSource": "measured"
+    },
+    "shapeType": "sphere"
+  },
+  {
+    "id": "neptune",
+    "name": "Neptune",
+    "kind": "planet",
+    "elements": {
+      "a": 30.06992276,
+      "e": 0.00859048,
+      "iDeg": 1.77004347,
+      "omDeg": 131.78422574,
+      "wDeg": -86.81946347000002,
+      "ma0Deg": -100.08479196,
+      "epochJD": 2451545
+    },
+    "physical": {
+      "radiusKm": 24622,
+      "diameterSource": "measured"
+    },
+    "shapeType": "sphere"
+  }
+]
