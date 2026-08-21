@@ -7,7 +7,13 @@ export const J2000_JD = 2451545.0;
  */
 export const GAUSSIAN_GRAVITATIONAL_CONSTANT = 0.01720209895;
 
-/** Keplerian orbital elements for a heliocentric two-body orbit, defined at a specific epoch. */
+/**
+ * Keplerian orbital elements for a two-body orbit, defined at a specific epoch. Centered on the
+ * Sun for every current planet/minor-planet, but centered on a parent planet for a moon (see
+ * `CelestialObject.parentId`) — the position `computePosition` returns is always relative to
+ * whatever body these elements are centered on, and callers combine that with the parent's own
+ * position for anything not directly orbiting the Sun.
+ */
 export interface OrbitalElements {
   /** Semi-major axis, AU */
   a: number;
@@ -23,16 +29,32 @@ export interface OrbitalElements {
   ma0Deg: number;
   /** Epoch at which ma0Deg is valid, Julian Date */
   epochJD: number;
+  /**
+   * Explicit mean motion (rad/day), used in place of deriving it from `a` via
+   * `meanMotionRadPerDay` — that derivation bakes in `GAUSSIAN_GRAVITATIONAL_CONSTANT`, which is
+   * the Sun's GM specifically, so it's only correct for a heliocentric orbit. A moon's mean motion
+   * depends on its parent planet's (much smaller) GM instead; rather than sourcing/hardcoding
+   * planetary GM values ourselves, this is set directly from the ephemeris a moon's other elements
+   * came from (JPL Horizons reports mean motion directly per-satellite — see
+   * data-pipeline/fetch-horizons-moons.ts), which already accounts for the real system mass.
+   * Unset for anything heliocentric, where the Sun-calibrated derivation is correct as-is.
+   */
+  meanMotionRadPerDayOverride?: number;
 }
 
-/** Mean motion (rad/day) for a heliocentric orbit of semi-major axis `aAU`, via Kepler's third law. */
+/** Mean motion (rad/day) for a heliocentric orbit of semi-major axis `aAU`, via Kepler's third law. Wrong for a non-heliocentric orbit — see `OrbitalElements.meanMotionRadPerDayOverride`. */
 export function meanMotionRadPerDay(aAU: number): number {
   return GAUSSIAN_GRAVITATIONAL_CONSTANT / Math.pow(aAU, 1.5);
 }
 
-/** Orbital period (days) for a heliocentric orbit of semi-major axis `aAU`: one full revolution at the mean motion above (T = 2π / n). */
-export function orbitalPeriodDays(aAU: number): number {
-  return (2 * Math.PI) / meanMotionRadPerDay(aAU);
+/** This orbit's mean motion (rad/day) — `meanMotionRadPerDayOverride` if set, else derived from `a` assuming a heliocentric orbit. */
+export function orbitMeanMotionRadPerDay(elements: OrbitalElements): number {
+  return elements.meanMotionRadPerDayOverride ?? meanMotionRadPerDay(elements.a);
+}
+
+/** Orbital period (days) for `elements`: one full revolution at its mean motion (T = 2π / n). */
+export function orbitalPeriodDays(elements: OrbitalElements): number {
+  return (2 * Math.PI) / orbitMeanMotionRadPerDay(elements);
 }
 
 /**

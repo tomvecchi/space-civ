@@ -219,6 +219,12 @@ body {
   accent-color: #7c8bf0;
 }
 
+.map-canvas__filters-count {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #6b7280;
+}
+
 .inspector-sidebar {
   display: flex;
   flex-direction: column;

@@ -25,6 +25,8 @@ export interface CelestialObject {
   elements: OrbitalElements;
   physical: PhysicalProperties;
   shapeType: ShapeType;
+  /** `id` of the body this one orbits, for anything not heliocentric — currently only moons, set to their parent planet's id. `elements` is centered on this body (see OrbitalElements), and a heliocentric position needs the parent's own position added to it. Undefined for anything heliocentric (planets, minor planets). */
+  parentId?: string;
 }
 
 /**
@@ -40,8 +42,25 @@ export interface InspectableObject {
   kind: CelestialKind;
   shapeType: ShapeType;
   physical: PhysicalProperties;
-  /** Present whenever the object's orbit is known (every current kind is heliocentric — a future planet-orbiting moon would need its own AU-vs-km display handling wherever this is read). */
+  /** Present whenever the object's orbit is known. Heliocentric for a planet/minor planet, but relative to a parent planet for a moon (see CelestialObject.parentId) — callers that display this (e.g. the inspector) branch on `kind` to show AU vs. km accordingly. */
   orbit?: OrbitalElements;
+}
+
+/**
+ * One entry of public/data/minor-moons.json (see data-pipeline/build-minor-moons.ts) — every
+ * satellite of a gas giant not curated into moons.json as one of the 20 "major" ones. Deliberately
+ * not a CelestialObject: there are hundreds of these, rendered as a point cloud (MinorMoonField)
+ * rather than individual sprites, so they don't need an `id` (buffer index serves that role, same
+ * as MinorPlanetField) or a `shapeType` (always a plain sphere at this level of detail).
+ */
+export interface MinorMoonRecord {
+  name: string;
+  /** `id` of the parent planet this moon orbits — same role as CelestialObject.parentId. */
+  parentId: string;
+  /** Relative to the parent planet, same convention as a major moon's CelestialObject.elements. */
+  elements: OrbitalElements;
+  radiusKm: number;
+  diameterSource: 'measured' | 'estimated';
 }
 
 export function toInspectable(object: CelestialObject): InspectableObject {

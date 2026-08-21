@@ -205,21 +205,26 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
   /**
    * Recomputes the `filterMask` attribute against the given filter state — O(count), so cheap
    * enough for tens of thousands of points on every filter-panel change but deliberately not
-   * something to call every frame.
+   * something to call every frame. Returns how many points passed, for the filter panel's "X of Y
+   * shown" count — cheap to tally in the same pass rather than a separate O(count) sum afterward.
    */
-  applyFilters(filters: MinorPlanetFilterState): void {
+  applyFilters(filters: MinorPlanetFilterState): number {
     const attribute = this.geometry.getAttribute('filterMask') as THREE.BufferAttribute;
     const array = attribute.array as Float32Array;
     const query = filters.nameQuery.trim().toLowerCase();
+    let visibleCount = 0;
     for (let i = 0; i < this.count; i++) {
       const category = MINOR_PLANET_CATEGORY_ORDER[this.categoryIndexByPoint[i]];
       const categoryOk = filters.categories.has(category);
       const diameterKm = Math.abs(this.decoded.diameterKmSigned[i]);
       const diameterOk = diameterKm >= filters.minDiameterKm && diameterKm <= filters.maxDiameterKm;
       const nameOk = query === '' || this.lowercaseDesignations[i].includes(query);
-      array[i] = categoryOk && diameterOk && nameOk ? 1 : 0;
+      const visible = categoryOk && diameterOk && nameOk;
+      array[i] = visible ? 1 : 0;
+      if (visible) visibleCount++;
     }
     attribute.needsUpdate = true;
+    return visibleCount;
   }
 
   /** Lazily (re)creates the offscreen ID render target to match the renderer's current drawing-buffer size — cheap to check on every pick since picks only happen on click, not every frame. */

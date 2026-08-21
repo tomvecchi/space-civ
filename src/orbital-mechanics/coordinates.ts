@@ -7,6 +7,13 @@ export interface Vector3AU {
 
 const DEG2RAD = Math.PI / 180;
 
+/** 1 AU in km (IAU-defined exact value) — used to display moon-around-planet distances in km, where AU reads as an awkwardly small number. */
+export const AU_KM = 149_597_870.7;
+
+export function addVectorsAU(a: Vector3AU, b: Vector3AU): Vector3AU {
+  return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+}
+
 /**
  * Rotates a point from the orbital (perifocal) plane into the heliocentric ecliptic frame,
  * via the standard three-angle rotation R3(-om) * R1(-i) * R3(-w).

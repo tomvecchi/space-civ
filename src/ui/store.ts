@@ -10,12 +10,20 @@ interface AppState {
   minorPlanetFilters: MinorPlanetFilterState;
   /** [min, max] km across the loaded dataset, or null before minor planets finish loading — sizes the size-range filter's slider bounds. */
   minorPlanetDiameterBoundsKm: [number, number] | null;
+  /** Total dataset size, or null before minor planets finish loading — for the "X of Y shown" count under the filter panel's size slider. */
+  minorPlanetTotalCount: number | null;
+  /** How many currently pass the active filters, or null before minor planets finish loading. Updated on load and on every filter change (MapScene calls this right after MinorPlanetField.applyFilters). */
+  minorPlanetVisibleCount: number | null;
   /** Shallow-patches the active filter state — the single entry point new filter fields plug into rather than each needing a bespoke action. */
   patchMinorPlanetFilters: (patch: Partial<MinorPlanetFilterState>) => void;
   /** Resets every filter to "show everything", re-opening the size range to the full known dataset bounds. */
   resetMinorPlanetFilters: () => void;
   /** Called once by MapScene after the minor-planet dataset finishes loading — seeds the known bounds and opens the active size-range filter to match. */
   setMinorPlanetDiameterBoundsKm: (minKm: number, maxKm: number) => void;
+  /** Called once by MapScene after the minor-planet dataset finishes loading. */
+  setMinorPlanetTotalCount: (count: number) => void;
+  /** Called by MapScene every time MinorPlanetField.applyFilters runs (initial load and every filter change). */
+  setMinorPlanetVisibleCount: (count: number) => void;
 }
 
 /**
@@ -30,6 +38,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   minorPlanetFilters: createDefaultMinorPlanetFilters(),
   minorPlanetDiameterBoundsKm: null,
+  minorPlanetTotalCount: null,
+  minorPlanetVisibleCount: null,
   patchMinorPlanetFilters: (patch) =>
     set((state) => ({ minorPlanetFilters: { ...state.minorPlanetFilters, ...patch } })),
   resetMinorPlanetFilters: () => {
@@ -46,4 +56,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       minorPlanetDiameterBoundsKm: [minKm, maxKm],
       minorPlanetFilters: { ...state.minorPlanetFilters, minDiameterKm: minKm, maxDiameterKm: maxKm },
     })),
+  setMinorPlanetTotalCount: (count) => set({ minorPlanetTotalCount: count }),
+  setMinorPlanetVisibleCount: (count) => set({ minorPlanetVisibleCount: count }),
 }));

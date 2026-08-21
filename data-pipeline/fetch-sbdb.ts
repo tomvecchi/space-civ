@@ -24,7 +24,11 @@ export const SBDB_FIELDS = [
   'spec_T',
 ] as const;
 
-export const OBJECT_CAP = 100_000;
+// The full SBDB asteroid population under this query's scope (sb-kind=a, H defined) was ~1.56M
+// as of the last check (see the `count` field any response reports) — set comfortably above that
+// so the pipeline pulls everything available rather than an arbitrary top-N slice. Harmless if the
+// real count is lower: fetchSbdbRows stops as soon as a batch returns fewer rows than requested.
+export const OBJECT_CAP = 2_000_000;
 /**
  * Upper bound on how many NEO rows `fetchSbdbRows` will paginate through when `group: 'neo'` —
  * the real known-NEO population is far smaller (tens of thousands), so this is just a loop

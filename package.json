@@ -12,7 +12,11 @@
     "data:planets": "tsx data-pipeline/build-planets.ts",
     "data:minor-planets": "tsx data-pipeline/build-minor-planets.ts",
     "data:minor-planets:fetch": "SBDB_ALLOW_FETCH=1 tsx data-pipeline/build-minor-planets.ts",
-    "data:build": "npm run data:planets && npm run data:minor-planets"
+    "data:moons": "tsx data-pipeline/build-moons.ts",
+    "data:moons:fetch": "HORIZONS_ALLOW_FETCH=1 tsx data-pipeline/build-moons.ts",
+    "data:minor-moons": "tsx data-pipeline/build-minor-moons.ts",
+    "data:minor-moons:fetch": "HORIZONS_ALLOW_FETCH=1 tsx data-pipeline/build-minor-moons.ts",
+    "data:build": "npm run data:planets && npm run data:minor-planets && npm run data:moons && npm run data:minor-moons"
   },
   "dependencies": {
     "react": "^19.2.8",

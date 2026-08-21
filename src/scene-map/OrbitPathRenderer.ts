@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CelestialObject } from '../data/CelestialObject';
-import type { Vector3AU } from '../orbital-mechanics/coordinates';
-import { sampleOrbitPath } from '../orbital-mechanics/kepler';
+import { addVectorsAU, type Vector3AU } from '../orbital-mechanics/coordinates';
+import { computePosition, sampleOrbitPath } from '../orbital-mechanics/kepler';
 import { toSceneVectorRelative } from './coordinateFrame';
 
 const ORBIT_LINE_COLOR = 0x3a6a9a;
@@ -14,17 +14,29 @@ interface OrbitEntry {
 
 /**
  * Draws each planet/major moon's true elliptical orbit as a closed line loop. The underlying
- * orbit shape (`rawPointsAU`, in heliocentric AU) is sampled once via Kepler's equation and
- * cached — `updateOrigin` only needs to re-subtract the current floating-origin offset from
- * those cached points (cheap vector math), not re-solve the orbit.
+ * orbit shape (`rawPointsAU`, always in heliocentric AU regardless of kind) is sampled once via
+ * Kepler's equation and cached — `updateOrigin` only needs to re-subtract the current
+ * floating-origin offset from those cached points (cheap vector math), not re-solve the orbit.
+ *
+ * A moon's own elements only describe its shape/position *relative to its planet* (see
+ * `CelestialObject.parentId`), so its orbit path is offset by the parent's heliocentric position
+ * at `targetEpochJD` before caching — safe to bake in once since nothing here re-simulates time
+ * passing (the app's epoch is fixed; only the floating origin moves), so that offset never goes stale.
  */
 export class OrbitPathRenderer {
   readonly group = new THREE.Group();
   private entries: OrbitEntry[] = [];
 
-  constructor(objects: CelestialObject[]) {
+  constructor(objects: CelestialObject[], targetEpochJD: number) {
+    const heliocentricPositionById = new Map<string, Vector3AU>();
     for (const object of objects) {
-      const rawPointsAU = sampleOrbitPath(object.elements, 180);
+      if (!object.parentId) heliocentricPositionById.set(object.id, computePosition(object.elements, targetEpochJD));
+    }
+
+    for (const object of objects) {
+      const localPointsAU = sampleOrbitPath(object.elements, 180);
+      const parentOffsetAU = object.parentId ? heliocentricPositionById.get(object.parentId) : undefined;
+      const rawPointsAU = parentOffsetAU ? localPointsAU.map((p) => addVectorsAU(p, parentOffsetAU)) : localPointsAU;
       const geometry = new THREE.BufferGeometry().setFromPoints(
         rawPointsAU.map((p) => toSceneVectorRelative(p, ZERO_AU)),
       );
@@ -35,8 +47,21 @@ export class OrbitPathRenderer {
         // Reference orbits stay legible at any zoom level — only the minor-planet point cloud
         // gets the depth-fog treatment, see MapScene's scene.fog.
         fog: false,
+        // A moon's orbit loop is tiny and, depending on its inclination, often viewed near
+        // edge-on — exactly the case where the logarithmic depth buffer (needed elsewhere for the
+        // scene's huge dynamic range) loses precision on thin line geometry, causing flicker that
+        // changes with camera orientation. There's no solid 3D geometry anywhere in this scene for
+        // these reference lines to be meaningfully occluded by, so removing them from depth-buffer
+        // participation entirely (like the marker sprites already do) is a correctness fix, not a
+        // visual compromise — see markers.ts's makeCircleSprite for the same reasoning.
+        depthTest: false,
+        depthWrite: false,
       });
       const loop = new THREE.LineLoop(geometry, material);
+      // Below SelectedOrbitHighlight's line (500) and marker sprites (999) — see those files —
+      // so a selected moon's highlighted orbit reliably wins over its own persistent dim line
+      // instead of the two flickering against each other at the exact same position.
+      loop.renderOrder = 1;
       loop.userData.celestialId = object.id;
       this.group.add(loop);
       this.entries.push({ rawPointsAU, loop });

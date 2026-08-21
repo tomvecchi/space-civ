@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import type { CelestialObject, InspectableObject } from '../data/CelestialObject';
+import { loadMinorMoons } from '../data/loadPlanets';
 import { loadMinorPlanets } from '../data/loadMinorPlanets';
+import { addVectorsAU } from '../orbital-mechanics/coordinates';
+import { computePosition } from '../orbital-mechanics/kepler';
 import { useAppStore } from '../ui/store';
 import { CameraController } from './CameraController';
 import { toSceneVectorRelative } from './coordinateFrame';
 import { FloatingOriginController } from './FloatingOriginController';
 import { applyScreenSpaceScale, makeCircleSprite, screenSpaceScaleFactor } from './markers';
+import { minorMoonIndexFromId, MinorMoonField } from './MinorMoonField';
 import { minorPlanetIndexFromId, MinorPlanetField } from './MinorPlanetField';
 import { OrbitPathRenderer } from './OrbitPathRenderer';
 import { Picking } from './Picking';
@@ -43,10 +47,12 @@ export class MapScene {
   private sun: THREE.Sprite;
   private orbits: OrbitPathRenderer;
   private planetMarkers: PlanetMarkers;
+  private minorMoonField?: MinorMoonField;
   private minorPlanetField?: MinorPlanetField;
   private picking = new Picking();
   private selectedOrbit = new SelectedOrbitHighlight();
-  private planets: CelestialObject[];
+  /** Planets and their major moons — see CelestialObject.parentId for how a moon relates to its planet. */
+  private celestialBodies: CelestialObject[];
   private epochJD: number;
   private resizeObserver: ResizeObserver;
   private animationHandle = 0;
@@ -57,9 +63,9 @@ export class MapScene {
   private unsubscribeFilters: () => void;
   private pointerDownPosition: THREE.Vector2 | null = null;
 
-  constructor(container: HTMLElement, planets: CelestialObject[], epochJD: number) {
+  constructor(container: HTMLElement, celestialBodies: CelestialObject[], epochJD: number) {
     this.container = container;
-    this.planets = planets;
+    this.celestialBodies = celestialBodies;
     this.epochJD = epochJD;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
@@ -82,10 +88,10 @@ export class MapScene {
     this.sun.position.copy(toSceneVectorRelative(ZERO_AU, this.floatingOrigin.origin));
     this.scene.add(this.sun);
 
-    this.orbits = new OrbitPathRenderer(planets);
+    this.orbits = new OrbitPathRenderer(celestialBodies, epochJD);
     this.scene.add(this.orbits.group);
 
-    this.planetMarkers = new PlanetMarkers(planets);
+    this.planetMarkers = new PlanetMarkers(celestialBodies);
     this.planetMarkers.updatePositions(epochJD, this.floatingOrigin.origin);
     this.scene.add(this.planetMarkers.group);
 
@@ -96,7 +102,8 @@ export class MapScene {
     // unrelated updates like a click changing `selected`.
     this.unsubscribeFilters = useAppStore.subscribe((state, prevState) => {
       if (state.minorPlanetFilters === prevState.minorPlanetFilters) return;
-      this.minorPlanetField?.applyFilters(state.minorPlanetFilters);
+      const visibleCount = this.minorPlanetField?.applyFilters(state.minorPlanetFilters);
+      if (visibleCount !== undefined) useAppStore.getState().setMinorPlanetVisibleCount(visibleCount);
     });
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -107,6 +114,7 @@ export class MapScene {
     this.renderer.domElement.addEventListener('click', this.handleClick);
 
     this.loadMinorPlanetsAsync(epochJD);
+    this.loadMinorMoonsAsync(epochJD);
     this.animate();
   }
 
@@ -135,8 +143,10 @@ export class MapScene {
       ndc,
       canvasPx,
       this.camera,
-      this.planets,
+      this.cameraController.controls.getDistance(),
+      this.celestialBodies,
       this.planetMarkers,
+      this.minorMoonField,
       this.minorPlanetField,
     );
 
@@ -150,10 +160,18 @@ export class MapScene {
     const selected = useAppStore.getState().selected;
     if (!selected) return;
 
-    const minorIndex = minorPlanetIndexFromId(selected.id);
-    if (minorIndex !== null) {
+    const minorPlanetIndex = minorPlanetIndexFromId(selected.id);
+    if (minorPlanetIndex !== null) {
       if (!this.minorPlanetField) return;
-      const trueAU = this.minorPlanetField.getTruePositionAt(minorIndex);
+      const trueAU = this.minorPlanetField.getTruePositionAt(minorPlanetIndex);
+      this.cameraController.focusOn(toSceneVectorRelative(trueAU, this.floatingOrigin.origin));
+      return;
+    }
+
+    const minorMoonIndex = minorMoonIndexFromId(selected.id);
+    if (minorMoonIndex !== null) {
+      if (!this.minorMoonField) return;
+      const trueAU = this.minorMoonField.getTruePositionAt(minorMoonIndex);
       this.cameraController.focusOn(toSceneVectorRelative(trueAU, this.floatingOrigin.origin));
       return;
     }
@@ -165,15 +183,42 @@ export class MapScene {
   }
 
   private handleSelectionChange(selected: InspectableObject | null): void {
-    const index = selected ? minorPlanetIndexFromId(selected.id) : null;
-    if (index !== null && this.minorPlanetField) {
-      const elements = this.minorPlanetField.getOrbitalElementsAt(index);
-      const truePosition = this.minorPlanetField.getTruePositionAt(index);
+    const minorPlanetIndex = selected ? minorPlanetIndexFromId(selected.id) : null;
+    const minorMoonIndex = selected ? minorMoonIndexFromId(selected.id) : null;
+
+    if (minorPlanetIndex !== null && this.minorPlanetField) {
+      const elements = this.minorPlanetField.getOrbitalElementsAt(minorPlanetIndex);
+      const truePosition = this.minorPlanetField.getTruePositionAt(minorPlanetIndex);
       this.selectedOrbit.setSelection(elements, truePosition);
+    } else if (minorMoonIndex !== null && this.minorMoonField) {
+      const elements = this.minorMoonField.getOrbitalElementsAt(minorMoonIndex);
+      const truePosition = this.minorMoonField.getTruePositionAt(minorMoonIndex);
+      const parentPosition = this.minorMoonField.getParentPositionAt(minorMoonIndex);
+      this.selectedOrbit.setSelection(elements, truePosition, parentPosition);
+    } else if (selected?.kind === 'moon') {
+      this.selectMoonOrbit(selected.id);
     } else {
       this.selectedOrbit.setSelection(null, null);
     }
     this.selectedOrbit.updateOrigin(this.floatingOrigin.origin);
+  }
+
+  /**
+   * Planets/minor planets are heliocentric, so their selected-orbit highlight needs only their own
+   * elements — a moon's elements are relative to its parent (see `CelestialObject.parentId`), so
+   * this also resolves the parent's current heliocentric position, both to offset the highlighted
+   * orbit loop into the right place and to get the moon's own absolute position for its marker.
+   */
+  private selectMoonOrbit(moonId: string): void {
+    const moon = this.celestialBodies.find((body) => body.id === moonId);
+    const parent = moon?.parentId ? this.celestialBodies.find((body) => body.id === moon.parentId) : undefined;
+    if (!moon || !parent) {
+      this.selectedOrbit.setSelection(null, null);
+      return;
+    }
+    const parentPositionAU = computePosition(parent.elements, this.epochJD);
+    const truePositionAU = addVectorsAU(parentPositionAU, computePosition(moon.elements, this.epochJD));
+    this.selectedOrbit.setSelection(moon.elements, truePositionAU, parentPositionAU);
   }
 
   private async loadMinorPlanetsAsync(epochJD: number): Promise<void> {
@@ -192,9 +237,25 @@ export class MapScene {
       // full-range default.
       const [minDiameterKm, maxDiameterKm] = field.getDiameterRangeKm();
       useAppStore.getState().setMinorPlanetDiameterBoundsKm(minDiameterKm, maxDiameterKm);
-      field.applyFilters(useAppStore.getState().minorPlanetFilters);
+      useAppStore.getState().setMinorPlanetTotalCount(decoded.count);
+      const visibleCount = field.applyFilters(useAppStore.getState().minorPlanetFilters);
+      useAppStore.getState().setMinorPlanetVisibleCount(visibleCount);
     } catch (error) {
       console.error('Failed to load minor planets:', error);
+    }
+  }
+
+  private async loadMinorMoonsAsync(epochJD: number): Promise<void> {
+    try {
+      const records = await loadMinorMoons();
+      if (this.disposed) return;
+
+      const field = new MinorMoonField(records, this.celestialBodies, epochJD, this.renderer.getPixelRatio());
+      field.updateOrigin(this.floatingOrigin.origin);
+      this.scene.add(field.points);
+      this.minorMoonField = field;
+    } catch (error) {
+      console.error('Failed to load minor moons:', error);
     }
   }
 
@@ -224,6 +285,7 @@ export class MapScene {
     this.sun.position.copy(toSceneVectorRelative(ZERO_AU, this.floatingOrigin.origin));
     this.orbits.updateOrigin(this.floatingOrigin.origin);
     this.planetMarkers.updatePositions(this.epochJD, this.floatingOrigin.origin);
+    this.minorMoonField?.updateOrigin(this.floatingOrigin.origin);
     this.minorPlanetField?.updateOrigin(this.floatingOrigin.origin);
     this.selectedOrbit.updateOrigin(this.floatingOrigin.origin);
   }

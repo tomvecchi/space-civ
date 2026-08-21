@@ -1,4 +1,4 @@
-import { meanMotionRadPerDay, type OrbitalElements } from './elements';
+import { orbitMeanMotionRadPerDay, type OrbitalElements } from './elements';
 import { perifocalToEcliptic, type Vector3AU } from './coordinates';
 
 const DEG2RAD = Math.PI / 180;
@@ -27,12 +27,14 @@ export function solveEccentricAnomaly(meanAnomalyRad: number, eccentricity: numb
 }
 
 /**
- * Computes the heliocentric ecliptic position (AU) of a body on the given orbit, at `targetEpochJD`.
- * `targetEpochJD` is an explicit parameter (not read from a fixed constant) so a future time slider
- * can call this every tick with a changing value — no architectural change needed later.
+ * Computes the ecliptic position (AU) of a body on the given orbit, at `targetEpochJD` — relative
+ * to whatever `elements` is centered on (the Sun for planets/minor-planets, a parent planet for a
+ * moon; see the `OrbitalElements` doc comment). `targetEpochJD` is an explicit parameter (not read
+ * from a fixed constant) so a future time slider can call this every tick with a changing value —
+ * no architectural change needed later.
  */
 export function computePosition(elements: OrbitalElements, targetEpochJD: number): Vector3AU {
-  const n = meanMotionRadPerDay(elements.a);
+  const n = orbitMeanMotionRadPerDay(elements);
   const daysSinceEpoch = targetEpochJD - elements.epochJD;
   const meanAnomalyRad = elements.ma0Deg * DEG2RAD + n * daysSinceEpoch;
 

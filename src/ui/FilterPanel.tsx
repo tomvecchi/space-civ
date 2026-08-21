@@ -54,6 +54,8 @@ function fromSliderStep(step: number, minKm: number, maxKm: number): number {
 export function FilterPanel() {
   const filters = useAppStore((state) => state.minorPlanetFilters);
   const diameterBoundsKm = useAppStore((state) => state.minorPlanetDiameterBoundsKm);
+  const totalCount = useAppStore((state) => state.minorPlanetTotalCount);
+  const visibleCount = useAppStore((state) => state.minorPlanetVisibleCount);
   const patchFilters = useAppStore((state) => state.patchMinorPlanetFilters);
   const resetFilters = useAppStore((state) => state.resetMinorPlanetFilters);
 
@@ -178,6 +180,11 @@ export function FilterPanel() {
                 }}
               />
             </label>
+            {visibleCount !== null && totalCount !== null && (
+              <p className="map-canvas__filters-count">
+                {visibleCount.toLocaleString()} of {totalCount.toLocaleString()} shown
+              </p>
+            )}
           </>
         )}
       </div>

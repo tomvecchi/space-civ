@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { CelestialKind } from '../data/CelestialObject';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_LABEL } from '../data/minorPlanetClassification';
+import { AU_KM } from '../orbital-mechanics/coordinates';
 import { orbitalPeriodDays } from '../orbital-mechanics/elements';
 import { InspectorScene } from '../scene-inspector/InspectorScene';
 import { useAppStore } from './store';
@@ -11,13 +12,21 @@ const KIND_LABELS: Record<CelestialKind, string> = {
   minorPlanet: 'Minor planet',
 };
 
-function formatKm(km: number): string {
-  if (km >= 1) return `${Math.round(km).toLocaleString()} km`;
-  return `${Math.round(km * 1000).toLocaleString()} m`;
+/** Meters below 10 km, km above — matches the size-range filter's scale (diameter, not radius). */
+function formatDiameter(diameterKm: number): string {
+  const diameterM = diameterKm * 1000;
+  if (diameterM < 10_000) return `${Math.round(diameterM).toLocaleString()} m`;
+  return `${Math.round(diameterKm).toLocaleString()} km`;
 }
 
 function formatAU(au: number): string {
   return `${au.toFixed(3)} AU`;
+}
+
+/** A moon's orbit is around its planet, not the Sun — km reads far more naturally than a tiny fraction of an AU at that scale (e.g. Io's ~0.0028 AU vs. ~422,000 km). */
+function formatOrbitDistance(au: number, kind: CelestialKind): string {
+  if (kind === 'moon') return `${Math.round(au * AU_KM).toLocaleString()} km`;
+  return formatAU(au);
 }
 
 function formatPeriod(days: number): string {
@@ -53,6 +62,7 @@ export function InspectorSidebar() {
   }, [selected]);
 
   const radiusKm = selected?.physical.radiusKm ?? selected?.physical.dimensionsKm?.[0];
+  const diameterKm = radiusKm !== undefined ? radiusKm * 2 : undefined;
 
   return (
     <aside className="inspector-sidebar">
@@ -69,10 +79,10 @@ export function InspectorSidebar() {
                 <dd>{MINOR_PLANET_CATEGORY_LABEL[classifyMinorPlanet(selected.orbit.a, selected.orbit.e)]}</dd>
               </>
             )}
-            {radiusKm !== undefined && (
+            {diameterKm !== undefined && (
               <>
-                <dt>Radius</dt>
-                <dd>{formatKm(radiusKm)}</dd>
+                <dt>Diameter</dt>
+                <dd>{formatDiameter(diameterKm)}</dd>
               </>
             )}
             <dt>Size source</dt>
@@ -94,17 +104,16 @@ export function InspectorSidebar() {
             <>
               <h3>Orbit</h3>
               <dl>
-                {/* Every current kind (planet, minor planet) orbits the Sun, so AU is always right here — a planet-orbiting moon would need a km-based branch. */}
                 <dt>Periapsis</dt>
-                <dd>{formatAU(selected.orbit.a * (1 - selected.orbit.e))}</dd>
+                <dd>{formatOrbitDistance(selected.orbit.a * (1 - selected.orbit.e), selected.kind)}</dd>
                 <dt>Apoapsis</dt>
-                <dd>{formatAU(selected.orbit.a * (1 + selected.orbit.e))}</dd>
+                <dd>{formatOrbitDistance(selected.orbit.a * (1 + selected.orbit.e), selected.kind)}</dd>
                 <dt>Eccentricity</dt>
                 <dd>{selected.orbit.e.toFixed(3)}</dd>
                 <dt>Inclination</dt>
                 <dd>{selected.orbit.iDeg.toFixed(2)}°</dd>
                 <dt>Orbital period</dt>
-                <dd>{formatPeriod(orbitalPeriodDays(selected.orbit.a))}</dd>
+                <dd>{formatPeriod(orbitalPeriodDays(selected.orbit))}</dd>
               </dl>
             </>
           )}

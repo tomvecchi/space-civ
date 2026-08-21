@@ -1,11 +1,11 @@
 {
-  "count": 142115,
+  "count": 1557433,
   "strideFloats": 10,
   "epochReferenceJD": 2451545,
   "hMagnitudeRange": [
     -1.26,
     34.06
   ],
-  "withSpectralType": 2159,
-  "generatedAt": "2026-08-19T12:15:04.030Z"
+  "withSpectralType": 2174,
+  "generatedAt": "2026-08-20T11:33:43.450Z"
 }
