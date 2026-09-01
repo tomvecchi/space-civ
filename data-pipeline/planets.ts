@@ -1,5 +1,5 @@
+import type { Attachment, CelestialObject } from '../src/data/CelestialObject';
 import { fromMeanElements, J2000_JD, type MeanOrbitalElements } from '../src/orbital-mechanics/elements';
-import type { CelestialObject } from '../src/data/CelestialObject';
 
 /**
  * Mean orbital elements for the 8 planets, heliocentric ecliptic J2000 frame, valid at the
@@ -43,6 +43,38 @@ const PLANET_NAMES: Record<string, string> = {
   neptune: 'Neptune',
 };
 
+/**
+ * Tilt of each planet's rotation axis (and equator/ring plane) relative to its own orbital plane,
+ * degrees — see CelestialObject.axialTiltDeg for how this is used (only the magnitude, not the
+ * true pole direction) and orbital-mechanics/orientation.ts's ringPlaneNormal for the
+ * simplification that rests on. Venus's is its real retrograde value (~177°, i.e. "upside down"
+ * rather than a small negative tilt) for whenever something other than a ring cares about it.
+ */
+const PLANET_AXIAL_TILT_DEG: Record<string, number> = {
+  mercury: 0.034,
+  venus: 177.36,
+  earth: 23.44,
+  mars: 25.19,
+  jupiter: 3.13,
+  saturn: 26.73,
+  uranus: 97.77,
+  neptune: 28.32,
+};
+
+/**
+ * Natural ring systems for the 4 gas giants — approximate real inner/outer radii (km from planet
+ * center) for each system's visually-established "main" extent (e.g. Saturn's C-through-A rings,
+ * not the very tenuous, much larger E ring), not exact literature values. Color/opacity are a
+ * rough stand-in for each system's real brightness: Saturn's is bright and icy, Uranus's dark and
+ * narrow, Jupiter's and Neptune's faint and dusty.
+ */
+const PLANET_RINGS: Record<string, Attachment[]> = {
+  jupiter: [{ kind: 'ring', innerRadiusKm: 92000, outerRadiusKm: 226000, color: 0x8a7f6b, opacity: 0.06 }],
+  saturn: [{ kind: 'ring', innerRadiusKm: 74500, outerRadiusKm: 140180, color: 0xcdc2a5, opacity: 0.85 }],
+  uranus: [{ kind: 'ring', innerRadiusKm: 38000, outerRadiusKm: 51140, color: 0x6b6f75, opacity: 0.5 }],
+  neptune: [{ kind: 'ring', innerRadiusKm: 42000, outerRadiusKm: 63000, color: 0x445566, opacity: 0.15 }],
+};
+
 export function buildPlanets(): CelestialObject[] {
   return Object.entries(PLANET_MEAN_ELEMENTS).map(([id, mean]) => ({
     id,
@@ -54,5 +86,7 @@ export function buildPlanets(): CelestialObject[] {
       diameterSource: 'measured',
     },
     shapeType: 'sphere',
+    axialTiltDeg: PLANET_AXIAL_TILT_DEG[id],
+    ...(PLANET_RINGS[id] ? { attachments: PLANET_RINGS[id] } : {}),
   }));
 }

@@ -13,9 +13,40 @@ export interface PhysicalProperties {
   /** Whether the size above is directly measured or estimated (e.g. from absolute magnitude + assumed albedo). */
   diameterSource: 'measured' | 'estimated';
   albedo?: number;
-  /** SMASSII or Tholen taxonomic spectral type (minor planets only, and only when a survey has classified the object — see data-pipeline/reduce-sbdb.ts). */
+  /**
+   * SMASSII or Tholen taxonomic spectral type (minor planets only). A real survey classification
+   * when one exists (see data-pipeline/reduce-sbdb.ts); otherwise a deterministic, seeded
+   * procedural guess (see data/proceduralSpectralType.ts) — real surveys have classified only
+   * ~0.14% of this dataset, but every minor planet needs a plausible composition signal as an
+   * input into what kind of habitat it can become, so this is always populated one way or the
+   * other. See `spectralTypeSource` for which.
+   */
   spectralType?: string;
+  /** Whether `spectralType` above is a real survey classification or a procedural guess — mirrors `diameterSource`'s measured/estimated distinction. Undefined for anything without a `spectralType` at all (planets, moons). */
+  spectralTypeSource?: 'measured' | 'estimated';
 }
+
+/**
+ * A natural ring system today; later, artificial megastructures (orbital rings, space elevators,
+ * …) join this as new union members — see `Attachment`'s doc comment.
+ */
+export interface RingAttachment {
+  kind: 'ring';
+  innerRadiusKm: number;
+  outerRadiusKm: number;
+  color: number;
+  opacity: number;
+}
+
+/**
+ * Anything rendered at a body's position alongside its to-scale sphere/spheroid in the main map,
+ * gated by the same "zoomed in enough to resolve" visibility the sphere itself uses (see
+ * PlanetSphereField, and AttachmentFactory.buildAttachmentMesh, which dispatches on `kind` the
+ * same way the inspector's ShapeFactory.buildShapeMesh dispatches on `shapeType`). Additive: a
+ * future megastructure kind (orbital ring, space elevator) is a new member of this union plus a
+ * new case in that factory — nothing upstream (CelestialObject, PlanetSphereField) needs to change.
+ */
+export type Attachment = RingAttachment;
 
 /** Unified data model for anything that can appear on the map and be inspected: planets, moons, minor planets, and (later) fictional objects like habitats. */
 export interface CelestialObject {
@@ -27,6 +58,15 @@ export interface CelestialObject {
   shapeType: ShapeType;
   /** `id` of the body this one orbits, for anything not heliocentric — currently only moons, set to their parent planet's id. `elements` is centered on this body (see OrbitalElements), and a heliocentric position needs the parent's own position added to it. Undefined for anything heliocentric (planets, minor planets). */
   parentId?: string;
+  /** Natural ring systems today, later artificial megastructures too — see the `Attachment` union. */
+  attachments?: Attachment[];
+  /**
+   * Tilt of this body's rotation axis relative to its own orbital plane, degrees — used to orient
+   * a ring attachment in the body's actual equatorial plane rather than flat in the ecliptic (see
+   * `ringPlaneNormal` in orbital-mechanics/orientation.ts for the simplification this rests on:
+   * only the tilt *magnitude* is modeled, not which way around the orbit it points).
+   */
+  axialTiltDeg?: number;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { InspectableObject } from '../data/CelestialObject';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
-import { createDefaultMinorPlanetFilters } from '../data/minorPlanetFilters';
+import { createDefaultMinorPlanetFilters, DEFAULT_MIN_DIAMETER_KM } from '../data/minorPlanetFilters';
 
 interface AppState {
   selected: InspectableObject | null;
@@ -16,14 +16,25 @@ interface AppState {
   minorPlanetVisibleCount: number | null;
   /** Shallow-patches the active filter state — the single entry point new filter fields plug into rather than each needing a bespoke action. */
   patchMinorPlanetFilters: (patch: Partial<MinorPlanetFilterState>) => void;
-  /** Resets every filter to "show everything", re-opening the size range to the full known dataset bounds. */
+  /** Resets every filter to defaults, re-opening the size range to the known dataset bounds (floored at DEFAULT_MIN_DIAMETER_KM). */
   resetMinorPlanetFilters: () => void;
-  /** Called once by MapScene after the minor-planet dataset finishes loading — seeds the known bounds and opens the active size-range filter to match. */
+  /** Called once by MapScene after the minor-planet dataset finishes loading — seeds the known bounds and opens the active size-range filter to match, floored at DEFAULT_MIN_DIAMETER_KM. */
   setMinorPlanetDiameterBoundsKm: (minKm: number, maxKm: number) => void;
   /** Called once by MapScene after the minor-planet dataset finishes loading. */
   setMinorPlanetTotalCount: (count: number) => void;
   /** Called by MapScene every time MinorPlanetField.applyFilters runs (initial load and every filter change). */
   setMinorPlanetVisibleCount: (count: number) => void;
+
+  /** Live camera distance-to-focus in AU, pushed from MapScene's render loop (throttled to meaningful changes, not every frame) — drives the zoom slider's displayed position without it having to poll the scene directly. */
+  cameraDistanceAU: number;
+  /** Called by MapScene once on construction and then periodically while the camera moves. */
+  setCameraDistanceAU: (distanceAU: number) => void;
+}
+
+/** Applies the default size-filter floor, but never past the dataset's own max (in case every
+ * object in a filtered/test dataset is smaller than the default). */
+function clampDefaultMinDiameterKm(datasetMinKm: number, datasetMaxKm: number): number {
+  return Math.min(Math.max(datasetMinKm, DEFAULT_MIN_DIAMETER_KM), datasetMaxKm);
 }
 
 /**
@@ -47,15 +58,26 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       minorPlanetFilters: {
         ...createDefaultMinorPlanetFilters(),
-        ...(bounds ? { minDiameterKm: bounds[0], maxDiameterKm: bounds[1] } : {}),
+        ...(bounds
+          ? { minDiameterKm: clampDefaultMinDiameterKm(bounds[0], bounds[1]), maxDiameterKm: bounds[1] }
+          : {}),
       },
     });
   },
   setMinorPlanetDiameterBoundsKm: (minKm, maxKm) =>
     set((state) => ({
       minorPlanetDiameterBoundsKm: [minKm, maxKm],
-      minorPlanetFilters: { ...state.minorPlanetFilters, minDiameterKm: minKm, maxDiameterKm: maxKm },
+      minorPlanetFilters: {
+        ...state.minorPlanetFilters,
+        minDiameterKm: clampDefaultMinDiameterKm(minKm, maxKm),
+        maxDiameterKm: maxKm,
+      },
     })),
   setMinorPlanetTotalCount: (count) => set({ minorPlanetTotalCount: count }),
   setMinorPlanetVisibleCount: (count) => set({ minorPlanetVisibleCount: count }),
+
+  // Placeholder matching MapScene's initial camera setup (~44 AU out) — overwritten immediately
+  // once MapScene constructs, well before this could be seen as a wrong value.
+  cameraDistanceAU: 44,
+  setCameraDistanceAU: (distanceAU) => set({ cameraDistanceAU: distanceAU }),
 }));

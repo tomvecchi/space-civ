@@ -3,12 +3,14 @@ import { loadEpoch, loadMoons, loadPlanets } from '../data/loadPlanets';
 import { MapScene } from '../scene-map/MapScene';
 import { FilterPanel } from './FilterPanel';
 import { useAppStore } from './store';
+import { ZoomSlider } from './ZoomSlider';
 
 export function MapCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<MapScene | null>(null);
   const [error, setError] = useState<string | null>(null);
   const selected = useAppStore((state) => state.selected);
+  const cameraDistanceAU = useAppStore((state) => state.cameraDistanceAU);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -38,14 +40,8 @@ export function MapCanvas() {
     <div ref={containerRef} className="map-canvas">
       {error && <div className="map-canvas__error">Failed to load solar system data: {error}</div>}
       <div className="map-canvas__panel">
-        <button
-          type="button"
-          className="map-canvas__legend-snap"
-          disabled={!selected}
-          onClick={() => sceneRef.current?.snapToSelection()}
-        >
-          Snap to selection{selected ? `: ${selected.name}` : ''}
-        </button>
+        <ZoomSlider distanceAU={cameraDistanceAU} onChange={(distanceAU) => sceneRef.current?.setZoomDistance(distanceAU)} />
+        {selected && <p className="map-canvas__hotkey-hint">Hotkeys: F to focus, Z to zoom in</p>}
         <FilterPanel />
       </div>
     </div>

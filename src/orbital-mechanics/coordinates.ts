@@ -15,6 +15,17 @@ export function addVectorsAU(a: Vector3AU, b: Vector3AU): Vector3AU {
 }
 
 /**
+ * Unit vector from a heliocentric position toward the Sun (at the origin) — the light direction
+ * used for a body's analytic ring/planet shadows (see scene-map/analyticShadows.ts). The app's
+ * epoch is fixed (no time animation — see MapScene), so this only ever needs computing once per
+ * body, not re-derived per frame.
+ */
+export function sunDirectionFrom(positionAU: Vector3AU): Vector3AU {
+  const length = Math.sqrt(positionAU.x * positionAU.x + positionAU.y * positionAU.y + positionAU.z * positionAU.z);
+  return { x: -positionAU.x / length, y: -positionAU.y / length, z: -positionAU.z / length };
+}
+
+/**
  * Rotates a point from the orbital (perifocal) plane into the heliocentric ecliptic frame,
  * via the standard three-angle rotation R3(-om) * R1(-i) * R3(-w).
  */

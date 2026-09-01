@@ -16,7 +16,8 @@
       "radiusKm": 2439.7,
       "diameterSource": "measured"
     },
-    "shapeType": "sphere"
+    "shapeType": "sphere",
+    "axialTiltDeg": 0.034
   },
   {
     "id": "venus",
@@ -35,7 +36,8 @@
       "radiusKm": 6051.8,
       "diameterSource": "measured"
     },
-    "shapeType": "sphere"
+    "shapeType": "sphere",
+    "axialTiltDeg": 177.36
   },
   {
     "id": "earth",
@@ -54,7 +56,8 @@
       "radiusKm": 6371,
       "diameterSource": "measured"
     },
-    "shapeType": "sphere"
+    "shapeType": "sphere",
+    "axialTiltDeg": 23.44
   },
   {
     "id": "mars",
@@ -73,7 +76,8 @@
       "radiusKm": 3389.5,
       "diameterSource": "measured"
     },
-    "shapeType": "sphere"
+    "shapeType": "sphere",
+    "axialTiltDeg": 25.19
   },
   {
     "id": "jupiter",
@@ -92,7 +96,17 @@
       "radiusKm": 69911,
       "diameterSource": "measured"
     },
-    "shapeType": "sphere"
+    "shapeType": "sphere",
+    "axialTiltDeg": 3.13,
+    "attachments": [
+      {
+        "kind": "ring",
+        "innerRadiusKm": 92000,
+        "outerRadiusKm": 226000,
+        "color": 9076587,
+        "opacity": 0.06
+      }
+    ]
   },
   {
     "id": "saturn",
@@ -111,7 +125,17 @@
       "radiusKm": 58232,
       "diameterSource": "measured"
     },
-    "shapeType": "sphere"
+    "shapeType": "sphere",
+    "axialTiltDeg": 26.73,
+    "attachments": [
+      {
+        "kind": "ring",
+        "innerRadiusKm": 74500,
+        "outerRadiusKm": 140180,
+        "color": 13484709,
+        "opacity": 0.85
+      }
+    ]
   },
   {
     "id": "uranus",
@@ -130,7 +154,17 @@
       "radiusKm": 25362,
       "diameterSource": "measured"
     },
-    "shapeType": "sphere"
+    "shapeType": "sphere",
+    "axialTiltDeg": 97.77,
+    "attachments": [
+      {
+        "kind": "ring",
+        "innerRadiusKm": 38000,
+        "outerRadiusKm": 51140,
+        "color": 7040885,
+        "opacity": 0.5
+      }
+    ]
   },
   {
     "id": "neptune",
@@ -149,6 +183,16 @@
       "radiusKm": 24622,
       "diameterSource": "measured"
     },
-    "shapeType": "sphere"
+    "shapeType": "sphere",
+    "axialTiltDeg": 28.32,
+    "attachments": [
+      {
+        "kind": "ring",
+        "innerRadiusKm": 42000,
+        "outerRadiusKm": 63000,
+        "color": 4478310,
+        "opacity": 0.15
+      }
+    ]
   }
 ]

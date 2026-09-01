@@ -36,7 +36,13 @@ export class SelectedOrbitHighlight {
       color: HIGHLIGHT_COLOR,
       transparent: true,
       opacity: 0.9,
-      fog: false,
+      // Same depth-fog treatment as OrbitPathRenderer's persistent lines now uses (see its
+      // comment) — if the camera wanders far from whatever's currently selected, its highlighted
+      // orbit fades out the same way every other reference line does, rather than staying a lone
+      // crisp line deep in an otherwise fogged-out view. The marker sprite is deliberately left
+      // out of this (see makeCircleSprite/markers.ts) — it's from the same "always-visible
+      // reference point" family as the Sun/planet/moon markers, not the fading-with-distance one.
+      fog: true,
       // Same reasoning as OrbitPathRenderer's lines: thin, often near-edge-on orbit geometry
       // flickers under the logarithmic depth buffer, and there's nothing solid in this scene for
       // it to be meaningfully occluded by anyway.

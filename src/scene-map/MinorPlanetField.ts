@@ -3,6 +3,7 @@ import type { InspectableObject } from '../data/CelestialObject';
 import type { DecodedMinorPlanets } from '../data/loadMinorPlanets';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_COLOR, MINOR_PLANET_CATEGORY_ORDER } from '../data/minorPlanetClassification';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
+import { generateSpectralType, normalizeSpectralType } from '../data/proceduralSpectralType';
 import type { Vector3AU } from '../orbital-mechanics/coordinates';
 import type { OrbitalElements } from '../orbital-mechanics/elements';
 import { decodeRecord, MINOR_PLANET_STRIDE_FLOATS } from '../../shared/minor-planet-schema';
@@ -17,6 +18,19 @@ const POINT_SIZE_PX = 3;
 
 /** How far (in CSS pixels) around the exact click position to search for a GPU-picked point — see pickAt. Independent of point render size, purely a forgiveness margin for imprecise clicking. */
 const PICK_SEARCH_RADIUS_CSS_PX = 6;
+
+/**
+ * Fog factor (0 = unfogged, 1 = fully faded to the background color — see MapScene's scene.fog)
+ * above which a point is excluded from picking entirely, not just visually faint. Points render at
+ * a constant on-screen size regardless of distance (sizeAttenuation: false), so without this a
+ * heavily fogged, barely-visible point on the far side of the solar system occupies exactly the
+ * same pixel footprint as a bright, close one — and since picking otherwise only cares about which
+ * rendered point is nearest the exact click position in screen space, a greyed-out point can easily
+ * win over the clearly-visible one a click was actually aimed at. 0.85 leaves a point still
+ * pickable while only lightly fogged (still clearly readable as a point), not once it's faded
+ * enough to be hard to distinguish from empty space.
+ */
+const FOG_PICK_DISCARD_THRESHOLD = 0.85;
 
 const MINOR_PLANET_ID_PREFIX = 'minor-';
 
@@ -56,6 +70,7 @@ export class MinorPlanetField {
   private diameterRangeKm: [number, number];
   private pickScene = new THREE.Scene();
   private pickPoints: THREE.Points;
+  private pickMaterial: THREE.ShaderMaterial;
   private pickRenderTarget: THREE.WebGLRenderTarget | null = null;
 
   constructor(decoded: DecodedMinorPlanets, pixelRatio: number) {
@@ -126,27 +141,44 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
     // on-demand from `pickAt` rather than every frame. Encodes each point's buffer index as an
     // RGB color (see the fragment shader) so a single-pixel readback identifies which point, if
     // any, is under the cursor — see the class doc comment for why this replaces CPU raycasting.
-    const pickMaterial = new THREE.ShaderMaterial({
-      uniforms: { size: { value: POINT_SIZE_PX * pixelRatio } },
+    // Also replicates the *same* linear-fog math the visible material picks up implicitly from
+    // scene.fog (this custom ShaderMaterial doesn't participate in scene.fog automatically the way
+    // PointsMaterial does), discarding a fragment once it's faded past FOG_PICK_DISCARD_THRESHOLD —
+    // see that constant's comment for why a greyed-out point needs to be excluded from picking
+    // entirely, not just left visually faint. fogNear/fogFar are updated every pick, not baked in
+    // at construction, since MapScene rewrites the real scene.fog's near/far every frame.
+    this.pickMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        size: { value: POINT_SIZE_PX * pixelRatio },
+        fogNear: { value: 0 },
+        fogFar: { value: 1 },
+      },
       vertexShader: `
         uniform float size;
         attribute float filterMask;
         attribute float pointId;
         varying float vFilterMask;
         varying float vPointId;
+        varying float vFogDepth;
         void main() {
           vFilterMask = filterMask;
           vPointId = pointId;
           vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
+          vFogDepth = -mvPosition.z;
           gl_Position = projectionMatrix * mvPosition;
           gl_PointSize = size * filterMask;
         }
       `,
       fragmentShader: `
+        uniform float fogNear;
+        uniform float fogFar;
         varying float vFilterMask;
         varying float vPointId;
+        varying float vFogDepth;
         void main() {
           if ( vFilterMask < 0.5 ) discard;
+          float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+          if ( fogFactor > ${FOG_PICK_DISCARD_THRESHOLD} ) discard;
           float r = mod( vPointId, 256.0 );
           float g = mod( floor( vPointId / 256.0 ), 256.0 );
           float b = floor( vPointId / 65536.0 );
@@ -154,7 +186,7 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
         }
       `,
     });
-    this.pickPoints = new THREE.Points(this.geometry, pickMaterial);
+    this.pickPoints = new THREE.Points(this.geometry, this.pickMaterial);
     this.pickPoints.frustumCulled = false;
     this.pickScene.add(this.pickPoints);
   }
@@ -257,13 +289,26 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
    * tiny readback, independent of point count.
    *
    * @param canvasPxX,canvasPxY Click position in CSS pixels relative to the canvas's top-left corner.
+   * @param fogNear,fogFar The scene's *current* scene.fog.near/far (see MapScene, which rewrites
+   * them every frame) — passed in fresh each call rather than cached, since a click can happen at
+   * any zoom level and the fog range is distance-adaptive. Used to exclude greyed-out points from
+   * picking (see FOG_PICK_DISCARD_THRESHOLD).
    */
-  pickAt(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, canvasPxX: number, canvasPxY: number): number | null {
+  pickAt(
+    renderer: THREE.WebGLRenderer,
+    camera: THREE.PerspectiveCamera,
+    canvasPxX: number,
+    canvasPxY: number,
+    fogNear: number,
+    fogFar: number,
+  ): number | null {
     const target = this.ensurePickRenderTarget(renderer);
     const pixelRatio = renderer.getPixelRatio();
     const centerX = Math.round(canvasPxX * pixelRatio);
     const centerY = Math.round(canvasPxY * pixelRatio);
     const radius = Math.round(PICK_SEARCH_RADIUS_CSS_PX * pixelRatio);
+    this.pickMaterial.uniforms.fogNear.value = fogNear;
+    this.pickMaterial.uniforms.fogFar.value = fogFar;
 
     const previousTarget = renderer.getRenderTarget();
     const previousClearColor = new THREE.Color();
@@ -352,21 +397,46 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
     return decodeRecord(this.decoded.recordFloats, index * MINOR_PLANET_STRIDE_FLOATS);
   }
 
+  /** Radius in km for the object at buffer index `index` — for SelectedBodySphere's to-scale mesh, so it doesn't need a whole InspectableObject just to read this one field. */
+  getRadiusKmAt(index: number): number {
+    return Math.abs(this.decoded.diameterKmSigned[index]) / 2;
+  }
+
+  /** The dynamical-category color (hex) for the object at buffer index `index` — the same hue its point-cloud dot uses (see buildColorAttribute), so SelectedBodySphere's to-scale mesh is a pure size change, never a color change, when it takes over on selection. */
+  getColorHexAt(index: number): number {
+    const category = MINOR_PLANET_CATEGORY_ORDER[this.categoryIndexByPoint[index]];
+    return MINOR_PLANET_CATEGORY_COLOR[category];
+  }
+
   getInspectableAt(index: number): InspectableObject {
     const diameterSigned = this.decoded.diameterKmSigned[index];
     const albedoRaw = this.decoded.albedo[index];
+    const name = this.decoded.designations[index] ?? `Minor planet #${index}`;
+    const orbit = this.getOrbitalElementsAt(index);
+    const rawSpectralType = this.decoded.spectralTypes[index];
+    // Collapses a real classification down to the same 11-letter alphabet a procedurally-generated
+    // one uses (see normalizeSpectralType) — undefined for the ~0.14% with no real classification
+    // at all, but also for the handful whose raw value has no real letter to collapse (a bare 'U',
+    // "completely unclassified"), which is treated identically: fall through to generating one.
+    const normalizedSpectralType = rawSpectralType ? normalizeSpectralType(rawSpectralType) : undefined;
+    // Procedurally generated on demand (only ever for the single object currently
+    // selected/inspected, never eagerly for the whole dataset) rather than storing a synthetic
+    // value for 1.5M+ objects. `name` (not `index`) seeds it, so the same real-world object always
+    // gets the same result even if the dataset gets re-sorted/rebuilt.
+    const category = MINOR_PLANET_CATEGORY_ORDER[this.categoryIndexByPoint[index]];
     return {
       id: `${MINOR_PLANET_ID_PREFIX}${index}`,
-      name: this.decoded.designations[index] ?? `Minor planet #${index}`,
+      name,
       kind: 'minorPlanet',
       shapeType: 'spheroid',
       physical: {
         dimensionsKm: [Math.abs(diameterSigned) / 2, Math.abs(diameterSigned) / 2, Math.abs(diameterSigned) / 2],
         diameterSource: diameterSigned < 0 ? 'estimated' : 'measured',
         albedo: albedoRaw < 0 ? undefined : albedoRaw,
-        spectralType: this.decoded.spectralTypes[index] ?? undefined,
+        spectralType: normalizedSpectralType ?? generateSpectralType(name, category, orbit.a),
+        spectralTypeSource: normalizedSpectralType ? 'measured' : 'estimated',
       },
-      orbit: this.getOrbitalElementsAt(index),
+      orbit,
     };
   }
 }

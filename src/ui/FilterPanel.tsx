@@ -26,18 +26,27 @@ function clamp(value: number, min: number, max: number): number {
 // dataset's real [min, max] km bounds since minor-planet diameters span sub-km to ~1000km — a
 // linear slider would put almost every object in its first percent of travel.
 const SIZE_SLIDER_STEPS = 1000;
+// Only a fallback for log10(0)/log10(negative) — e.g. before the dataset's real bounds have
+// loaded, when boundsMinKm defaults to 0 (see FilterPanel's boundsMinKm below). Must NOT act as a
+// floor on genuinely small-but-positive values: it used to (via Math.max(minKm, ...)), silently
+// capping the slider's reachable minimum at 10m even though real objects go down to ~0.5m — no
+// slider position could ever show those, regardless of where either thumb was dragged.
 const MIN_LOG_DOMAIN_KM = 0.01;
 
+function safeLog10(km: number): number {
+  return Math.log10(km > 0 ? km : MIN_LOG_DOMAIN_KM);
+}
+
 function toSliderStep(km: number, minKm: number, maxKm: number): number {
-  const logMin = Math.log10(Math.max(minKm, MIN_LOG_DOMAIN_KM));
+  const logMin = safeLog10(minKm);
   const logMax = Math.log10(Math.max(maxKm, minKm + 1));
-  const logKm = Math.log10(Math.max(km, MIN_LOG_DOMAIN_KM));
+  const logKm = safeLog10(km);
   const t = logMax > logMin ? (logKm - logMin) / (logMax - logMin) : 0;
   return Math.round(clamp(t, 0, 1) * SIZE_SLIDER_STEPS);
 }
 
 function fromSliderStep(step: number, minKm: number, maxKm: number): number {
-  const logMin = Math.log10(Math.max(minKm, MIN_LOG_DOMAIN_KM));
+  const logMin = safeLog10(minKm);
   const logMax = Math.log10(Math.max(maxKm, minKm + 1));
   const t = step / SIZE_SLIDER_STEPS;
   return Math.pow(10, logMin + t * (logMax - logMin));

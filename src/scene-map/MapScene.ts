@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import type { CelestialObject, InspectableObject } from '../data/CelestialObject';
 import { loadMinorMoons } from '../data/loadPlanets';
 import { loadMinorPlanets } from '../data/loadMinorPlanets';
-import { addVectorsAU } from '../orbital-mechanics/coordinates';
+import { AU_KM, addVectorsAU } from '../orbital-mechanics/coordinates';
 import { computePosition } from '../orbital-mechanics/kepler';
+import { boundingRadiusKm } from '../scene-inspector/shapes/ShapeFactory';
 import { useAppStore } from '../ui/store';
 import { CameraController } from './CameraController';
 import { toSceneVectorRelative } from './coordinateFrame';
@@ -14,6 +15,8 @@ import { minorPlanetIndexFromId, MinorPlanetField } from './MinorPlanetField';
 import { OrbitPathRenderer } from './OrbitPathRenderer';
 import { Picking } from './Picking';
 import { PlanetMarkers } from './PlanetMarkers';
+import { PlanetSphereField } from './PlanetSphereField';
+import { SelectedBodySphere } from './SelectedBodySphere';
 import { SelectedOrbitHighlight } from './SelectedOrbitHighlight';
 
 const ZERO_AU = { x: 0, y: 0, z: 0 };
@@ -21,6 +24,10 @@ const ZERO_AU = { x: 0, y: 0, z: 0 };
 const REBASE_CHECK_INTERVAL_FRAMES = 15;
 /** Pointer movements up to this many pixels between down and up still count as a click, not a camera-pan drag. */
 const CLICK_DRAG_THRESHOLD_PX = 5;
+/** Camera distance as a multiple of the selected object's bounding radius for the Zoom hotkey (see `zoomToSelection`) — same normalized-framing idea as the inspector sidebar's `FRAMING_DISTANCE_FACTOR`, just a bit further back since this view has surrounding context (orbit lines, other markers) the isolated inspector doesn't. */
+const ZOOM_FRAMING_DISTANCE_FACTOR = 4;
+/** Minimum relative change in camera distance before re-pushing it to the store (see `maybeSyncCameraDistance`) — avoids a React re-render on the zoom slider every single frame while the camera's essentially stationary. */
+const CAMERA_DISTANCE_SYNC_THRESHOLD = 0.01;
 
 /** Matches the page background (see index.css `body`) so fogged-out points fade into the surrounding space rather than a mismatched grey. */
 const FOG_COLOR = 0x05060a;
@@ -45,12 +52,16 @@ export class MapScene {
   private cameraController: CameraController;
   private floatingOrigin = new FloatingOriginController();
   private sun: THREE.Sprite;
+  private sunLight: THREE.PointLight;
   private orbits: OrbitPathRenderer;
   private planetMarkers: PlanetMarkers;
+  private planetSphereField: PlanetSphereField;
   private minorMoonField?: MinorMoonField;
   private minorPlanetField?: MinorPlanetField;
   private picking = new Picking();
   private selectedOrbit = new SelectedOrbitHighlight();
+  private selectedBodySphere = new SelectedBodySphere();
+  private viewportHeightPx = 0;
   /** Planets and their major moons — see CelestialObject.parentId for how a moon relates to its planet. */
   private celestialBodies: CelestialObject[];
   private epochJD: number;
@@ -62,6 +73,8 @@ export class MapScene {
   private unsubscribeSelection: () => void;
   private unsubscribeFilters: () => void;
   private pointerDownPosition: THREE.Vector2 | null = null;
+  /** Last camera distance pushed to the store (see `maybeSyncCameraDistance`) — 0 is a sentinel meaning "not yet pushed", forcing the first call through regardless of the relative-change threshold. */
+  private lastSyncedCameraDistanceAU = 0;
 
   constructor(container: HTMLElement, celestialBodies: CelestialObject[], epochJD: number) {
     this.container = container;
@@ -73,7 +86,10 @@ export class MapScene {
     container.appendChild(this.renderer.domElement);
 
     // Range gets rewritten every frame in `animate` to track the camera's current distance to
-    // focus; only the minor-planet point cloud reacts to it (every other material opts out).
+    // focus. The minor-planet point cloud and every orbit line (OrbitPathRenderer,
+    // SelectedOrbitHighlight) react to it; marker sprites (Sun, planets, moons, the highlight dot)
+    // deliberately opt out — those stay legible at any zoom level as fixed reference points, see
+    // markers.ts.
     this.scene.fog = new THREE.Fog(FOG_COLOR, 1, 1000);
 
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.01, 10000);
@@ -88,6 +104,19 @@ export class MapScene {
     this.sun.position.copy(toSceneVectorRelative(ZERO_AU, this.floatingOrigin.origin));
     this.scene.add(this.sun);
 
+    // Only the new to-scale sphere meshes (PlanetSphereField, SelectedBodySphere) have
+    // MeshStandardMaterial and so pick these up — every sprite/point material in this scene is
+    // unlit by design (see markers.ts), so adding lights here doesn't change how anything else
+    // looks. decay: 0 (no inverse-square falloff) is deliberate: it keeps every planet/moon lit at
+    // roughly the same overall brightness regardless of how far it orbits from the sun, while the
+    // light's real position relative to each sphere still produces a correct day/night terminator
+    // — realistic 1/d² falloff would make Neptune all but unreadable next to Mercury. Same
+    // color/intensity as InspectorScene's key light, for a consistent look between the two.
+    this.sunLight = new THREE.PointLight(0xffffff, 2.4, 0, 0);
+    this.sunLight.position.copy(toSceneVectorRelative(ZERO_AU, this.floatingOrigin.origin));
+    this.scene.add(this.sunLight);
+    this.scene.add(new THREE.AmbientLight(0x404040, 0.7));
+
     this.orbits = new OrbitPathRenderer(celestialBodies, epochJD);
     this.scene.add(this.orbits.group);
 
@@ -95,6 +124,11 @@ export class MapScene {
     this.planetMarkers.updatePositions(epochJD, this.floatingOrigin.origin);
     this.scene.add(this.planetMarkers.group);
 
+    this.planetSphereField = new PlanetSphereField(celestialBodies, epochJD);
+    this.planetSphereField.syncPositionsFrom(this.planetMarkers);
+    this.scene.add(this.planetSphereField.group);
+
+    this.scene.add(this.selectedBodySphere.mesh);
     this.scene.add(this.selectedOrbit.group);
     this.unsubscribeSelection = useAppStore.subscribe((state) => this.handleSelectionChange(state.selected));
     // Guards on reference equality (every filter-mutating action replaces the object) rather than
@@ -112,6 +146,15 @@ export class MapScene {
 
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('click', this.handleClick);
+    // On window rather than the canvas: keyboard events don't target a non-focusable canvas the
+    // way pointer events do, and this is a global "act on the current selection" shortcut, not
+    // something that should require hovering the map first (see handleKeyDown's input-focus guard
+    // for why it's still safe to leave this on window).
+    window.addEventListener('keydown', this.handleKeyDown);
+
+    // Seeds the zoom slider's initial position immediately, rather than waiting for the first
+    // periodic sync in `animate` — avoids it ever briefly showing the store's placeholder default.
+    this.maybeSyncCameraDistance(this.cameraController.controls.getDistance());
 
     this.loadMinorPlanetsAsync(epochJD);
     this.loadMinorMoonsAsync(epochJD);
@@ -138,6 +181,7 @@ export class MapScene {
     const canvasPx = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
     const ndc = new THREE.Vector2((canvasPx.x / rect.width) * 2 - 1, -(canvasPx.y / rect.height) * 2 + 1);
 
+    const fog = this.scene.fog as THREE.Fog;
     const result = this.picking.pick(
       this.renderer,
       ndc,
@@ -148,6 +192,8 @@ export class MapScene {
       this.planetMarkers,
       this.minorMoonField,
       this.minorPlanetField,
+      fog.near,
+      fog.far,
     );
 
     // Deliberately no camera focus here — snapping the view on every click makes it easy to lose
@@ -155,32 +201,80 @@ export class MapScene {
     useAppStore.getState().select(result?.inspectable ?? null);
   };
 
-  /** Re-centers the camera on whatever's currently selected, keeping the current viewing offset/angle — invoked from the bottom-left panel's "Snap to selection" control, not automatically on select. */
-  snapToSelection(): void {
-    const selected = useAppStore.getState().selected;
-    if (!selected) return;
-
+  /** Current scene-space position of whatever `selected` refers to, or undefined if it can't be resolved yet (e.g. its point-cloud field hasn't finished loading). Shared by `snapToSelection` and `zoomToSelection`. */
+  private resolveScenePosition(selected: InspectableObject): THREE.Vector3 | undefined {
     const minorPlanetIndex = minorPlanetIndexFromId(selected.id);
     if (minorPlanetIndex !== null) {
-      if (!this.minorPlanetField) return;
+      if (!this.minorPlanetField) return undefined;
       const trueAU = this.minorPlanetField.getTruePositionAt(minorPlanetIndex);
-      this.cameraController.focusOn(toSceneVectorRelative(trueAU, this.floatingOrigin.origin));
-      return;
+      return toSceneVectorRelative(trueAU, this.floatingOrigin.origin);
     }
 
     const minorMoonIndex = minorMoonIndexFromId(selected.id);
     if (minorMoonIndex !== null) {
-      if (!this.minorMoonField) return;
+      if (!this.minorMoonField) return undefined;
       const trueAU = this.minorMoonField.getTruePositionAt(minorMoonIndex);
-      this.cameraController.focusOn(toSceneVectorRelative(trueAU, this.floatingOrigin.origin));
-      return;
+      return toSceneVectorRelative(trueAU, this.floatingOrigin.origin);
     }
 
-    const scenePosition = this.planetMarkers.getPositionById(selected.id);
-    if (scenePosition) {
-      this.cameraController.focusOn(scenePosition);
-    }
+    return this.planetMarkers.getPositionById(selected.id);
   }
+
+  /**
+   * Re-centers the camera on whatever's currently selected, keeping the current viewing
+   * offset/angle/distance — the Focus hotkey (see `handleKeyDown`), not automatic on select.
+   * Animates smoothly rather than jumping (see `CameraController.focusOn`).
+   */
+  private snapToSelection(): void {
+    const selected = useAppStore.getState().selected;
+    if (!selected) return;
+    const scenePosition = this.resolveScenePosition(selected);
+    if (scenePosition) this.cameraController.focusOn(scenePosition);
+  }
+
+  /**
+   * Smoothly flies the camera in to a close, size-appropriate framing distance from whatever's
+   * currently selected, along whatever direction it's currently being viewed from — the Zoom
+   * hotkey (see `handleKeyDown`). Unlike `snapToSelection`, this also changes distance, not just
+   * what's centered — same normalized-framing idea as the inspector sidebar's camera (see
+   * `boundingRadiusKm`/`InspectorScene.setObject`), just expressed in this scene's AU-based units.
+   */
+  private zoomToSelection(): void {
+    const selected = useAppStore.getState().selected;
+    if (!selected) return;
+    const scenePosition = this.resolveScenePosition(selected);
+    if (!scenePosition) return;
+    const radiusSceneUnits = boundingRadiusKm(selected) / AU_KM;
+    this.cameraController.flyTo(scenePosition, radiusSceneUnits * ZOOM_FRAMING_DISTANCE_FACTOR);
+  }
+
+  /** Instantly sets the camera's overall distance-to-focus (in AU) — the zoom slider (ZoomSlider.tsx), which needs live, un-eased feedback while being dragged rather than `flyTo`'s animated transition. See `CameraController.setDistance`. */
+  setZoomDistance(distanceAU: number): void {
+    this.cameraController.setDistance(distanceAU);
+  }
+
+  /** Pushes the camera's current distance-to-focus to the store if it's changed meaningfully since the last push (see CAMERA_DISTANCE_SYNC_THRESHOLD) — cheap to call every frame, since the guard makes it a no-op while the camera's stationary. */
+  private maybeSyncCameraDistance(distanceAU: number): void {
+    const previous = this.lastSyncedCameraDistanceAU;
+    if (previous > 0 && Math.abs(distanceAU - previous) / previous < CAMERA_DISTANCE_SYNC_THRESHOLD) return;
+    this.lastSyncedCameraDistanceAU = distanceAU;
+    useAppStore.getState().setCameraDistanceAU(distanceAU);
+  }
+
+  private handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+
+    switch (event.key.toLowerCase()) {
+      case 'f':
+        this.snapToSelection();
+        break;
+      case 'z':
+        this.zoomToSelection();
+        break;
+    }
+  };
 
   private handleSelectionChange(selected: InspectableObject | null): void {
     const minorPlanetIndex = selected ? minorPlanetIndexFromId(selected.id) : null;
@@ -190,15 +284,31 @@ export class MapScene {
       const elements = this.minorPlanetField.getOrbitalElementsAt(minorPlanetIndex);
       const truePosition = this.minorPlanetField.getTruePositionAt(minorPlanetIndex);
       this.selectedOrbit.setSelection(elements, truePosition);
+      this.selectedBodySphere.setSelection(
+        this.minorPlanetField.getColorHexAt(minorPlanetIndex),
+        this.minorPlanetField.getRadiusKmAt(minorPlanetIndex),
+        truePosition,
+        this.floatingOrigin.origin,
+      );
     } else if (minorMoonIndex !== null && this.minorMoonField) {
       const elements = this.minorMoonField.getOrbitalElementsAt(minorMoonIndex);
       const truePosition = this.minorMoonField.getTruePositionAt(minorMoonIndex);
       const parentPosition = this.minorMoonField.getParentPositionAt(minorMoonIndex);
       this.selectedOrbit.setSelection(elements, truePosition, parentPosition);
+      this.selectedBodySphere.setSelection(
+        this.minorMoonField.getColorHexAt(minorMoonIndex),
+        this.minorMoonField.getRadiusKmAt(minorMoonIndex),
+        truePosition,
+        this.floatingOrigin.origin,
+      );
     } else if (selected?.kind === 'moon') {
       this.selectMoonOrbit(selected.id);
+      // Major moons get PlanetSphereField's always-on-zoom sphere instead — this only ever
+      // renders a to-scale mesh for the selected minor planet/minor moon (see its class comment).
+      this.selectedBodySphere.setSelection(0, 0, null, this.floatingOrigin.origin);
     } else {
       this.selectedOrbit.setSelection(null, null);
+      this.selectedBodySphere.setSelection(0, 0, null, this.floatingOrigin.origin);
     }
     this.selectedOrbit.updateOrigin(this.floatingOrigin.origin);
   }
@@ -263,6 +373,7 @@ export class MapScene {
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     if (width === 0 || height === 0) return;
+    this.viewportHeightPx = height;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
@@ -281,13 +392,17 @@ export class MapScene {
 
     this.camera.position.sub(delta);
     this.cameraController.controls.target.sub(delta);
+    this.cameraController.applyRebaseDelta(delta);
 
     this.sun.position.copy(toSceneVectorRelative(ZERO_AU, this.floatingOrigin.origin));
+    this.sunLight.position.copy(toSceneVectorRelative(ZERO_AU, this.floatingOrigin.origin));
     this.orbits.updateOrigin(this.floatingOrigin.origin);
     this.planetMarkers.updatePositions(this.epochJD, this.floatingOrigin.origin);
+    this.planetSphereField.syncPositionsFrom(this.planetMarkers);
     this.minorMoonField?.updateOrigin(this.floatingOrigin.origin);
     this.minorPlanetField?.updateOrigin(this.floatingOrigin.origin);
     this.selectedOrbit.updateOrigin(this.floatingOrigin.origin);
+    this.selectedBodySphere.updateOrigin(this.floatingOrigin.origin);
   }
 
   private animate = (): void => {
@@ -303,6 +418,13 @@ export class MapScene {
     const fog = this.scene.fog as THREE.Fog;
     fog.near = focusDistance * FOG_NEAR_FACTOR;
     fog.far = focusDistance * FOG_FAR_FACTOR;
+    this.maybeSyncCameraDistance(focusDistance);
+
+    // Cheap regardless of dataset size: a few dozen distance checks for planets/major moons, plus
+    // exactly one for the selected minor planet/minor moon (see each class's comment for why).
+    this.planetSphereField.updateVisibility(this.camera, this.viewportHeightPx, this.planetMarkers);
+    this.selectedBodySphere.updateVisibility(this.camera, this.viewportHeightPx);
+
     this.renderer.render(this.scene, this.camera);
   };
 
@@ -314,7 +436,10 @@ export class MapScene {
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('click', this.handleClick);
+    window.removeEventListener('keydown', this.handleKeyDown);
     this.cameraController.controls.dispose();
+    this.planetSphereField.dispose();
+    this.selectedBodySphere.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

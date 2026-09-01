@@ -4,10 +4,7 @@ import { addVectorsAU, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { computePosition } from '../orbital-mechanics/kepler';
 import { toSceneVectorRelative } from './coordinateFrame';
 import { applyScreenSpaceScale, makeCircleSprite } from './markers';
-import { PLANET_COLORS } from './planetColors';
-
-/** Every major moon shares one neutral color rather than 20 hand-picked hues — the visual hierarchy that matters is Sun > planet > moon > minor planet, not per-moon identity (names/selection already disambiguate on click). Minor moons are colored by parent instead (see MinorMoonField) since there are far more of them and no persistent orbit line to help place them. */
-const MOON_COLOR = 0xb8bcc4;
+import { MOON_COLOR, PLANET_COLORS } from './planetColors';
 
 // A constant on-screen size (see makeCircleSprite/applyScreenScale) rather than a world size —
 // planet markers used to grow without bound on zoom-in, which at moon-system zoom levels made a
@@ -45,6 +42,12 @@ export class PlanetMarkers {
   /** Current scene-space position of a planet/moon marker by celestial id, or undefined if `id` doesn't name one (e.g. it's a minor planet). */
   getPositionById(id: string): THREE.Vector3 | undefined {
     return this.spritesById.get(id)?.position;
+  }
+
+  /** Shows/hides a single marker sprite by id — used by PlanetSphereField to swap the flat marker out once the real to-scale sphere is close enough to take over (and swap it back in once zoomed back out). No-op if `id` doesn't name a marker here. */
+  setMarkerVisible(id: string, visible: boolean): void {
+    const sprite = this.spritesById.get(id);
+    if (sprite) sprite.visible = visible;
   }
 
   /**

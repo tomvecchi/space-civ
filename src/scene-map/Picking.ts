@@ -21,6 +21,15 @@ export interface PickResult {
  * MinorPlanetField.pickAt): at up to ~1.5M points a CPU raycast over the whole point cloud is the
  * one thing here that would actually scale badly with dataset size, but minor moons are nowhere
  * near that.
+ *
+ * `fogNear`/`fogFar` (the scene's *current* scene.fog range) are threaded through to
+ * `minorPlanetField.pickAt` so a heavily fogged, barely-visible point can't win picking over a
+ * clearly-visible one nearer the click just because it happens to render at the same on-screen
+ * pixel size (see FOG_PICK_DISCARD_THRESHOLD in MinorPlanetField.ts) — planet markers and minor
+ * moons don't need this: markers are only a handful of always-legible reference points, and minor
+ * moons are clustered near their own planet rather than spread across the whole solar system, so
+ * the "a distant, greyed-out point steals a click meant for a nearby bright one" failure mode this
+ * fixes doesn't really arise for either.
  */
 export class Picking {
   private raycaster = new THREE.Raycaster();
@@ -35,6 +44,8 @@ export class Picking {
     planetMarkers: PlanetMarkers,
     minorMoonField: MinorMoonField | undefined,
     minorPlanetField: MinorPlanetField | undefined,
+    fogNear: number,
+    fogFar: number,
   ): PickResult | null {
     this.raycaster.setFromCamera(ndc, camera);
 
@@ -58,7 +69,7 @@ export class Picking {
     }
 
     if (minorPlanetField) {
-      const index = minorPlanetField.pickAt(renderer, camera, canvasPx.x, canvasPx.y);
+      const index = minorPlanetField.pickAt(renderer, camera, canvasPx.x, canvasPx.y, fogNear, fogFar);
       if (index !== null) {
         return {
           inspectable: minorPlanetField.getInspectableAt(index),

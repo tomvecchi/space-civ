@@ -143,6 +143,16 @@ export class MinorMoonField {
     return this.records[index].elements;
   }
 
+  /** Radius in km for the moon at buffer index `index` — for SelectedBodySphere's to-scale mesh. */
+  getRadiusKmAt(index: number): number {
+    return this.records[index].radiusKm;
+  }
+
+  /** The parent-planet color (hex) for the moon at buffer index `index` — the same hue its point-cloud dot uses (see buildColorAttribute), so SelectedBodySphere's to-scale mesh is a pure size change, never a color change, when it takes over on selection. */
+  getColorHexAt(index: number): number {
+    return PLANET_COLORS[this.records[index].parentId] ?? 0xffffff;
+  }
+
   getInspectableAt(index: number): InspectableObject {
     const record = this.records[index];
     return {

@@ -44,9 +44,12 @@ export class OrbitPathRenderer {
         color: ORBIT_LINE_COLOR,
         transparent: true,
         opacity: 0.45,
-        // Reference orbits stay legible at any zoom level — only the minor-planet point cloud
-        // gets the depth-fog treatment, see MapScene's scene.fog.
-        fog: false,
+        // Same depth-fog treatment as the minor-planet point cloud (see MapScene's scene.fog,
+        // rewritten every frame as a multiple of the current camera-to-focus distance): zooming in
+        // close to one body fades out every other body's distant orbit line the same way it fades
+        // out distant asteroids, decluttering the view instead of leaving every orbit in the solar
+        // system equally legible regardless of what you're actually looking at.
+        fog: true,
         // A moon's orbit loop is tiny and, depending on its inclination, often viewed near
         // edge-on — exactly the case where the logarithmic depth buffer (needed elsewhere for the
         // scene's huge dynamic range) loses precision on thin line geometry, causing flicker that

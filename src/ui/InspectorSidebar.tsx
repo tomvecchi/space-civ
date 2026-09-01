@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { CelestialKind } from '../data/CelestialObject';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_LABEL } from '../data/minorPlanetClassification';
+import type { SimplifiedSpectralType } from '../data/proceduralSpectralType';
 import { AU_KM } from '../orbital-mechanics/coordinates';
 import { orbitalPeriodDays } from '../orbital-mechanics/elements';
 import { InspectorScene } from '../scene-inspector/InspectorScene';
@@ -35,6 +36,41 @@ function formatPeriod(days: number): string {
   return `${Math.round(days)} d`;
 }
 
+/**
+ * A short, plain-language composition hint for a spectral type. `physical.spectralType` is always
+ * one of exactly these 11 letters by the time it reaches this component — a real classification
+ * has already been collapsed down to this same alphabet (see data/proceduralSpectralType.ts's
+ * `normalizeSpectralType`), the same one a procedurally-generated value already uses — so this
+ * doesn't need to handle the ~123 distinct raw SMASSII/Tholen strings this dataset's real (0.14%-
+ * coverage) classifications actually contain.
+ */
+const SPECTRAL_TYPE_DESCRIPTIONS: Record<SimplifiedSpectralType, string> = {
+  B: 'Bright carbonaceous',
+  C: 'Carbonaceous',
+  D: 'Icy',
+  K: 'Mixed',
+  M: 'Metallic',
+  P: 'Primitive',
+  Q: 'Fresh stony',
+  S: 'Stony',
+  T: 'Transitional',
+  V: 'Basaltic',
+  X: 'Metallic',
+};
+
+function spectralTypeDescriptor(spectralType: string): string | undefined {
+  return SPECTRAL_TYPE_DESCRIPTIONS[spectralType.trim().toUpperCase() as SimplifiedSpectralType];
+}
+
+/** A small "*" with a native tooltip — used in place of a separate source row (see Diameter/Spectral type below) so "this is an estimate" is available on hover without permanently taking up a row for every object. */
+function EstimatedMarker({ title }: { title: string }) {
+  return (
+    <abbr className="inspector-sidebar__estimated" title={title}>
+      *
+    </abbr>
+  );
+}
+
 export function InspectorSidebar() {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<InspectorScene | null>(null);
@@ -63,6 +99,8 @@ export function InspectorSidebar() {
 
   const radiusKm = selected?.physical.radiusKm ?? selected?.physical.dimensionsKm?.[0];
   const diameterKm = radiusKm !== undefined ? radiusKm * 2 : undefined;
+  const spectralDescriptor =
+    selected?.physical.spectralType !== undefined ? spectralTypeDescriptor(selected.physical.spectralType) : undefined;
 
   return (
     <aside className="inspector-sidebar">
@@ -82,11 +120,14 @@ export function InspectorSidebar() {
             {diameterKm !== undefined && (
               <>
                 <dt>Diameter</dt>
-                <dd>{formatDiameter(diameterKm)}</dd>
+                <dd>
+                  {formatDiameter(diameterKm)}
+                  {selected.physical.diameterSource === 'estimated' && (
+                    <EstimatedMarker title="Estimated from absolute magnitude and an assumed albedo, not a directly measured size." />
+                  )}
+                </dd>
               </>
             )}
-            <dt>Size source</dt>
-            <dd>{selected.physical.diameterSource === 'measured' ? 'Measured' : 'Estimated (from brightness)'}</dd>
             {selected.physical.albedo !== undefined && (
               <>
                 <dt>Albedo</dt>
@@ -96,7 +137,13 @@ export function InspectorSidebar() {
             {selected.physical.spectralType !== undefined && (
               <>
                 <dt>Spectral type</dt>
-                <dd>{selected.physical.spectralType}</dd>
+                <dd>
+                  {selected.physical.spectralType}
+                  {spectralDescriptor && <> ({spectralDescriptor})</>}
+                  {selected.physical.spectralTypeSource === 'estimated' && (
+                    <EstimatedMarker title="Procedurally estimated from this object's dynamical population and distance from the Sun — not a real survey classification." />
+                  )}
+                </dd>
               </>
             )}
           </dl>

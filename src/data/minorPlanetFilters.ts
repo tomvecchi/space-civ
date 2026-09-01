@@ -17,10 +17,14 @@ export interface MinorPlanetFilterState {
   nameQuery: string;
 }
 
+/** Default lower bound for the size filter — hides the smallest (and most numerous) minor
+ * planets by default so weaker machines aren't stuck rendering the full point cloud. */
+export const DEFAULT_MIN_DIAMETER_KM = 5;
+
 export function createDefaultMinorPlanetFilters(): MinorPlanetFilterState {
   return {
     categories: new Set(MINOR_PLANET_CATEGORY_ORDER),
-    minDiameterKm: 0,
+    minDiameterKm: DEFAULT_MIN_DIAMETER_KM,
     maxDiameterKm: Infinity,
     nameQuery: '',
   };
