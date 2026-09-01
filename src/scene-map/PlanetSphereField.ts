@@ -1,0 +1,211 @@
+import * as THREE from 'three';
+import type { CelestialObject, RingAttachment } from '../data/CelestialObject';
+import { AU_KM, sunDirectionFrom } from '../orbital-mechanics/coordinates';
+import { computePosition } from '../orbital-mechanics/kepler';
+import { ringPlaneNormal } from '../orbital-mechanics/orientation';
+import type { AttachmentContext } from './AttachmentFactory';
+import { buildAttachmentMesh } from './AttachmentFactory';
+import { buildShadowColorAttribute, isPointInRingShadow } from './analyticShadows';
+import { MIN_RESOLVED_DIAMETER_PX, projectedDiameterPx } from './apparentSize';
+import { toSceneVector } from './coordinateFrame';
+import type { PlanetMarkers } from './PlanetMarkers';
+import { MOON_COLOR, PLANET_COLORS } from './planetColors';
+import { TO_SCALE_RENDER_ORDER, UNIT_SPHERE_GEOMETRY } from './toScaleRendering';
+
+interface Entry {
+  id: string;
+  mesh: THREE.Mesh;
+  material: THREE.MeshStandardMaterial;
+  /** The largest semi-axis in scene units (AU) — for a sphere this is just its radius; for a spheroid (e.g. Phobos) it's a conservative stand-in for "how big this reads on screen," since showing the true-scale mesh a little early on its longest axis is harmless where showing it late would look like a pop-in glitch. */
+  radiusSceneUnits: number;
+  /** Rings today, later other megastructure attachments — see CelestialObject.attachments. Empty for anything without one. Shown/hidden in lockstep with `mesh` (see updateVisibility): "rendered at the same time the sphere is" is a deliberate choice, not every attachment kind necessarily needs its own independent LOD threshold the way the sphere does. */
+  attachmentMeshes: THREE.Object3D[];
+  /** Set only for a ringed planet, whose sphere gets a *cloned* geometry (see the constructor) so its ring's shadow can be baked into per-vertex colors without darkening every other body sharing UNIT_SPHERE_GEOMETRY. Disposed alongside `material`; undefined (nothing to dispose) for everything else, which keeps sharing the module-level singleton. */
+  ownGeometry?: THREE.BufferGeometry;
+}
+
+/**
+ * To-scale sphere/spheroid meshes for every planet and major moon — a small, fixed-size set
+ * (currently 8 planets + ~20 moons), so unlike the point-cloud fields nothing here needs GPU
+ * instancing: every body gets its own THREE.Mesh, but all of them share one unit-radius geometry
+ * (see toScaleRendering.ts), scaled per-instance — non-uniformly for a spheroid — so there's
+ * exactly one geometry allocation regardless of count. Also builds each body's attachments (ring
+ * systems today — see AttachmentFactory), which get their own per-body geometry (an annulus's
+ * inner/outer radii differ per ring, unlike a sphere there's no single shared shape to scale) but
+ * share the sphere's exact position and resolved-visibility state.
+ *
+ * Each mesh starts (and stays, while zoomed out) hidden: PlanetMarkers' flat sprite is the visual
+ * at every zoom level too far out to resolve a body as more than a speck, and this field's sphere
+ * only takes over once `updateVisibility` (called every frame from MapScene.animate — cheap, a few
+ * dozen distance checks) finds it's crossed MIN_RESOLVED_DIAMETER_PX, at which point it also hides
+ * that body's marker sprite so exactly one visual represents it at a time.
+ *
+ * A ringed planet also gets an analytic shadow baked into both its own sphere (the dark band its
+ * ring casts across it) and its ring (the shadow the planet itself casts across the ring) — see
+ * analyticShadows.ts. This is a one-time, per-vertex calculation at construction, not a live
+ * shadow map: the app's epoch is fixed (no time animation), so the Sun's direction relative to any
+ * body never changes during a session, and there's nothing to keep re-rendering.
+ */
+export class PlanetSphereField {
+  readonly group = new THREE.Group();
+  private entries: Entry[] = [];
+
+  constructor(objects: CelestialObject[], epochJD: number) {
+    for (const object of objects) {
+      if (object.kind !== 'planet' && object.kind !== 'moon') continue;
+
+      const isMoon = object.kind === 'moon';
+      const color = isMoon ? MOON_COLOR : (PLANET_COLORS[object.id] ?? 0xffffff);
+      // Same color the marker sprite it replaces already uses (see PlanetMarkers) — the swap
+      // should read as "this dot grew into a sphere," not a color change. Lit (not Basic) so it
+      // picks up MapScene's sun light and actually reads as a sphere (day/night terminator) rather
+      // than a flat colored disc — same roughness/metalness as the inspector's ShapeFactory, for a
+      // consistent look between the two. `transparent: true` at full opacity is deliberate, not
+      // decorative: three.js always renders its entire opaque list before its entire transparent
+      // list, regardless of renderOrder — renderOrder only sorts within whichever list an object
+      // is in. Orbit lines are transparent (see OrbitPathRenderer), so an opaque sphere would
+      // always draw *before* them no matter its renderOrder, letting the depthTest:false line
+      // paint over it unconditionally. Putting the sphere in the same (transparent) list is what
+      // lets TO_SCALE_RENDER_ORDER actually put it after the lines within that list.
+      const material = new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.9,
+        metalness: 0.05,
+        fog: false,
+        transparent: true,
+      });
+
+      const dimensionsKm = object.physical.dimensionsKm;
+      let radiusSceneUnits: number;
+      let scale: [number, number, number];
+      if (dimensionsKm) {
+        const [a, b, c] = dimensionsKm;
+        scale = [a / AU_KM, b / AU_KM, c / AU_KM];
+        radiusSceneUnits = Math.max(a, b, c) / AU_KM;
+      } else {
+        radiusSceneUnits = (object.physical.radiusKm ?? 0) / AU_KM;
+        scale = [radiusSceneUnits, radiusSceneUnits, radiusSceneUnits];
+      }
+
+      const ringAttachments = (object.attachments ?? []).filter(
+        (attachment): attachment is RingAttachment => attachment.kind === 'ring',
+      );
+
+      // Sun direction and (if this body has rings) ring-plane geometry are only ever needed for
+      // the analytic shadow bake below — computed once here, straight from orbital elements
+      // (rather than the scene-relative position PlanetMarkers derives), since it doesn't exist
+      // yet at construction time and this only needs the *true* heliocentric position once anyway.
+      const sunDirectionScene =
+        ringAttachments.length > 0
+          ? toSceneVector(sunDirectionFrom(computePosition(object.elements, epochJD))).normalize()
+          : undefined;
+
+      let ownGeometry: THREE.BufferGeometry | undefined;
+      let geometry: THREE.BufferGeometry = UNIT_SPHERE_GEOMETRY;
+      if (ringAttachments.length > 0 && sunDirectionScene) {
+        const ringPlanes = ringAttachments.map((ring) => ({
+          normal: toSceneVector(
+            ringPlaneNormal(object.elements.iDeg, object.elements.omDeg, object.axialTiltDeg ?? 0),
+          ).normalize(),
+          innerRadius: ring.innerRadiusKm / AU_KM,
+          outerRadius: ring.outerRadiusKm / AU_KM,
+        }));
+        // A unit-sphere clone, not the shared UNIT_SPHERE_GEOMETRY: this planet's ring-shadow band
+        // is unique to it, and baking it into the shared geometry would darken that same band on
+        // every other body's sphere too.
+        ownGeometry = UNIT_SPHERE_GEOMETRY.clone();
+        const colorAttribute = buildShadowColorAttribute(
+          ownGeometry.getAttribute('position') as THREE.BufferAttribute,
+          (localVertex) => localVertex.multiplyScalar(radiusSceneUnits),
+          (worldPosition) =>
+            ringPlanes.some((ring) =>
+              isPointInRingShadow(worldPosition, sunDirectionScene, ring.normal, ring.innerRadius, ring.outerRadius),
+            ),
+        );
+        ownGeometry.setAttribute('color', colorAttribute);
+        material.vertexColors = true;
+        geometry = ownGeometry;
+      }
+
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.visible = false;
+      // See TO_SCALE_RENDER_ORDER's comment: orbit lines render with depthTest:false and would
+      // otherwise paint over this sphere regardless of actual depth.
+      mesh.renderOrder = TO_SCALE_RENDER_ORDER;
+      mesh.scale.set(...scale);
+      this.group.add(mesh);
+
+      // Siblings of the sphere, not children: an attachment's own scale/position is computed
+      // directly from real-world km values (see AttachmentFactory), never inherited from the
+      // sphere mesh's own (possibly non-uniform, spheroid) transform — keeps this correct today
+      // and decoupled enough that a future attachment kind with different sizing/visibility rules
+      // doesn't have to fight whatever transform its parent sphere happens to carry.
+      const attachmentMeshes = ringAttachments.map((attachment) => {
+        const context: AttachmentContext = {
+          parentElements: object.elements,
+          axialTiltDeg: object.axialTiltDeg ?? 0,
+          parentRadiusSceneUnits: radiusSceneUnits,
+          sunDirectionScene: sunDirectionScene!,
+        };
+        const attachmentMesh = buildAttachmentMesh(attachment, context);
+        attachmentMesh.visible = false;
+        this.group.add(attachmentMesh);
+        return attachmentMesh;
+      });
+
+      this.entries.push({ id: object.id, mesh, material, radiusSceneUnits, attachmentMeshes, ownGeometry });
+    }
+  }
+
+  /** Copies each sphere's (and its attachments') position from the already-computed marker sprite at the same id — avoids re-deriving orbital positions a second time (see PlanetMarkers.updatePositions, which this must be called right after). */
+  syncPositionsFrom(planetMarkers: PlanetMarkers): void {
+    for (const entry of this.entries) {
+      const position = planetMarkers.getPositionById(entry.id);
+      if (!position) continue;
+      entry.mesh.position.copy(position);
+      for (const attachmentMesh of entry.attachmentMeshes) {
+        attachmentMesh.position.copy(position);
+      }
+    }
+  }
+
+  /**
+   * Shows each sphere (and hides its marker sprite) once it's big enough on screen to read as
+   * more than a speck, per MIN_RESOLVED_DIAMETER_PX — cheap (a few dozen distance checks, no
+   * allocations), called every frame from MapScene.animate(). Any attachments (rings) are shown
+   * and hidden in lockstep with the sphere itself, per this class's doc comment.
+   */
+  updateVisibility(camera: THREE.PerspectiveCamera, viewportHeightPx: number, planetMarkers: PlanetMarkers): void {
+    for (const entry of this.entries) {
+      const distance = camera.position.distanceTo(entry.mesh.position);
+      const diameterPx = projectedDiameterPx(entry.radiusSceneUnits, distance, camera.fov, viewportHeightPx);
+      const resolved = diameterPx >= MIN_RESOLVED_DIAMETER_PX;
+      entry.mesh.visible = resolved;
+      planetMarkers.setMarkerVisible(entry.id, !resolved);
+      for (const attachmentMesh of entry.attachmentMeshes) {
+        attachmentMesh.visible = resolved;
+      }
+    }
+  }
+
+  dispose(): void {
+    for (const entry of this.entries) {
+      entry.material.dispose();
+      entry.ownGeometry?.dispose();
+      // Unlike the shared UNIT_SPHERE_GEOMETRY, an attachment's geometry is per-instance (a ring's
+      // inner/outer radii vary per body, so there's no single shape to share) — dispose it here.
+      // .traverse rather than assuming a single Mesh: AttachmentFactory returns THREE.Object3D
+      // precisely because a future attachment kind (e.g. a space elevator) might be a compound
+      // Group of several meshes, and this shouldn't need to change when one shows up.
+      for (const attachmentMesh of entry.attachmentMeshes) {
+        attachmentMesh.traverse((child) => {
+          if (!(child instanceof THREE.Mesh)) return;
+          child.geometry.dispose();
+          const material = child.material;
+          if (Array.isArray(material)) material.forEach((m) => m.dispose());
+          else material.dispose();
+        });
+      }
+    }
+  }
+}
