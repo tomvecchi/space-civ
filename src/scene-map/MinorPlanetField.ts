@@ -408,10 +408,24 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
     return MINOR_PLANET_CATEGORY_COLOR[category];
   }
 
+  /** Stable display/seed name for the object at buffer index `index` — same fallback `getInspectableAt` uses, exposed separately for SelectedBodySphere's shape generation, which doesn't need a whole InspectableObject just to read this one field. */
+  getDesignationAt(index: number): string {
+    return this.decoded.designations[index] ?? `Minor planet #${index}`;
+  }
+
+  /** Real classification (normalized to the 11-letter alphabet) if this object has one, else a procedurally-generated one — same logic as getInspectableAt's, exposed separately for SelectedBodySphere's shape generation (an icy composition means fewer craters — see AsteroidGeometry.ts). `semiMajorAxisAU` is passed in rather than re-decoded here since callers already have it on hand from getOrbitalElementsAt. */
+  getSpectralTypeAt(index: number, semiMajorAxisAU: number): string {
+    const rawSpectralType = this.decoded.spectralTypes[index];
+    const normalized = rawSpectralType ? normalizeSpectralType(rawSpectralType) : undefined;
+    if (normalized) return normalized;
+    const category = MINOR_PLANET_CATEGORY_ORDER[this.categoryIndexByPoint[index]];
+    return generateSpectralType(this.getDesignationAt(index), category, semiMajorAxisAU);
+  }
+
   getInspectableAt(index: number): InspectableObject {
     const diameterSigned = this.decoded.diameterKmSigned[index];
     const albedoRaw = this.decoded.albedo[index];
-    const name = this.decoded.designations[index] ?? `Minor planet #${index}`;
+    const name = this.getDesignationAt(index);
     const orbit = this.getOrbitalElementsAt(index);
     const rawSpectralType = this.decoded.spectralTypes[index];
     // Collapses a real classification down to the same 11-letter alphabet a procedurally-generated
@@ -428,9 +442,12 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
       id: `${MINOR_PLANET_ID_PREFIX}${index}`,
       name,
       kind: 'minorPlanet',
-      shapeType: 'spheroid',
+      // 'irregular': a real deformed, cratered shape (see AsteroidGeometry.ts) generated from this
+      // same radius/spectral type — no longer the old "spheroid with all 3 dimensions equal" hack
+      // that stood in for "just render it as a sphere" before that feature existed.
+      shapeType: 'irregular',
       physical: {
-        dimensionsKm: [Math.abs(diameterSigned) / 2, Math.abs(diameterSigned) / 2, Math.abs(diameterSigned) / 2],
+        radiusKm: Math.abs(diameterSigned) / 2,
         diameterSource: diameterSigned < 0 ? 'estimated' : 'measured',
         albedo: albedoRaw < 0 ? undefined : albedoRaw,
         spectralType: normalizedSpectralType ?? generateSpectralType(name, category, orbit.a),

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { InspectableObject } from '../../data/CelestialObject';
+import { buildAsteroidGeometry, DEFAULT_ICY_SPECTRAL_TYPE } from './AsteroidGeometry';
 
 const SPHERE_SEGMENTS = 48;
 
 /**
  * Builds the standalone 3D mesh shown in the inspector sidebar, dispatching on `shapeType`.
  * Purely additive: a future 'cylinder' | 'torus' case (space habitats, out of v1 scope) plugs in
- * here without touching sphere/spheroid handling or anything upstream of this factory.
+ * here without touching sphere/spheroid/irregular handling or anything upstream of this factory.
  */
 export function buildShapeMesh(object: InspectableObject): THREE.Mesh {
   switch (object.shapeType) {
@@ -14,6 +15,8 @@ export function buildShapeMesh(object: InspectableObject): THREE.Mesh {
       return buildSphere(object);
     case 'spheroid':
       return buildSpheroid(object);
+    case 'irregular':
+      return buildIrregularAsteroid(object);
     case 'cylinder':
     case 'torus':
       // No real v1 object uses these yet — fall back to a sphere rather than throwing.
@@ -39,6 +42,15 @@ function buildSpheroid(object: InspectableObject): THREE.Mesh {
   const [a, b, c] = object.physical.dimensionsKm ?? [1, 1, 1];
   const geometry = new THREE.SphereGeometry(1, SPHERE_SEGMENTS, SPHERE_SEGMENTS);
   geometry.scale(a, b, c);
+  return new THREE.Mesh(geometry, makeMaterial(object));
+}
+
+function buildIrregularAsteroid(object: InspectableObject): THREE.Mesh {
+  const radiusKm = boundingRadiusKm(object);
+  // spectralType is undefined only for a minor moon (see MinorMoonField.getInspectableAt) — every
+  // minor planet always has one, real or procedurally generated, by this point.
+  const geometry = buildAsteroidGeometry(object.name, radiusKm * 2, object.physical.spectralType ?? DEFAULT_ICY_SPECTRAL_TYPE);
+  geometry.scale(radiusKm, radiusKm, radiusKm);
   return new THREE.Mesh(geometry, makeMaterial(object));
 }
 

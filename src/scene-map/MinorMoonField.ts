@@ -153,13 +153,22 @@ export class MinorMoonField {
     return PLANET_COLORS[this.records[index].parentId] ?? 0xffffff;
   }
 
+  /** Stable display/seed name for the moon at buffer index `index` — for SelectedBodySphere's shape generation (see AsteroidGeometry.ts), same role as MinorPlanetField.getDesignationAt. Always defined (unlike a minor planet's, MinorMoonRecord.name isn't optional), so no fallback needed. */
+  getDesignationAt(index: number): string {
+    return this.records[index].name;
+  }
+
   getInspectableAt(index: number): InspectableObject {
     const record = this.records[index];
     return {
       id: `${MINOR_MOON_ID_PREFIX}${index}`,
       name: record.name,
       kind: 'moon',
-      shapeType: 'sphere',
+      // 'irregular': treated the same as a minor planet — a real deformed, cratered shape (see
+      // AsteroidGeometry.ts), not a plain sphere. No real spectral-classification concept applies
+      // to a moon, so `physical.spectralType` stays unset — ShapeFactory/SelectedBodySphere default
+      // that case to an icy composition (see DEFAULT_ICY_SPECTRAL_TYPE).
+      shapeType: 'irregular',
       physical: { radiusKm: record.radiusKm, diameterSource: record.diameterSource },
       orbit: record.elements,
     };

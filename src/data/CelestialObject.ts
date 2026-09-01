@@ -2,8 +2,15 @@ import type { OrbitalElements } from '../orbital-mechanics/elements';
 
 export type CelestialKind = 'planet' | 'moon' | 'minorPlanet';
 
-/** How a body's shape is approximated in the inspector's 3D viewer. Additive: future kinds (space habitats -> 'cylinder' | 'torus') plug into ShapeFactory without touching this file's existing cases. */
-export type ShapeType = 'sphere' | 'spheroid' | 'cylinder' | 'torus';
+/**
+ * How a body's shape is approximated in the inspector's 3D viewer (and, for 'irregular', also the
+ * main map's to-scale sphere for the selected minor planet — see SelectedBodySphere). Additive:
+ * future kinds (space habitats -> 'cylinder' | 'torus') plug into ShapeFactory without touching
+ * this file's existing cases.
+ *  - 'irregular': a procedurally deformed, lumpy, cratered body (minor planets) — see
+ *    scene-inspector/shapes/AsteroidGeometry.ts.
+ */
+export type ShapeType = 'sphere' | 'spheroid' | 'irregular' | 'cylinder' | 'torus';
 
 export interface PhysicalProperties {
   /** For shapeType 'sphere': the body's radius in km. */

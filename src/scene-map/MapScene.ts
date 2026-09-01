@@ -4,6 +4,7 @@ import { loadMinorMoons } from '../data/loadPlanets';
 import { loadMinorPlanets } from '../data/loadMinorPlanets';
 import { AU_KM, addVectorsAU } from '../orbital-mechanics/coordinates';
 import { computePosition } from '../orbital-mechanics/kepler';
+import { DEFAULT_ICY_SPECTRAL_TYPE } from '../scene-inspector/shapes/AsteroidGeometry';
 import { boundingRadiusKm } from '../scene-inspector/shapes/ShapeFactory';
 import { useAppStore } from '../ui/store';
 import { CameraController } from './CameraController';
@@ -289,6 +290,10 @@ export class MapScene {
         this.minorPlanetField.getRadiusKmAt(minorPlanetIndex),
         truePosition,
         this.floatingOrigin.origin,
+        {
+          identity: this.minorPlanetField.getDesignationAt(minorPlanetIndex),
+          spectralType: this.minorPlanetField.getSpectralTypeAt(minorPlanetIndex, elements.a),
+        },
       );
     } else if (minorMoonIndex !== null && this.minorMoonField) {
       const elements = this.minorMoonField.getOrbitalElementsAt(minorMoonIndex);
@@ -300,6 +305,12 @@ export class MapScene {
         this.minorMoonField.getRadiusKmAt(minorMoonIndex),
         truePosition,
         this.floatingOrigin.origin,
+        {
+          identity: this.minorMoonField.getDesignationAt(minorMoonIndex),
+          // No real spectral-classification concept applies to a moon — same icy default
+          // ShapeFactory falls back to for the inspector (see DEFAULT_ICY_SPECTRAL_TYPE).
+          spectralType: DEFAULT_ICY_SPECTRAL_TYPE,
+        },
       );
     } else if (selected?.kind === 'moon') {
       this.selectMoonOrbit(selected.id);
