@@ -61,7 +61,7 @@ export class MapScene {
   private minorPlanetField?: MinorPlanetField;
   private picking = new Picking();
   private selectedOrbit = new SelectedOrbitHighlight();
-  private selectedBodySphere = new SelectedBodySphere();
+  private selectedBodySphere: SelectedBodySphere;
   private viewportHeightPx = 0;
   /** Planets and their major moons — see CelestialObject.parentId for how a moon relates to its planet. */
   private celestialBodies: CelestialObject[];
@@ -85,6 +85,10 @@ export class MapScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(this.renderer.domElement);
+    // Appended after the main canvas (see SelectedBodySphere's class doc comment for why it's a
+    // fully separate renderer/canvas) — later DOM siblings paint on top, so this layers correctly
+    // over the main canvas without needing an explicit z-index.
+    this.selectedBodySphere = new SelectedBodySphere(container);
 
     // Range gets rewritten every frame in `animate` to track the camera's current distance to
     // focus. The minor-planet point cloud and every orbit line (OrbitPathRenderer,
@@ -105,10 +109,11 @@ export class MapScene {
     this.sun.position.copy(toSceneVectorRelative(ZERO_AU, this.floatingOrigin.origin));
     this.scene.add(this.sun);
 
-    // Only the new to-scale sphere meshes (PlanetSphereField, SelectedBodySphere) have
-    // MeshStandardMaterial and so pick these up — every sprite/point material in this scene is
-    // unlit by design (see markers.ts), so adding lights here doesn't change how anything else
-    // looks. decay: 0 (no inverse-square falloff) is deliberate: it keeps every planet/moon lit at
+    // Only PlanetSphereField's to-scale meshes have MeshStandardMaterial and so pick these up
+    // (SelectedBodySphere gets its own dedicated light in its own scene instead — see its class
+    // doc comment) — every sprite/point material in this scene is unlit by design (see markers.ts),
+    // so adding lights here doesn't change how anything else looks. decay: 0 (no inverse-square
+    // falloff) is deliberate: it keeps every planet/moon lit at
     // roughly the same overall brightness regardless of how far it orbits from the sun, while the
     // light's real position relative to each sphere still produces a correct day/night terminator
     // — realistic 1/d² falloff would make Neptune all but unreadable next to Mercury. Same
@@ -129,9 +134,14 @@ export class MapScene {
     this.planetSphereField.syncPositionsFrom(this.planetMarkers);
     this.scene.add(this.planetSphereField.group);
 
-    this.scene.add(this.selectedBodySphere.mesh);
     this.scene.add(this.selectedOrbit.group);
-    this.unsubscribeSelection = useAppStore.subscribe((state) => this.handleSelectionChange(state.selected));
+    // Guards on reference equality — without it, this fires (and resets SelectedBodySphere to its
+    // placeholder sphere, re-triggering async shape regeneration) on every unrelated store update,
+    // including setCameraDistanceAU on every zoom tick, not just an actual selection change.
+    this.unsubscribeSelection = useAppStore.subscribe((state, prevState) => {
+      if (state.selected === prevState.selected) return;
+      this.handleSelectionChange(state.selected);
+    });
     // Guards on reference equality (every filter-mutating action replaces the object) rather than
     // firing on any store change — applyFilters is O(dataset size), too heavy to redo on
     // unrelated updates like a click changing `selected`.
@@ -286,7 +296,6 @@ export class MapScene {
       const truePosition = this.minorPlanetField.getTruePositionAt(minorPlanetIndex);
       this.selectedOrbit.setSelection(elements, truePosition);
       this.selectedBodySphere.setSelection(
-        this.minorPlanetField.getColorHexAt(minorPlanetIndex),
         this.minorPlanetField.getRadiusKmAt(minorPlanetIndex),
         truePosition,
         this.floatingOrigin.origin,
@@ -301,7 +310,6 @@ export class MapScene {
       const parentPosition = this.minorMoonField.getParentPositionAt(minorMoonIndex);
       this.selectedOrbit.setSelection(elements, truePosition, parentPosition);
       this.selectedBodySphere.setSelection(
-        this.minorMoonField.getColorHexAt(minorMoonIndex),
         this.minorMoonField.getRadiusKmAt(minorMoonIndex),
         truePosition,
         this.floatingOrigin.origin,
@@ -316,10 +324,10 @@ export class MapScene {
       this.selectMoonOrbit(selected.id);
       // Major moons get PlanetSphereField's always-on-zoom sphere instead — this only ever
       // renders a to-scale mesh for the selected minor planet/minor moon (see its class comment).
-      this.selectedBodySphere.setSelection(0, 0, null, this.floatingOrigin.origin);
+      this.selectedBodySphere.setSelection(0, null, this.floatingOrigin.origin);
     } else {
       this.selectedOrbit.setSelection(null, null);
-      this.selectedBodySphere.setSelection(0, 0, null, this.floatingOrigin.origin);
+      this.selectedBodySphere.setSelection(0, null, this.floatingOrigin.origin);
     }
     this.selectedOrbit.updateOrigin(this.floatingOrigin.origin);
   }
@@ -388,6 +396,7 @@ export class MapScene {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.selectedBodySphere.handleResize(width, height);
 
     // Constant-pixel-size markers (see markers.ts) depend on FOV and viewport height, not camera
     // distance — recomputing per resize is enough, no need to do this every frame.
@@ -437,6 +446,9 @@ export class MapScene {
     this.selectedBodySphere.updateVisibility(this.camera, this.viewportHeightPx);
 
     this.renderer.render(this.scene, this.camera);
+    // See SelectedBodySphere's class doc comment: fully separate renderer/canvas/camera, synced to
+    // `this.camera` internally — not this class's concern beyond calling it once per frame.
+    this.selectedBodySphere.render(this.camera);
   };
 
   dispose(): void {

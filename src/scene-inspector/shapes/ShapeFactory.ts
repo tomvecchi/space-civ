@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import type { InspectableObject } from '../../data/CelestialObject';
-import { buildAsteroidGeometry, DEFAULT_ICY_SPECTRAL_TYPE } from './AsteroidGeometry';
+import { spectralTypeAppearance } from '../../data/spectralTypeColor';
 
 const SPHERE_SEGMENTS = 48;
 
 /**
  * Builds the standalone 3D mesh shown in the inspector sidebar, dispatching on `shapeType`.
  * Purely additive: a future 'cylinder' | 'torus' case (space habitats, out of v1 scope) plugs in
- * here without touching sphere/spheroid/irregular handling or anything upstream of this factory.
+ * here without touching sphere/spheroid handling or anything upstream of this factory.
+ *
+ * 'irregular' (a minor planet or minor moon's deformed, cratered shape) falls back to a plain
+ * sphere here rather than the real thing: real generation is async (a Worker round-trip — see
+ * AsteroidGeometry.ts's AsteroidShapeGenerator), since it's expensive enough to want off the main
+ * thread and only getting more so. This synchronous fallback exists purely as a safety net for a
+ * hypothetical caller that wants *a* mesh right now and doesn't want to deal with async — the only
+ * real caller, InspectorScene, uses AsteroidShapeGenerator directly instead and never hits this case.
  */
 export function buildShapeMesh(object: InspectableObject): THREE.Mesh {
   switch (object.shapeType) {
@@ -16,10 +23,8 @@ export function buildShapeMesh(object: InspectableObject): THREE.Mesh {
     case 'spheroid':
       return buildSpheroid(object);
     case 'irregular':
-      return buildIrregularAsteroid(object);
     case 'cylinder':
     case 'torus':
-      // No real v1 object uses these yet — fall back to a sphere rather than throwing.
       return buildSphere(object);
   }
 }
@@ -35,26 +40,24 @@ export function boundingRadiusKm(object: InspectableObject): number {
 function buildSphere(object: InspectableObject): THREE.Mesh {
   const radiusKm = object.physical.radiusKm ?? 1;
   const geometry = new THREE.SphereGeometry(radiusKm, SPHERE_SEGMENTS, SPHERE_SEGMENTS);
-  return new THREE.Mesh(geometry, makeMaterial(object));
+  return new THREE.Mesh(geometry, buildBodyMaterial(object));
 }
 
 function buildSpheroid(object: InspectableObject): THREE.Mesh {
   const [a, b, c] = object.physical.dimensionsKm ?? [1, 1, 1];
   const geometry = new THREE.SphereGeometry(1, SPHERE_SEGMENTS, SPHERE_SEGMENTS);
   geometry.scale(a, b, c);
-  return new THREE.Mesh(geometry, makeMaterial(object));
+  return new THREE.Mesh(geometry, buildBodyMaterial(object));
 }
 
-function buildIrregularAsteroid(object: InspectableObject): THREE.Mesh {
-  const radiusKm = boundingRadiusKm(object);
-  // spectralType is undefined only for a minor moon (see MinorMoonField.getInspectableAt) — every
-  // minor planet always has one, real or procedurally generated, by this point.
-  const geometry = buildAsteroidGeometry(object.name, radiusKm * 2, object.physical.spectralType ?? DEFAULT_ICY_SPECTRAL_TYPE);
-  geometry.scale(radiusKm, radiusKm, radiusKm);
-  return new THREE.Mesh(geometry, makeMaterial(object));
-}
-
-function makeMaterial(object: InspectableObject): THREE.Material {
+/** Exported for InspectorScene, which builds the real 'irregular' mesh itself once AsteroidShapeGenerator's async result comes back, rather than through buildShapeMesh above. Flat kind-based color — fine for a planet/major moon (sphere/spheroid) or the synchronous safety-net fallback above, but NOT composition-realistic, so the real 'irregular' mesh uses buildIrregularBodyMaterial below instead. */
+export function buildBodyMaterial(object: InspectableObject): THREE.Material {
   const color = object.kind === 'minorPlanet' ? 0x8a7f6b : 0x9fb4d8;
   return new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.05 });
+}
+
+/** Material for the real, async-generated 'irregular' mesh (a minor planet/minor moon — see InspectorScene) — color, roughness, and metalness all driven by the object's spectral type (see spectralTypeColor.ts) for a composition-realistic look, e.g. grey stony/metallic inner-system material vs. dark reddish-brown outer-system tholins. */
+export function buildIrregularBodyMaterial(spectralType: string): THREE.Material {
+  const appearance = spectralTypeAppearance(spectralType);
+  return new THREE.MeshStandardMaterial({ color: appearance.color, roughness: appearance.roughness, metalness: appearance.metalness });
 }

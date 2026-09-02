@@ -402,12 +402,6 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
     return Math.abs(this.decoded.diameterKmSigned[index]) / 2;
   }
 
-  /** The dynamical-category color (hex) for the object at buffer index `index` — the same hue its point-cloud dot uses (see buildColorAttribute), so SelectedBodySphere's to-scale mesh is a pure size change, never a color change, when it takes over on selection. */
-  getColorHexAt(index: number): number {
-    const category = MINOR_PLANET_CATEGORY_ORDER[this.categoryIndexByPoint[index]];
-    return MINOR_PLANET_CATEGORY_COLOR[category];
-  }
-
   /** Stable display/seed name for the object at buffer index `index` — same fallback `getInspectableAt` uses, exposed separately for SelectedBodySphere's shape generation, which doesn't need a whole InspectableObject just to read this one field. */
   getDesignationAt(index: number): string {
     return this.decoded.designations[index] ?? `Minor planet #${index}`;

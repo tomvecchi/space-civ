@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CelestialKind } from '../data/CelestialObject';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_LABEL } from '../data/minorPlanetClassification';
 import type { SimplifiedSpectralType } from '../data/proceduralSpectralType';
@@ -75,11 +75,15 @@ export function InspectorSidebar() {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<InspectorScene | null>(null);
   const selected = useAppStore((state) => state.selected);
+  // True while an 'irregular' object's shape is generating in a Worker (see InspectorScene,
+  // AsteroidShapeGenerator) — a sphere/spheroid (planet, major moon) never sets this, since
+  // ShapeFactory builds those synchronously either way.
+  const [isGeneratingShape, setIsGeneratingShape] = useState(false);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const scene = new InspectorScene(container);
+    const scene = new InspectorScene(container, setIsGeneratingShape);
     sceneRef.current = scene;
     return () => {
       scene.dispose();
@@ -104,7 +108,14 @@ export function InspectorSidebar() {
 
   return (
     <aside className="inspector-sidebar">
-      <div ref={containerRef} className="inspector-sidebar__viewport" hidden={!selected} />
+      <div className="inspector-sidebar__viewport-wrapper">
+        <div ref={containerRef} className="inspector-sidebar__viewport" hidden={!selected} />
+        {isGeneratingShape && (
+          <div className="inspector-sidebar__shape-loading" aria-label="Generating shape…">
+            <div className="inspector-sidebar__spinner" />
+          </div>
+        )}
+      </div>
       {selected ? (
         <div className="inspector-sidebar__details">
           <h2>{selected.name}</h2>
