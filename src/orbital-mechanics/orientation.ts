@@ -2,6 +2,20 @@ import type { Vector3AU } from './coordinates';
 
 const DEG2RAD = Math.PI / 180;
 
+/** Mean obliquity of the ecliptic at J2000.0 (IAU 2006), degrees — the rotation between the equatorial frame IAU pole directions are published in and the ecliptic frame this app works in. */
+const J2000_OBLIQUITY_DEG = 23.4392911;
+
+/**
+ * A body's north pole direction as the IAU publishes it: right ascension and declination in the
+ * J2000 equatorial frame. This is the *real* orientation of a planet's equator (and therefore of
+ * its ring system and its regular satellites' orbits), as opposed to the scalar obliquity, which
+ * gives only how far the pole is tipped and not which way it points.
+ */
+export interface CelestialPole {
+  raDeg: number;
+  decDeg: number;
+}
+
 /**
  * Unit vector normal to an orbital plane (the specific angular momentum direction) in the same
  * heliocentric ecliptic frame `perifocalToEcliptic` uses — the standard result for a Keplerian
@@ -25,6 +39,25 @@ export function ascendingNodeDirection(ascendingNodeDeg: number): Vector3AU {
   return { x: Math.cos(om), y: Math.sin(om), z: 0 };
 }
 
+/**
+ * Converts an IAU pole (J2000 equatorial right ascension/declination) into a unit normal in the
+ * heliocentric ecliptic frame the rest of this module works in — a spherical-to-Cartesian
+ * conversion followed by a rotation about the x-axis by the obliquity.
+ */
+export function poleToEclipticNormal(pole: CelestialPole): Vector3AU {
+  const ra = pole.raDeg * DEG2RAD;
+  const dec = pole.decDeg * DEG2RAD;
+  const x = Math.cos(dec) * Math.cos(ra);
+  const yEquatorial = Math.cos(dec) * Math.sin(ra);
+  const zEquatorial = Math.sin(dec);
+  const obliquity = J2000_OBLIQUITY_DEG * DEG2RAD;
+  return {
+    x,
+    y: yEquatorial * Math.cos(obliquity) + zEquatorial * Math.sin(obliquity),
+    z: -yEquatorial * Math.sin(obliquity) + zEquatorial * Math.cos(obliquity),
+  };
+}
+
 /** Rotates unit vector `v` by `angleRad` around unit axis `axis`, via Rodrigues' rotation formula. */
 function rotateAroundAxis(v: Vector3AU, axis: Vector3AU, angleRad: number): Vector3AU {
   const cos = Math.cos(angleRad);
@@ -43,22 +76,29 @@ function rotateAroundAxis(v: Vector3AU, axis: Vector3AU, angleRad: number): Vect
 }
 
 /**
- * Unit normal for a body's equatorial/ring plane, given its orbital inclination/ascending node
- * and its axial tilt (obliquity) relative to its own orbit — derived by tilting the orbital-plane
- * normal by `axialTiltDeg` around the orbit's own ascending-node line (`ascendingNodeDirection`).
+ * Unit normal for a body's equatorial/ring plane.
  *
- * This is a deliberate simplification, not the body's true pole direction: a real pole needs a
- * second angle (the longitude of the ascending node of the body's *equator*, i.e. which way around
- * the orbit the tilt actually points) that we don't model — real ephemerides publish it as a
- * pole right-ascension/declination pair, generally not fixed in the ecliptic frame the way this
- * function treats it. Tilting around the orbit's line of nodes is at least one well-defined,
- * consistent choice: it reliably turns a flat, wrong-looking ring into a visibly non-flat one
- * with roughly the correct *magnitude* of tilt (Uranus's near-edge-on rings still read as
- * near-edge-on), just not necessarily the real body's exact orientation at the app's epoch. Good
- * enough for a natural ring system's silhouette; revisit if a future feature needs true pole
- * accuracy (e.g. a day/night terminator that has to line up with real seasons).
+ * Uses the body's real IAU pole when one is known, which is what every ringed planet in this
+ * dataset carries. That matters for more than cosmetics: a planet's rings and its regular inner
+ * satellites both lie in its equatorial plane, so any orientation that isn't the true pole puts
+ * the rings visibly out of plane with the moons orbiting through them. Saturn is the clearest
+ * case — its inner moons sit within 0.31° of each other, and its true pole matches that plane to
+ * 0.010°.
+ *
+ * `axialTiltDeg` is the fallback for a body with no published pole. It tilts the orbital-plane
+ * normal by the obliquity around the orbit's own line of nodes, which recovers the right *amount*
+ * of tilt but not its direction — the missing second angle is the longitude of the ascending node
+ * of the body's equator. For Saturn that approximation lands 25.96° away from the true pole, even
+ * though it reproduces the 26.73° obliquity to within 0.01°, which is exactly the failure mode to
+ * expect: right magnitude, wrong way round.
  */
-export function ringPlaneNormal(inclinationDeg: number, ascendingNodeDeg: number, axialTiltDeg: number): Vector3AU {
+export function ringPlaneNormal(
+  inclinationDeg: number,
+  ascendingNodeDeg: number,
+  axialTiltDeg: number,
+  pole?: CelestialPole,
+): Vector3AU {
+  if (pole) return poleToEclipticNormal(pole);
   const normal = orbitNormal(inclinationDeg, ascendingNodeDeg);
   const axis = ascendingNodeDirection(ascendingNodeDeg);
   return rotateAroundAxis(normal, axis, axialTiltDeg * DEG2RAD);

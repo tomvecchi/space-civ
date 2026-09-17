@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import type { HabitatType } from '../data/habitatCatalog';
+import { HABITAT_GROUPS, HABITAT_LABEL, HABITAT_TYPE_ORDER } from '../data/habitatCatalog';
 import type { MinorPlanetCategory } from '../data/minorPlanetClassification';
 import {
   MINOR_PLANET_CATEGORY_COLOR,
@@ -69,6 +71,10 @@ export function FilterPanel() {
   const resetFilters = useAppStore((state) => state.resetMinorPlanetFilters);
 
   const [nameInput, setNameInput] = useState(filters.nameQuery);
+  // Collapsed by default: the five groups hold 19 types between them, which pushes the size
+  // slider off-screen on a short window. Session-local rather than persisted — it's a transient
+  // view preference, and the group checkboxes already summarise what's inside each one.
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const commitNameQuery = useDebouncedCallback((query: string) => patchFilters({ nameQuery: query }), 150);
 
   const boundsMinKm = diameterBoundsKm?.[0] ?? 0;
@@ -99,8 +105,41 @@ export function FilterPanel() {
     patchFilters({ categories: next });
   };
 
+  const toggleHabitatType = (type: HabitatType): void => {
+    const next = new Set(filters.habitatTypes);
+    if (next.has(type)) next.delete(type);
+    else next.add(type);
+    patchFilters({ habitatTypes: next });
+  };
+
+  /** Group header toggle: selects the whole group, or clears it if it's already fully selected. */
+  const toggleHabitatGroup = (types: HabitatType[]): void => {
+    const next = new Set(filters.habitatTypes);
+    const allOn = types.every((type) => next.has(type));
+    for (const type of types) {
+      if (allOn) next.delete(type);
+      else next.add(type);
+    }
+    patchFilters({ habitatTypes: next });
+  };
+
+  /** "Only this group" — the shortcut that makes 19 checkboxes usable, since isolating one family is the common case. */
+  const soloHabitatGroup = (types: HabitatType[]): void => {
+    patchFilters({ habitatTypes: new Set(types) });
+  };
+
+  const toggleGroupExpanded = (label: string): void => {
+    setExpandedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(label)) next.delete(label);
+      else next.add(label);
+      return next;
+    });
+  };
+
   const isActive =
     filters.categories.size < MINOR_PLANET_CATEGORY_ORDER.length ||
+    filters.habitatTypes.size < HABITAT_TYPE_ORDER.length ||
     filters.nameQuery.trim() !== '' ||
     (diameterBoundsKm !== null && (filters.minDiameterKm > boundsMinKm || filters.maxDiameterKm < boundsMaxKm));
 
@@ -149,6 +188,88 @@ export function FilterPanel() {
             </li>
           ))}
         </ul>
+      </div>
+
+      <div className="map-canvas__filters-section">
+        <div className="map-canvas__filters-subheader">
+          <h4>Habitat</h4>
+          {filters.habitatTypes.size < HABITAT_TYPE_ORDER.length && (
+            <button
+              type="button"
+              className="map-canvas__filters-reset"
+              onClick={() => patchFilters({ habitatTypes: new Set(HABITAT_TYPE_ORDER) })}
+            >
+              All
+            </button>
+          )}
+        </div>
+        {HABITAT_GROUPS.map((group) => {
+          const selected = group.types.filter((type) => filters.habitatTypes.has(type)).length;
+          const isPartial = selected > 0 && selected < group.types.length;
+          // A one-type group's header checkbox *is* that type's checkbox, so there's nothing to
+          // disclose — rendering a chevron would just reveal a duplicate of itself.
+          const isCollapsible = group.types.length > 1;
+          const isExpanded = isCollapsible && expandedGroups.has(group.label);
+          return (
+            <div key={group.label} className="map-canvas__filters-habitat-group">
+              <div className="map-canvas__filters-subheader">
+                <div className="map-canvas__filters-group-label">
+                  <input
+                    type="checkbox"
+                    aria-label={`Show all ${group.label} habitats`}
+                    checked={selected === group.types.length}
+                    ref={(input) => {
+                      // Mixed state when only part of the group is on — the checkbox reads as the
+                      // group's summary, so it needs all three states, not two.
+                      if (input) input.indeterminate = isPartial;
+                    }}
+                    onChange={() => toggleHabitatGroup(group.types)}
+                  />
+                  {isCollapsible ? (
+                    <button
+                      type="button"
+                      className="map-canvas__filters-group-toggle"
+                      aria-expanded={isExpanded}
+                      onClick={() => toggleGroupExpanded(group.label)}
+                    >
+                      <span className="map-canvas__filters-chevron" data-expanded={isExpanded} aria-hidden="true" />
+                      {group.label}
+                      {/* Only when partial: the checkbox already says "all" or "none" on its own. */}
+                      {isPartial && (
+                        <span className="map-canvas__filters-group-count">
+                          {selected}/{group.types.length}
+                        </span>
+                      )}
+                    </button>
+                  ) : (
+                    <span className="map-canvas__filters-group-static">{group.label}</span>
+                  )}
+                </div>
+                {isCollapsible && (
+                  <button type="button" className="map-canvas__filters-solo" onClick={() => soloHabitatGroup(group.types)}>
+                    only
+                  </button>
+                )}
+              </div>
+              {isExpanded && (
+                <ul className="map-canvas__filters-habitat-types">
+                  {group.types.map((type) => (
+                    <li key={type}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={filters.habitatTypes.has(type)}
+                          onChange={() => toggleHabitatType(type)}
+                        />
+                        {HABITAT_LABEL[type]}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <div className="map-canvas__filters-section">

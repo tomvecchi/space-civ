@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CelestialKind } from '../data/CelestialObject';
+import { HABITAT_DESCRIPTION, HABITAT_LABEL } from '../data/habitatCatalog';
+import { formatPopulation, isInhabited } from '../data/habitatSizing';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_LABEL } from '../data/minorPlanetClassification';
 import type { SimplifiedSpectralType } from '../data/proceduralSpectralType';
 import { AU_KM } from '../orbital-mechanics/coordinates';
@@ -62,6 +64,41 @@ function spectralTypeDescriptor(spectralType: string): string | undefined {
   return SPECTRAL_TYPE_DESCRIPTIONS[spectralType.trim().toUpperCase() as SimplifiedSpectralType];
 }
 
+/**
+ * Widest the scale bar is allowed to get, px. The bar is then the largest 1/2/5×10ⁿ length that
+ * fits inside it, so its actual drawn width lands somewhere between ~55% and 100% of this.
+ */
+const SCALE_BAR_MAX_PX = 110;
+
+/** 1 / 2 / 5 / 10 / 20 / 50 … — the round numbers a reader can halve and eyeball by. */
+function niceLengthM(maxM: number): number {
+  const magnitude = 10 ** Math.floor(Math.log10(maxM));
+  const mantissa = maxM / magnitude;
+  return (mantissa >= 5 ? 5 : mantissa >= 2 ? 2 : 1) * magnitude;
+}
+
+function formatScaleLength(lengthM: number): string {
+  if (lengthM >= 1000) return `${(lengthM / 1000).toLocaleString()} km`;
+  return `${lengthM.toLocaleString()} m`;
+}
+
+/**
+ * The only absolute-size cue in the viewport: framing is normalized (see FRAMING_DISTANCE_FACTOR
+ * in InspectorScene), so Ceres and a 300 m rubble pile are drawn exactly the same size and nothing
+ * but this bar distinguishes them. Measured across the object's centre and updated as the user
+ * zooms.
+ */
+function ScaleBar({ kmPerPixel }: { kmPerPixel: number }) {
+  const lengthM = niceLengthM(kmPerPixel * 1000 * SCALE_BAR_MAX_PX);
+  const widthPx = lengthM / (kmPerPixel * 1000);
+  return (
+    <div className="inspector-sidebar__scale" style={{ width: `${widthPx}px` }} aria-hidden="true">
+      <span className="inspector-sidebar__scale-label">{formatScaleLength(lengthM)}</span>
+      <span className="inspector-sidebar__scale-bar" />
+    </div>
+  );
+}
+
 /** A small "*" with a native tooltip — used in place of a separate source row (see Diameter/Spectral type below) so "this is an estimate" is available on hover without permanently taking up a row for every object. */
 function EstimatedMarker({ title }: { title: string }) {
   return (
@@ -79,11 +116,13 @@ export function InspectorSidebar() {
   // AsteroidShapeGenerator) — a sphere/spheroid (planet, major moon) never sets this, since
   // ShapeFactory builds those synchronously either way.
   const [isGeneratingShape, setIsGeneratingShape] = useState(false);
+  /** Viewport scale, km per rendered pixel — reported by InspectorScene as the camera moves, undefined while nothing is on screen. */
+  const [kmPerPixel, setKmPerPixel] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const scene = new InspectorScene(container, setIsGeneratingShape);
+    const scene = new InspectorScene(container, setIsGeneratingShape, setKmPerPixel);
     sceneRef.current = scene;
     return () => {
       scene.dispose();
@@ -115,6 +154,7 @@ export function InspectorSidebar() {
             <div className="inspector-sidebar__spinner" />
           </div>
         )}
+        {selected && kmPerPixel !== undefined && <ScaleBar kmPerPixel={kmPerPixel} />}
       </div>
       {selected ? (
         <div className="inspector-sidebar__details">
@@ -172,6 +212,37 @@ export function InspectorSidebar() {
                 <dd>{selected.orbit.iDeg.toFixed(2)}°</dd>
                 <dt>Orbital period</dt>
                 <dd>{formatPeriod(orbitalPeriodDays(selected.orbit))}</dd>
+              </dl>
+            </>
+          )}
+          {selected.habitat && (
+            <>
+              <h3>Habitat</h3>
+              <dl>
+                <dt>Type</dt>
+                <dd>
+                  {/* The type's one-line gloss lives here as a tooltip rather than as a paragraph
+                      under the table — it's the same "what even is this?" role the spectral-type
+                      descriptor plays, and it reads once and then only gets in the way. */}
+                  <abbr className="inspector-sidebar__habitat-type" title={HABITAT_DESCRIPTION[selected.habitat.type]}>
+                    {HABITAT_LABEL[selected.habitat.type]}
+                  </abbr>
+                  <EstimatedMarker title="Procedurally assigned from this object's size, composition, and how costly it is to reach — see notes/distribution.md." />
+                </dd>
+                {selected.habitat.metrics.parameters.map((parameter) => (
+                  <Fragment key={parameter.label}>
+                    <dt>{parameter.label}</dt>
+                    <dd>{parameter.value}</dd>
+                  </Fragment>
+                ))}
+                {/* "Residents", not "Population" — the row above already uses that word for the
+                    object's dynamical population (NEO, Main-Belt, …), which is a different thing. */}
+                {isInhabited(selected.habitat.type) && selected.habitat.metrics.population !== undefined && (
+                  <>
+                    <dt>Residents</dt>
+                    <dd>{formatPopulation(selected.habitat.metrics.population)}</dd>
+                  </>
+                )}
               </dl>
             </>
           )}

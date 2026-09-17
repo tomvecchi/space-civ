@@ -1,4 +1,6 @@
 import type { OrbitalElements } from '../orbital-mechanics/elements';
+import type { CelestialPole } from '../orbital-mechanics/orientation';
+import type { HabitatAssignment } from './proceduralHabitat';
 
 export type CelestialKind = 'planet' | 'moon' | 'minorPlanet';
 
@@ -68,12 +70,17 @@ export interface CelestialObject {
   /** Natural ring systems today, later artificial megastructures too — see the `Attachment` union. */
   attachments?: Attachment[];
   /**
-   * Tilt of this body's rotation axis relative to its own orbital plane, degrees — used to orient
-   * a ring attachment in the body's actual equatorial plane rather than flat in the ecliptic (see
-   * `ringPlaneNormal` in orbital-mechanics/orientation.ts for the simplification this rests on:
-   * only the tilt *magnitude* is modeled, not which way around the orbit it points).
+   * Tilt of this body's rotation axis relative to its own orbital plane, degrees. A scalar: it
+   * says how far the pole is tipped, not which way it points, so it is only a fallback for
+   * orienting rings — `pole` below is what actually does that.
    */
   axialTiltDeg?: number;
+  /**
+   * The body's true north pole (IAU J2000 right ascension/declination), which fixes the
+   * orientation of its equatorial plane and hence its ring system — see `ringPlaneNormal`. Present
+   * for all planets; absent for anything with no published pole, which falls back to `axialTiltDeg`.
+   */
+  pole?: CelestialPole;
 }
 
 /**
@@ -91,6 +98,13 @@ export interface InspectableObject {
   physical: PhysicalProperties;
   /** Present whenever the object's orbit is known. Heliocentric for a planet/minor planet, but relative to a parent planet for a moon (see CelestialObject.parentId) — callers that display this (e.g. the inspector) branch on `kind` to show AU vs. km accordingly. */
   orbit?: OrbitalElements;
+  /**
+   * What this object became in the settled solar system, and how big it ended up — a deterministic
+   * procedural assignment (see data/proceduralHabitat.ts), generated on demand for the one object
+   * being inspected rather than stored for ~1.5M of them, exactly like `spectralType`. Minor
+   * planets only; planets and moons have none.
+   */
+  habitat?: HabitatAssignment;
 }
 
 /**

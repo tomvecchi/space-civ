@@ -1,0 +1,293 @@
+import type { SimplifiedSpectralType } from './proceduralSpectralType';
+import { seededRandom } from './proceduralSeed';
+
+/**
+ * Bulk physical properties derived from an asteroid's spectral type and diameter — the shared
+ * input both the habitat *distribution* generator (which gates on porosity and material tier) and
+ * the habitat *sizing* math (which needs mass) read from. See notes/sizing.md, which this file
+ * implements directly: bulk density is modeled as `grain_density × (1 − macroporosity)` rather
+ * than a fixed density per type, because porosity ("how much rubble pile") is driven at least as
+ * much by size as by composition.
+ */
+
+/** Standard gravity, m/s² — the target for every 1 g rotating habitat, and part of `r_max`. */
+export const G0 = 9.81;
+
+/**
+ * Grain density (the solid material itself, no voids) in kg/m³, per notes/sizing.md. The metallic
+ * pair scales with its Fe-Ni fraction — X at 40% metal sits at the bottom of the quoted 5.5–7.8
+ * range, M at 70% at the top.
+ */
+const GRAIN_DENSITY_KG_M3: Record<SimplifiedSpectralType, number> = {
+  S: 3300,
+  Q: 3300,
+  V: 3300,
+  K: 3000,
+  C: 2400,
+  B: 2400,
+  P: 2000,
+  D: 2000,
+  T: 2000,
+  M: 7800,
+  X: 5500,
+};
+
+/**
+ * Which of notes/sizing.md's three porosity groups a type belongs to. Note this is *not* the same
+ * split as `INDUSTRIAL_FAMILY` below: K groups with the stony types here (it's mechanically
+ * S-like, 20–30% porosity) but with the volatile-rich types industrially (25% carbon, so it can
+ * close a life-support loop). Keeping the two groupings separate is deliberate — collapsing them
+ * would force one of the two to be wrong.
+ */
+type PorosityGroup = 'stony' | 'carbonaceous' | 'metallic';
+
+const POROSITY_GROUP: Record<SimplifiedSpectralType, PorosityGroup> = {
+  S: 'stony',
+  Q: 'stony',
+  V: 'stony',
+  K: 'stony',
+  C: 'carbonaceous',
+  B: 'carbonaceous',
+  P: 'carbonaceous',
+  D: 'carbonaceous',
+  T: 'carbonaceous',
+  M: 'metallic',
+  X: 'metallic',
+};
+
+/** Mid-range macroporosity in the rubble-pile regime, per notes/sizing.md's per-group figures (C/B/P/D/T 30–40%, S/Q/V/K 20–30%, M/X 30–50% — counter-intuitively high for metal, but real measured M-types like Kleopatra imply even those are often loose rubble at this scale). */
+const PEAK_MACROPOROSITY: Record<PorosityGroup, number> = {
+  carbonaceous: 0.35,
+  stony: 0.25,
+  metallic: 0.4,
+};
+
+/**
+ * Macroporosity vs. diameter as a smooth curve through notes/sizing.md's three size regimes,
+ * interpolated in log-diameter (the same "distance anchors" approach `generateSpectralType` uses
+ * for composition) rather than jumping at each regime boundary: monolithic collision fragments
+ * below ~0.2 km, the rubble-pile peak across the 0.2–200 km range most of this dataset falls in,
+ * and self-gravity compacting the body back toward solid past ~200 km.
+ */
+function baseMacroporosity(diameterKm: number, group: PorosityGroup): number {
+  const peak = PEAK_MACROPOROSITY[group];
+  const anchors: [diameterKm: number, porosity: number][] = [
+    [0.03, 0.02],
+    [0.2, peak * 0.8],
+    [1, peak],
+    [100, peak],
+    [200, peak * 0.55],
+    [500, 0.05],
+  ];
+  if (diameterKm <= anchors[0][0]) return anchors[0][1];
+  for (let i = 1; i < anchors.length; i++) {
+    if (diameterKm <= anchors[i][0]) {
+      const [prevD, prevP] = anchors[i - 1];
+      const [currD, currP] = anchors[i];
+      const t = (Math.log(diameterKm) - Math.log(prevD)) / (Math.log(currD) - Math.log(prevD));
+      return prevP + (currP - prevP) * t;
+    }
+  }
+  return anchors[anchors.length - 1][1];
+}
+
+/**
+ * How often an object in the rubble-pile size range comes out *solid* instead. notes/sizing.md
+ * assumes these exist but are rare ("there are some in that 0.2-200 km size range that are solid,
+ * just not many"), and this is the single dial controlling how many Robinson Terraria the map
+ * ends up with — that type gates on `isMonolithic` and nothing else gates on it, so raising this
+ * raises terrarium counts roughly proportionally. Deliberately a discrete roll rather than a tail
+ * of the porosity distribution above: "solid enough to spin up" is a structural yes/no, and
+ * making it explicit keeps the rarity tunable in one obvious place.
+ */
+const MONOLITHIC_PROBABILITY = 0.02;
+
+/**
+ * Which structural material tier a type builds with, per notes/sizing.md. This is the single most
+ * consequential composition fact for habitat sizing: fiber-tier reaches `r_max ≈ 90 km` and so
+ * keeps scaling with its host across this entire dataset, while metal-tier plateaus at ~1.96 km
+ * and is therefore already past its ceiling on essentially any host above ~500 m.
+ *  - 'fiber': carbon fiber (C/B/P/T/D/K's carbon fraction) or basalt fiber (S/Q/V/K's majority
+ *    silicate). Both land at effectively the same specific strength, so they're one tier here.
+ *  - 'metal': M/X, metal-dominant enough (>= 40% Fe-Ni) that structure and shielding are the same
+ *    forged material.
+ */
+export type MaterialTier = 'fiber' | 'metal';
+
+export function materialTier(spectralType: SimplifiedSpectralType): MaterialTier {
+  return spectralType === 'M' || spectralType === 'X' ? 'metal' : 'fiber';
+}
+
+/**
+ * What a rotating habitat's structure is actually spun or forged from. `materialTier` above fixes
+ * the *strength* numbers; this names the specific feedstock inside a tier, which is a display
+ * distinction rather than a structural one — notes/sizing.md puts carbon fiber and basalt fiber at
+ * effectively the same specific strength, which is precisely why they share the 'fiber' tier.
+ *
+ * K is the boundary case: 25% carbon (enough to close a life-support loop, hence its industrial
+ * grouping) but silicate-majority and mechanically S-like, so it draws basalt here — the same call
+ * POROSITY_GROUP makes for the same reason.
+ *
+ * Note that no body here builds structure out of ice, even the types the inspector glosses as
+ * "icy": D/P/T are carbon-bearing and spin their skeletons from that, and water ice at ~1 MPa
+ * allowable stress could not hold a 1 g hull together at any useful radius.
+ */
+export const STRUCTURAL_MATERIAL: Record<SimplifiedSpectralType, string> = {
+  M: 'Fe-Ni',
+  X: 'Fe-Ni',
+  S: 'Basalt fiber',
+  Q: 'Basalt fiber',
+  V: 'Basalt fiber',
+  K: 'Basalt fiber',
+  C: 'Carbon fiber',
+  B: 'Carbon fiber',
+  P: 'Carbon fiber',
+  D: 'Carbon fiber',
+  T: 'Carbon fiber',
+};
+
+/** Allowable working tensile stress (Pa) and density (kg/m³) per tier — together these fix `r_max = σ_allow / (ρ · g)`, which notes/sizing.md quotes as ~90–95 km (fiber) and ~1.96 km (metal). */
+export const TIER_MATERIAL: Record<MaterialTier, { allowableStressPa: number; densityKgM3: number }> = {
+  fiber: { allowableStressPa: 2.4e9, densityKgM3: 2700 },
+  metal: { allowableStressPa: 150e6, densityKgM3: 7800 },
+};
+
+/**
+ * Maximum spin radius a tier can structurally sustain at 1 g, independent of the host asteroid
+ * entirely — `r_max = σ_allow / (ρ · g)`. Metres. This is the radius at which a hull can only just
+ * hold *itself* together, carrying no shielding, no soil and nobody: an asymptote the structural
+ * mass diverges at, never a size anything is built to. See `maxUsefulSpinRadiusM`.
+ */
+export function maxSpinRadiusM(tier: MaterialTier): number {
+  const { allowableStressPa, densityKgM3 } = TIER_MATERIAL[tier];
+  return allowableStressPa / (densityKgM3 * G0);
+}
+
+/**
+ * The largest spin radius actually worth building, metres — exactly half `r_max`, which is where a
+ * hull's own structure first weighs as much as the shielding it is holding up (see
+ * `ringStructuralMassKgPerM2`: the surcharge is `R/(r_max − R)`, which reaches 1 at `r_max/2`).
+ *
+ * This is a real cap, not a formality. Without it the sizing solve degenerates: spare host mass
+ * has no competing use, so a rich host spends *everything* creeping toward the asymptote — a 13 km
+ * metallic body was buying a 4.8 km² torus with 1.6×10¹² t of structure, ten thousand times its
+ * own shielding, for a few extra metres of radius. notes/sizing.md names the same line for the
+ * same reason: "past a certain size, the structure itself will require more than 10 t per m² of
+ * material just to maintain mechanical strength. We don't want to go past this point, as then it
+ * means material is being wasted — adding extra wall thickness instead of habitable area."
+ */
+export function maxUsefulSpinRadiusM(tier: MaterialTier): number {
+  return maxSpinRadiusM(tier) / 2;
+}
+
+/** Fe-Ni mass fraction, from notes/background.md's composition table — sets metal-tier shielding-eligible mass, and the value of a metallic body as a mining target. */
+const METAL_FRACTION: Record<SimplifiedSpectralType, number> = {
+  M: 0.7,
+  X: 0.4,
+  Q: 0.25,
+  S: 0.2,
+  K: 0.15,
+  V: 0.05,
+  B: 0.05,
+  C: 0,
+  P: 0,
+  T: 0,
+  D: 0,
+};
+
+/** Water-ice mass fraction, from notes/background.md — the outer system's most valuable export, and what makes C/P/D worth mining out past Jupiter where metal wouldn't repay the transit. */
+const WATER_FRACTION: Record<SimplifiedSpectralType, number> = {
+  D: 0.3,
+  P: 0.25,
+  T: 0.25,
+  B: 0.15,
+  C: 0.1,
+  K: 0,
+  S: 0,
+  Q: 0,
+  V: 0,
+  M: 0,
+  X: 0,
+};
+
+/** Carbon/organics mass fraction, from notes/background.md — biomass feedstock, and the carbon-fiber structural material for the volatile-rich family. */
+const CARBON_FRACTION: Record<SimplifiedSpectralType, number> = {
+  D: 0.35,
+  P: 0.3,
+  T: 0.3,
+  K: 0.25,
+  C: 0.2,
+  B: 0.15,
+  S: 0,
+  Q: 0,
+  V: 0,
+  M: 0,
+  X: 0,
+};
+
+export interface AsteroidComposition {
+  spectralType: SimplifiedSpectralType;
+  diameterKm: number;
+  grainDensityKgM3: number;
+  macroporosity: number;
+  /** True for the rare solid body in the rubble-pile size range — the sole gate on Robinson Terraria (see MONOLITHIC_PROBABILITY). */
+  isMonolithic: boolean;
+  bulkDensityKgM3: number;
+  volumeM3: number;
+  massKg: number;
+  tier: MaterialTier;
+  /**
+   * Mass usable as habitat shielding, per notes/sizing.md step 2: effectively all of it for
+   * fiber-tier (the fiber skeleton's own feedstock need is a rounding error against the 10 t/m²
+   * shielding budget), but only the Fe-Ni fraction for metal-tier, where the silicate gangue is a
+   * separate byproduct rather than usable structure.
+   */
+  shieldingMassKg: number;
+  metalFraction: number;
+  waterFraction: number;
+  carbonFraction: number;
+}
+
+/**
+ * Derives an asteroid's bulk properties from the two things always known about it (diameter and
+ * spectral type), plus one seeded roll for whether it came out solid. `identity` seeds that roll
+ * the same way every other procedural property is seeded — a stable per-object designation, never
+ * a buffer index (see proceduralSeed.ts).
+ */
+export function asteroidComposition(
+  identity: string,
+  spectralType: SimplifiedSpectralType,
+  diameterKm: number,
+): AsteroidComposition {
+  const grainDensityKgM3 = GRAIN_DENSITY_KG_M3[spectralType];
+  const group = POROSITY_GROUP[spectralType];
+  // Only bodies in the rubble-pile size range get the monolithic roll at all: outside it,
+  // notes/sizing.md already has them near-solid (small collision fragments) or self-compacted
+  // (dwarf-planet-adjacent), so "solid" there is the norm rather than the rare exception.
+  const inRubbleRegime = diameterKm >= 0.2 && diameterKm <= 200;
+  const isMonolithic = inRubbleRegime && seededRandom(identity, 'monolithic')() < MONOLITHIC_PROBABILITY;
+  const macroporosity = isMonolithic ? 0.03 : baseMacroporosity(diameterKm, group);
+
+  const bulkDensityKgM3 = grainDensityKgM3 * (1 - macroporosity);
+  const radiusM = (diameterKm * 1000) / 2;
+  const volumeM3 = (4 / 3) * Math.PI * radiusM ** 3;
+  const massKg = volumeM3 * bulkDensityKgM3;
+  const tier = materialTier(spectralType);
+  const metalFraction = METAL_FRACTION[spectralType];
+
+  return {
+    spectralType,
+    diameterKm,
+    grainDensityKgM3,
+    macroporosity,
+    isMonolithic,
+    bulkDensityKgM3,
+    volumeM3,
+    massKg,
+    tier,
+    shieldingMassKg: tier === 'metal' ? massKg * metalFraction : massKg,
+    metalFraction,
+    waterFraction: WATER_FRACTION[spectralType],
+    carbonFraction: CARBON_FRACTION[spectralType],
+  };
+}

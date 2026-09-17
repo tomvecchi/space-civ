@@ -1,0 +1,194 @@
+# Size estimation
+
+* This space civilisation sim assumes that many asteroids are converted into space habitats of various types. Habitat size can be estimated as a function of the asteroid type and size.
+* First step in this algorithm is to procedurally generate the asteroid’s density, and from that and diameter, get its mass.
+  * Model bulk density as `grain_density(type) × (1 − macroporosity(type, diameter))` rather than a fixed density per type — porosity (i.e. "how much rubble pile") is driven at least as much by size as by composition.
+  * Grain density (the solid material itself, no voids): S/Q/V ~3.3 g/cm³ (ordinary chondrite/basalt), K ~3.0, C/B ~2.4, P/D/T ~2.0 (icier), M/X ~5.5–7.8 g/cm³ (scales with the Fe-Ni fraction from the composition table above).
+  * Macroporosity by size regime (this pattern — not the exact numbers — is well-established, e.g. Carry (2012), "Density of asteroids"):
+    * Very small (<~0.2 km): mostly monolithic collision fragments, too small to gravitationally reaccumulate. Porosity ~0–10%.
+    * Rubble-pile regime (~0.2–200 km): the regime most of this dataset falls in. Porosity peaks here, higher for weaker/more fractured material: C/B/P/D/T ~30–40%, S/Q/V/K ~20–30%, M/X ~30–50% (counter-intuitively high — real measured M-types like Kleopatra imply even metal bodies are often loose rubble at this scale, not solid slugs).
+    * Very large (>~200 km, dwarf-planet-adjacent): self-gravity starts compacting/differentiating the body, porosity drops back toward 0–10% (Vesta-scale).
+  * Same interpolation approach as `generateSpectralType`'s distance anchors would work here: smooth curve vs diameter rather than a hard per-bucket jump.
+* From the asteroid’s mass and type, habitat size can be estimated.
+* The core assumption is that we want to maximise the total habitable space that we can get out of a given asteroid, given a particular habitat type (each of which has its own geometry).
+* Most habitat types are dominated by the mass required for radiation shielding. As a simplifying assumption, we can take this to be 10 t per m2 of surface area.
+  * To simplify things, we assume that each particular habitat type has a certain aspect ratio, making its required shielding mass a direct function of size.
+  * For example, the Millennial Sphere is the simplest case- just a plain spherical shell of shielding.
+* Rotating habitats also need to take into account the structural mass, as past a certain size, the structure itself will require more than 10 t per m2 of material just to maintain mechanical strength. We don’t want to go past this point, as then it means material is being wasted- adding extra wall thickness instead of habitable area.
+  * **Implemented as one load relation, reused for every ring in the habitat.** A ring at radius `r`, inside a habitat whose 1 g floor is at `R`, has to hold up its own structure plus whatever payload sits on it. Hoop tension is `(ρt + m_p)·ω²r²`; setting that equal to `σ_allow·t` and substituting `ω² = g₀/R` gives the structural areal mass directly:
+    * **`ρt = m_p · r² / (r_max·R − r²)`** — so a ring runs out of strength at `√(r_max·R)`, the geometric mean of the two radii.
+    * At the hull itself (`r = R`) this reduces to `m_p·R/(r_max − R)`, which equals the payload exactly at **`R = r_max/2`**. That is precisely the "more than 10 t/m² of structure" point this bullet is about, so it becomes a real cap: **`R_useful = r_max/2`**.
+    * Consequently `r_max` is *not* a size anything is built to. It's the radius at which a hull can only just hold **itself** together — no shielding, no soil, nobody — and the structural mass diverges there. An asymptote, not a wall.
+  * The cap has to be written down explicitly rather than left to emerge from the economics, because spare host mass has no competing use in this model: "build the largest hull the budget affords" would otherwise spend without limit creeping toward the asymptote. Found the hard way — a 13 km metallic body was buying a 4.8 km² torus with 1.6×10¹² t of structure, ten thousand times its own shielding, to gain a few metres of radius.
+  * Below about a quarter of `r_max` the whole term is a rounding error (11% of the shielding at `0.1·r_max`, 33% at `0.25·r_max`), which is why the old shielding-only estimate was fine for small habitats and only ever wrong for big ones. It reaches 1× at `0.5·r_max`, 4× at `0.8`, 19× at `0.95`.
+* We also assume that all rotating ones have a further load from internal buildings, equipment, etc. Taken as **4.2 t/m², on every floor including the outer 1 g surface** — built from its parts rather than left as a round number (and note the original "10 t per m3" here was a slip; an areal load is per m²):
+  * 2.0 t/m² landscape — ~1.3 m of soil at 1,500 kg/m³.
+  * 1.0 t/m² buildings and infrastructure, averaged over the whole floor rather than the built-up part of it.
+  * 1.2 t/m² air — the mass equivalent of the ~0.12 atm pressure drop across a 1 km level. This is the *sealed-level* figure; an open cylinder carrying a full atmospheric column would be 10.3 t/m² instead.
+  * It carries structure like any other payload, by the same relation above. Charging it on inner levels but not on the 1 g surface would have made multi-level habitats look worse than they are, and would have costed the two floors of a Hempsell differently for no physical reason.
+* The balance between structural and shielding mass will differ depending on the asteroid type, as that affects what materials the habitat can be built out of.
+  * E.g. for types K, C, B, P, T, D, carbon can be used as the structural material in the form of carbon fiber, since this is way stronger than necessary, the limiting factor will be how much silicate or ice is available to make up the shielding mass.
+  * Metallic asteroids can probably assume the shielding and structure are the same thing. So the size is set at the point where the required wall thickness to support 1 g spin gravity is equal to 10 t per m2. This is a function of material properties.
+  * Stony asteroids pattern like the carbon-rich ones:
+    * Raw stone/basalt (the silicate fraction of S/Q/V/K) has poor tensile strength (~10–30 MPa) despite being fine in compression — it can never be the load-bearing member of a spinning hull, same problem carbon-rich types have with raw regolith.
+    * S/Q/V/K happen to carry 15–25% Fe-Ni metal (see composition table). That's the resource they use the way C/B/P/D/T use their carbon fraction: refine it into steel/alloy for the structural skeleton, and let the majority silicate fraction serve as pure inert shielding mass (crushed rock, no processing needed).
+    * So mechanically S/Q/V/K group with the carbon-rich family, not with M/X: the structural material comes from a minority fraction, refined, while the majority mass is raw shielding.
+    * Only M/X are metal-dominant enough (≥40% Fe-Ni) that it's simplest to treat structure and shielding as the same forged/sintered Fe-Ni material, per the bullet above. Useful mechanical shortcut: for a thin rotating shell, hoop stress σ = ρ·g·r is *independent of wall thickness* (same relation that caps flywheel rim speed or a space-elevator cable), so the crossover radius is just `r_max ≈ σ_allow / (ρ_metal · g)` — σ_allow being forged Fe-Ni's working tensile strength (yield roughly 250–400 MPa, divided by a safety factor), ρ_metal ~7800 kg/m³. That's a constant you compute once per material and reuse, independent of the 10 t/m² shielding figure.
+    * Important consequence of r_max being a pure material/spin constant, independent of mass: since the mass-derived radius grows with the asteroid (∝ mass^0.5 ∝ diameter^1.5), while r_max doesn't grow at all, there's a fixed **crossover diameter** per material where the two curves cross. Below it, the habitat is mass-limited (bigger rock → bigger habitat, as normal). Above it, it's permanently structure-limited: the habitat plateaus at **`r_max/2`** regardless of how much bigger the source asteroid gets — extra mass beyond that point just becomes surplus/exportable material, not more habitable area. (Originally written as a plateau at `r_max`; halved once the structural term above was actually charged.)
+    * Caveat found via a worked Stanford Torus example (500 m asteroid, 1g, 10 t/m² shielding): with a *steel* skeleton (σ_allow ~150 MPa raw/lightly-refined meteoritic iron), r_max comes out to ~1.96 km — and the crossover diameter for steel works out to only **~470–480 m**. So steel does **not** get the same free pass carbon fiber does (carbon fiber's r_max was ~95.6 km in the same example, crossover diameter ~8.2 km, a ~65× margin at the 500 m test size) — practically every realistic habitat-candidate asteroid above ~500 m is *already* past steel's crossover, meaning every M-type (or steel-skeleton S/Q/V/K) habitat converges on the same fixed ~1.96 km torus (~96,600 population) no matter whether the source rock is 500 m or 50 km.
+    * Decision: use **basalt/silicate fiber** instead of steel as the structural material for S/Q/V/K, drawn from their majority silicate fraction rather than refining out the minority metal. Continuous basalt fiber: tensile strength ~4.8 GPa at ~2700 kg/m³ → specific strength ≈1.8×10⁶ J/kg, in carbon fiber's league and ~30–50× better than steel's ≈3–5×10⁴ J/kg. That puts S/Q/V/K's crossover diameter out at the same **~8.2 km** fiber-tier ceiling as the carbon-rich family, instead of ~480 m — so they now scale with asteroid size the way C/B/P/T/D already do, rather than plateauing into an identical fixed-size torus almost immediately. It's also simpler to produce than steel — melt-and-draw straight from the majority silicate, no smelting/magnetic separation of the minority metal fraction needed — matching real ISRU proposals for basalt fiber from asteroidal/lunar regolith.
+      * The two bullets above are the original decision record, and their crossover figures (~480 m steel, ~8.2 km fiber) predate the structural-mass term — see the worked torus below for the current values. The decision itself is untouched by that: it rests on the ~30–50× specific-strength gap between steel and fiber, which is a material property and moves with neither the ceiling nor the load terms.
+      * Tradeoff: basalt fiber is brittle like fiberglass and needs a matrix to behave as a real composite. S/Q/V (unlike K, which has ~25% carbon) have essentially no carbon in the table for a resin, so this implies either an imported/synthesized binder, or a sintered mineral/glass matrix instead.
+
+### Worked algorithm: Stanford Torus
+
+* Geometry (per the classic-design assumptions above):
+  * Major radius `R` set so 1 g spin gravity holds at the deck: `g = ω²R`.
+  * Tube (minor) radius `r = 0.1·R` similar to original 1970s Stanford Torus paper.
+  * Habitable deck width ≈ tube diameter = `0.2·R` (simplifying stand-in for the walkable arc of the tube's cross-section).
+  * Total shielded skin area (torus surface area) = `4π²·R·r = 0.4π²·R² ≈ 3.95·R²`.
+  * Habitable floor area = `2πR × 0.2R = 0.4π·R² ≈ 1.257·R²`.
+* Steps:
+  1. From the asteroid's diameter and type, get bulk density (`grain_density × (1 − macroporosity)`) and mass.
+  2. Get the shielding-eligible mass:
+     * Fiber-tier types (S, Q, V, K, C, B, P, T, D — basalt or carbon fiber structure): ≈100% of mass. The fiber skeleton's own feedstock need is a rounding error (see the ~65× margin found in the worked example), so it isn't worth splitting off for a sizing estimate.
+     * Metal-tier types (M, X): just the Fe-Ni metal fraction (≥40% of mass) — this is both the shielding and structural material; the silicate/sulfide gangue is a separate byproduct, not used here.
+  3. Required mass at a trial radius `R` — three terms now, not one:
+     * shielding: `10,000 kg/m² × 0.4π²·R²`
+     * internal load: `4,200 kg/m² × 0.4π·R²` (the habitable floor, not the shielded skin)
+     * structure holding each of those up, per the load relation above — at the hull both sit at `r = R`, so both are multiplied by `R/(r_max − R)`.
+  4. Material ceiling: `r_max = σ_allow / (ρ_material · g)` — a property of the structural material and spin gravity alone, independent of the asteroid entirely.
+     * Fiber-tier (carbon or basalt fiber, ρ ~1600–2700 kg/m³, σ_allow ~1.5–2.4 GPa): `r_max ≈ 90.6 km`, so `R_useful ≈ 45.3 km`.
+     * Metal-tier (Fe-Ni, ρ ~7800 kg/m³, σ_allow ~150 MPa): `r_max ≈ 1.96 km`, so `R_useful ≈ 980 m`.
+  5. Actual radius: the largest `R ≤ R_useful` whose required mass fits the budget. Required mass rises monotonically with `R` (and diverges at `r_max`), so a bisection always brackets it; there is no closed form once stacked levels are in play, so the same solve is used for every geometry.
+  6. Floor area = `0.4π·R²`; population = floor area (km²) × the habitat's own sampled density — which is centred on that floor area, not fixed, so a bigger habitat is also a thinner one. See *Density is a separate draw* in [distribution.md](distribution.md).
+* Crossover diameter (where the habitat first reaches `R_useful` and stops scaling with the source rock): **~0.39 km** metal-tier, **~6.1 km** fiber-tier, at C-type density. Below the crossover, bigger asteroid → bigger torus; above it, every asteroid of that material tier converges on the same fixed-size torus, and the extra mass is just surplus.
+  * These are ~0.83× the figures this section originally carried (~480 m and ~8.2 km), and the shift is worth following: halving the ceiling cuts the mass needed to reach it by 4×, but the structural term at the ceiling doubles it back and the internal load adds ~13% more, for a net ~0.57× mass → ~0.83× diameter. So charging structure makes habitats plateau on *smaller* hosts, not larger ones.
+
+### Worked algorithm: O'Neill Cylinder
+
+* Geometry:
+  * Radius `R` set for 1 g at the inner surface, same as the torus.
+  * Length `L = 4 × diameter = 8·R` (4:1 aspect ratio).
+  * Lateral (curved) surface area = `2πR·L = 16π·R²`; two end caps add `2π·R²`.
+  * Classic ONC alternates land/window strips along its length — half the lateral area is windows (no shielding mass, not habitable), half is land (shielded, habitable). End caps are structural/shielding only (docking, low-gravity — not counted as habitable land).
+  * Shielded area = `0.5×16πR² + 2πR² = 10π·R²`. Habitable land area = `0.5×16πR² = 8π·R²`.
+* Steps: identical to the torus algorithm above, just swapping in this geometry:
+  1–2. Same mass and shielding-eligible-mass steps as the torus.
+  3. Required mass at a trial radius `R`: shielding `10,000 kg/m² × 10π·R²`, internal load `4,200 kg/m² × 8π·R²`, and the structure holding both.
+  4. Material ceiling `r_max` — **identical values to the torus** (it's a material/spin property only, not shape-dependent): ~90.6 km fiber-tier, ~1.96 km metal-tier, so the same `R_useful = r_max/2` applies.
+  5. Actual radius: same bisection as the torus, capped at `R_useful`.
+  6. Land area = `8π·R²`; population = land area (km²) × the habitat's own sampled density. (The fixed ~3,000/km² this step used to specify, against the torus's 20,000/km², is gone: density is drawn per habitat and centred by floor area, so the cylinder reads sparser than the torus because it is bigger, not because it is a cylinder.)
+* Comparison to the torus: for the *same* shielding mass, `R_torus / R_ONC = √(100,000π / 4,000π²) = √(25/π) ≈ 2.82` — the torus reaches a far larger radius. Careful, though: that's a comparison of *radii*, not of area. The ONC's area coefficient (`8πR²`) is 20× the torus's (`0.4πR²`), which more than cancels the 2.82× radius advantage — per tonne of shielding the ONC actually delivers **~2.5× more habitable area** (0.80 m² per shielded m² vs the torus's 0.32). The torus only wins once population *density* is applied: 20,000/km² urban vs ~3,000/km² mixed puts it **~2.65× ahead on people per tonne**, while remaining well behind on room per person. So the two aren't ranked — the torus is the dense-city option, the cylinder the spacious one. See [distribution.md](distribution.md) for the population-per-tonne ranking across all geometries. Since mass ∝ diameter³, the 2.82× radius gap also means an O'Neill Cylinder needs about **8× the mass (≈2× the diameter)** of a torus to hit the same ceiling — so its crossover diameters are roughly double the torus's: **~1.04 km** for metal-tier, **~16.2 km** for fiber-tier.
+
+### Worked algorithm: multi-level cylinders
+
+* The observation this starts from: in a cylinder, only a small fraction of the host's mass ends up as load-bearing structure — the rest is shielding. Shielding is bought once, for the *outside* of the habitat. So extra floors hung inward of the 1 g surface need no additional shielding at all, only their own structure and internal load.
+* **Applies to the artificially-lit cylinders only: Kalpana, Hempsell, and the O'Neill ceiling subtype.** The Classic and end-windows O'Neills light their interiors through the hull, and a floor hung inward would shade the one below it — they stay single-floor. The torus and Bernal sphere aren't cylinders; the Diskworld is already tiered by its own definition (see below).
+  * This falls out neatly for two of the three: types.md already gives Hempsell and the O'Neill ceiling "a transparent ceiling at approximately 1 km height above the 1 g surface". A level *is* that sealed layer, repeated inward, and a Kalpana gains the ceiling those two already had.
+* Geometry:
+  * Spin gravity is linear in radius at fixed ω, so a floor at radius `r` feels `g·r/R`. Levels run from `R` inward to **`0.8R`** — the 0.8 g line. Below that the floors stop feeling terrestrial, which is the point of a cylinder, and a structure tiered the whole way to the hub is a Diskworld.
+  * Spacing **1 km**, matching the ceiling height above — deliberately generous, so each level is a landscape rather than a deck.
+  * Floor area at radius `r` is `2πr·L`, with `L` the cylinder's own length. Level count is `⌊0.2R / 1 km⌋`, so **nothing below `R = 5 km` gains a level at all**, and the fiber ceiling at `R = 45.3 km` gives 9 extra levels (10 floors).
+* Each level must be **its own pressure vessel**. This isn't optional: one connected atmosphere through a deep stack would leave the innermost level at ~0.25 atm (8.4 km scale height), and would also put the full 10.3 t/m² atmospheric column on the outer hull instead of 1.2 t/m² per sealed level. Sealing per level is what makes the air term cheap.
+* Sizing: unchanged in shape — each level is just another ring in the required-mass sum, carrying `4,200 kg/m²` of internal load plus `m_p·r²/(r_max·R − r²)` of structure. Because an inner level sits well inside `√(r_max·R)`, its structural surcharge is much smaller than the hull's, which is exactly why stacking is cheaper than growing.
+* What it buys, per m² of floor: a level costs 4.2 t/m² plus structure, where extending the 1 g surface costs 10 t/m² of shielding × the geometry's shielded-to-habitable ratio — 17.7 t/m² for a Kalpana, 11.3 for an O'Neill ceiling — *plus* the same 4.2 and its own structure. Roughly a 3–4× better exchange rate, and it does not have to be paid before the habitat exists.
+* Habitable area per shielded m², at the fiber ceiling (compare the flat figures in [distribution.md](distribution.md)'s efficiency ranking):
+
+  | Type | single floor | at `R_useful`, 10 floors |
+  |---|---|---|
+  | Kalpana | 0.57 | **5.09** |
+  | Hempsell | 0.62 | **5.54** |
+  | O'Neill ceiling | 0.89 | **8.01** |
+
+* **Stacking is a coin flip, not the optimum.** Whether a habitat that *could* stack actually does is rolled per object at 50/50 — see "the level roll" below.
+* Host size that first earns a second floor (C-type density): **Kalpana ~1.9 km, Hempsell ~2.0 km, O'Neill ceiling ~3.9 km.** Metal-tier hosts never qualify — their `R_useful` is 980 m, well under the 5 km a 1 km spacing needs, so the stacking types are a fiber-tier privilege and the metal/fiber gap widens further.
+* Net effect across the dataset: the structural term alone costs roughly a third of all rotating capacity, and the levels earn most of it back. Total settled population moved 88.98 T → 92.25 T (+3.7%).
+
+#### The level roll
+
+* The two designs are both legitimate builds of the same rock, and the mass budget is the thing being spent either way. Stacking trades spin radius for floors; the single-level alternative puts the same mass into hull and gets one enormous 1 g surface.
+* **Stacking wins on area every time** — 1.6× at the smallest host that can do it, rising to 9× at the structural ceiling. So it cannot be left to the economics: "maximise area" means every large Kalpana on the map is the same stacked cylinder, and the variety disappears.
+* So it's **a 50/50 roll per habitat**, the same kind of decision as the rotating/zero-g family split — a setting choice, recorded as one, rather than a derivation. A civilisation that builds for the view from a single 1 g floor, spending its host on radius and leaving the surplus unused, is the more interesting neighbour.
+* Worked example — Kalpana on a 6 km C-type, the same budget both ways:
+
+  | | Spin radius | Levels | Floor area |
+  |---|---|---|---|
+  | Stacked | 21.5 km | 5 | 17,040 km² |
+  | Single floor | 26.4 km | 1 | 5,708 km² |
+
+* Across the map, ~31,700 habitats are large enough for the roll to decide anything. The two populations come out genuinely distinct: stacked ones average an 11.3 km radius and 14,314 km² of floor, single-level ones a 12.9 km radius and 5,074 km².
+* **The intent falls back when it can't be realised.** Required mass steps up discontinuously the moment the first level appears, so a budget landing inside that step would otherwise solve to just under the 5 km threshold — a habitat that paid the stacking price and got a single floor anyway, *smaller* than the single-level design would have built. A stacking intent that fits no level re-solves as single-level.
+* Rolled from its own seed stream, for the same reason `rotatingPopulationDensity` has one: the sizing stream's first value is the O'Neill hull count, which the eligibility gate re-derives independently, so a draw inserted ahead of it would silently desync the gate from the sizing.
+* The roll changes no habitat *types* — the eligibility gate asks about a 224 m hull, far below the 5 km threshold, and the crossover weighting uses a shielding-only proxy. It is purely a sizing decision, so the precomputed type assignment is unaffected by it.
+
+### Worked algorithm: Robinson Terrarium
+
+* Deliberately breaks from the other rotating types' fixed-1 g assumption, to keep it mechanically distinct: instead of solving for a max radius at a fixed gravity, this fixes the radius (whatever the source asteroid is) and solves for the max gravity it can sustain — so **bigger asteroids get progressively lower cavity gravity** rather than plateauing at a fixed size.
+* Disregard the macroporosity step, we are assuming Terraria only get built from objects that are already solid. Suitable asteroids are rare, making this habitat type quite uncommon. I’m assuming that there are some in that 0.2-200 km size range that are solid, just not many.
+* Geometry: cavity diameter = 0.5 × asteroid diameter (`f = a/b = 0.5`, arbitrary but a reasonable match to the novel's "walls at least 2 km thick" on its larger examples).
+* This is the same annular-rotating-disk physics behind the crossover-diameter idea above, just solved for the other variable — instead of fixing `g` and finding max radius, fix the asteroid's radius `b` and find the max sustainable spin, then read off whatever gravity results at the cavity wall:
+  * `g(f) = [f / (1 + 0.212·f²)] × 4σ_allow / ((3+ν)·ρ·b)`, with `b` = asteroid radius, `f` = cavity/asteroid radius ratio, `ν ≈ 0.3`.
+  * At the chosen `f = 0.5`, this simplifies to `g ≈ 1.15 × σ_allow / (ρ · D_asteroid)` — literally the torus/cylinder's `r_max = σ_allow/(ρg)` formula rearranged, same material constants, just solving for `g` given a fixed `D` instead of for a max `D` given a fixed `g`.
+* Below a per-material **crossover diameter**, there's enough strength margin to just target a full 1 g like the other habitat types; above it, gravity is capped by material strength and falls off as `1/D_asteroid`:
+  * Raw rock (unrefined — no fiber reinforcement, that's the whole "just spin it" appeal — σ_allow ~7.5 MPa, ρ ~3300 kg/m³): crossover ~267 m. A 10 km rock terrarium only reaches ~0.03 g at the cavity wall.
+  * Raw Fe-Ni metal (Niven's actual "blown metal" version, σ_allow ~150 MPa, ρ ~7800 kg/m³): crossover ~2.26 km. A 10 km metal terrarium reaches ~0.23 g; a 50 km one, only ~0.045 g.
+
+### Worked algorithm: Diskworld
+
+* Core difference from the Torus: instead of using a thin ring near the rim, the whole disk out to the rim is habitable. "Levels" (spaced `min(50 m, 0.1·R)`, minimum 5 m) are concentric radial bands partitioning that one flat area into roughly-constant-gravity zones — they don't stack to multiply the area, since gravity varies continuously with radius and a single floor can't span zero-g at the hub to 1 g at the rim.
+  * Not to be confused with the stacked levels of a multi-level cylinder above, which *do* multiply area: those are concentric floors at one radius each, all within the 1–0.8 g band, and the Diskworld's "levels" are radial bands of a single surface spanning the full gravity range. Keeping the Diskworld out of the stacking list is what keeps the two types distinct.
+* Habitable area = the full disk = `π·R²`, vs. the torus's `0.4π·R²` — **2.5× the area at the same outer radius R.**
+* That comparison isn't free, though: the torus only shields one thin curved skin (`0.4π²·R² ≈ 3.95·R²`), while Diskworld has to shield *both flat faces* of the disk (`2π·R² ≈ 6.28·R²`, ignoring the thin rim edge) — a much bigger shielded area per unit of R. So for the same shielding-mass budget, Diskworld can't reach as large an R: `R_disk = R_torus × √(3.95/6.28) ≈ 0.79·R_torus`.
+* Working that through the area formulas, the net gain **for the same source asteroid** is smaller than the same-radius figure suggests: **Diskworld ≈ 1.57× the habitable area of a Torus**, not 2.5×.
+  * Concrete check, reusing the 500 m carbon-rich (C-type) mass-limited example from the torus section (shielding mass 81.7 Mt): Torus → R = 1.44 km, area = 2.60 km². Diskworld with the same shielding mass → R = 1.14 km, area = 4.08 km². Ratio 4.08/2.60 = 1.57, as expected.
+  * `r_max` itself is unchanged (same material/spin-gravity property, independent of shape), so the same crossover-diameter logic applies — Diskworld's crossover is about 1.17× the torus's (from `(6.28/3.95)^(1/3)`), i.e. slightly larger asteroids needed to hit the structural ceiling.
+
+### Worked algorithm: Millennial Sphere
+
+* No spin, no shielding-mass-vs-structure tradeoff like the rotating types — the two competing constraints here are the 1,000 m³/resident volume rule and how much waste heat the outer surface can radiate away, per the notes above.
+* `N_volume(R) = (4/3)π·R³ / 1,000` (volume ∝ R³) vs. `N_thermal(R) = 4π·R²·εσT⁴ / P_person` (surface ∝ R², Stefan-Boltzmann radiating capacity at room temperature). Actual population = `min(N_volume, N_thermal)`.
+* Since volume grows faster than surface area, there's a **crossover radius**, independent of the source asteroid's mass or composition (same flavor of result as `r_max` for the rotating types — a pure consequence of geometry and the chosen per-person constants):
+  * `R_crossover = 3·εσT⁴·V_person / P_person`.
+  * Using room temp T = 293 K (20°C), radiator emissivity ε = 0.9 (`εσT⁴ ≈ 376 W/m²`), and the notes' own 1,000 m³/person and 5 kW/person: `R_crossover ≈ 226 m` (diameter ≈ 450 m), at a population of about **48,000**.
+* Practical implication: that threshold is small. Any Millennial Sphere much past ~450 m diameter — i.e. essentially every "impressive," multi-km version — is already thermally limited, not volume-limited. Past this point population grows only as R² instead of R³, so bigger spheres get progressively less space-efficient per m³, exactly as the existing note anticipated.
+  * **The thermal figure is a ceiling, not a target.** Filling a sphere to exactly `N_thermal` means engineering it with no margin at all, and since shielding mass and radiating area are both `4πR²`, it also makes population come out exactly proportional to host mass — which put 115 billion people in the largest single sphere, each with 686,000 m³ to themselves. How full a habitat is actually built therefore declines with its radius: `occupancy = 0.02 + 0.98 × (R / 1 km)^−0.5`, capped at 1. A small sphere runs up against its limit because material is scarce; a 500 km one was built for room and is settled accordingly. See *The same question for zero-g* in [distribution.md](distribution.md).
+* Solar heating (the other factor flagged above) eats into the radiating budget before waste heat gets a share, shrinking the crossover further. Averaging absorbed sunlight (reflective coating, α ≈ 0.2) over the whole sphere:
+  * Main belt (~2.7 AU): solar only adds ~9 W/m² — crossover barely moves, ~220 m.
+  * NEO (~1 AU): solar adds ~68 W/m², a real bite out of the ~376 W/m² budget — crossover shrinks to **~185 m**.
+  * Inside ~0.43 AU: absorbed sunlight alone would already push equilibrium above room temperature with *zero* population inside, regardless of size — this is the "close to the sun" case the notes flag as needing a dedicated Saturn-ring-style radiator rather than relying on the shielding shell's own surface.
+
+### Worked algorithm: Solar Datacenter
+
+* Inverts every other type's constraint: mass is never the bottleneck here. Solar arrays are extremely light per unit area (single-digit kg/m² including support structure) versus the 10 t/m² that dominates every shielded habitat type. Even the smallest asteroid this type is built from (silicon-rich S/Q/V, up to 1 km) is absurd overkill: a 1 km S-type asteroid is ~213 million tonnes, enough at ~5 kg/m² for a **>40,000 km² array** — tens of km on a side, from a source rock barely a km across.
+* The actually interesting physics is thermal, but there are **two** heat problems here, not one, and the array's is the binding one:
+  * **The compute radiator.** Electrical power delivered to the computers has no external energy sink — thermodynamically all of it ends up as heat — so a dedicated radiator has to shed it. Note this is only the *electrical* fraction `η·S`, not the whole absorbed flux `α·S`: the array never hands the rest of what it absorbs to the computers in the first place.
+  * **The array itself.** The panel sits in unshaded, full sunlight permanently — that's its entire job — and everything it absorbs but doesn't export as electricity (`(α−η)·S`, roughly two thirds of the absorbed flux) has to leave as thermal radiation from the panel's own two faces. Nothing else in the design can help with this.
+* The array's balance is the key result, because it contains **no free area term** — a thin sheet radiating from both faces has exactly the same area collecting and rejecting, so panel temperature depends only on distance, not on how big you build it:
+  * `(α − η)·S(d) = 2·ε_p·σ·T_panel⁴`  →  `T_panel = [ (α−η)·S(d) / (2·ε_p·σ) ]^¼`, i.e. `T_panel ∝ d^(−½)`.
+  * With α ≈ 0.9, η ≈ 0.30, ε_p ≈ 0.9 (both faces): 131 K at 5.2 AU, 182 K at 2.7 AU, **299 K at 1 AU**, 357 K at 0.7 AU, 423 K at 0.5 AU, 546 K at 0.3 AU. (The ~300 K at 1 AU is a good sanity check — it's the temperature real spacecraft arrays actually run at.)
+* That gives the type a **hard floor distance set by the photovoltaics, not the radiator** — the point where the panel reaches its own maximum operating temperature. PV degrades steeply with temperature and cells eventually fail outright; taking `T_panel,max ≈ 375 K` (~100 °C, generous, concentrator-cell tier):
+  * **`d_min ≈ 0.64 AU`** — outside Venus. This is a far more restrictive floor than the radiator's, and unlike the radiator it is *intensive*: it cannot be bought off with more area, better geometry, or a bigger spine, because both sides of the equation scale with the same `A_panel`. Same character as the Millennial Sphere's "sunlight alone exceeds room temperature" limit.
+  * For comparison, the compute radiator's own floor — residual solar exposure `α_r ≈ 0.05` on an edge-on, double-sided radiator at 400 K — sits at only **~0.16 AU**. The array hits its limit ~4× farther out, so the radiator floor never binds in practice.
+* Inside `d_min` the array can still function, but only by *de-rating its own illumination* — tilting off normal incidence, partial shading, or spectrally selective cells that reflect out-of-band photons instead of absorbing them. All of these cap the intercepted flux at `S_eff,max = 2·ε_p·σ·T_panel,max⁴ / (α−η) ≈ 3,360 W/m²` (~2.5 suns), so **power per m² of panel saturates at ~1 kW regardless of how close you get.** Going closer buys no extra power density at all — it only costs more radiator.
+* Radiator sizing, corrected for both points above (only `η·S` needs rejecting, and a radiator sheet also radiates from two faces, with residual solar `α_r·S` subtracted from its budget):
+  * `A_radiator / A_panel = η·S_eff / (2·ε_r·σ·T_r⁴ − α_r·S)`
+  * At `T_r = 400 K` (no human-comfort constraint, so the spine runs hot — `2εσT⁴ ≈ 2,610 W/m²` gross): **~0.6%** at 5.2 AU (Trojans), **~2%** at 2.7 AU (main belt), **~16%** at 1 AU (NEO), **~41%** at the 0.64 AU floor.
+  * These are ~5× thinner than a naive "radiator sheds everything the panel collects, from one face" estimate. The visual conclusion survives and gets stronger: a big square panel with a genuinely slender spine, thinning further with distance — near-invisible at Trojan distance, still clearly minor at 1 AU, and only approaching "panel plus half a panel" for a habitat sitting at the inner optimum.
+* Since mass never binds, total output is just a function of however large a panel is chosen (reasonably scaled to some multiple of the host asteroid's own cross-section, a construction-practicality assumption rather than a hard physical limit) and its solar distance: `P_electrical = A_panel × min(S(d), S_eff,max) × η`, with the radiator sized from the ratio above.
+* Bonus, since the notes call the Beamed Energy Complex "similar in appearance": it should need a *smaller* radiator than a Datacenter of the same panel size, not the same one — a datacenter converts ~100% of its electrical power into local waste heat, while a beamed-energy system deliberately *exports* most of it as a coherent beam aimed elsewhere, so only conversion inefficiency stays home. Its spine should read visibly thinner. But the panel floor at ~0.64 AU applies to it identically — that limit comes from the array, which the two types share, so neither can be sited closer.
+* **Optimal orbital distance for compute-per-mass:** with array cooling included this stops being an interior optimum and becomes a **corner solution sitting right at the panel floor**. Outside `d_min`, power per panel m² rises as `1/d²` while radiator mass stays a small fraction, so W/kg climbs steadily inward. Inside `d_min`, power per panel m² is pinned at the saturation value while the radiator keeps growing against rising residual solar — so W/kg only declines. With `m_p = m_r ≈ 5 kg/m²`:
+
+  | Distance | W per m² panel | A_r/A_p | W/kg |
+  |---|---|---|---|
+  | 5.2 AU (Trojans) | 15 | 0.6% | 3.0 |
+  | 2.7 AU (main belt) | 56 | 2.2% | 11.0 |
+  | 1.0 AU (NEO) | 408 | 16% | 70 |
+  | **0.64 AU (panel floor)** | **1,009** | **41%** | **143** |
+  | 0.5 AU | 1,009 | 43% | 141 |
+  | 0.3 AU | 1,009 | 54% | 131 |
+  | 0.2 AU | 1,009 | 111% | 96 |
+
+  * The peak is ~143 W/kg at the floor, but the curve inside it is a **broad, nearly flat plateau** — anywhere from ~0.3 to ~0.7 AU is within ~10% of optimal. The penalty for sitting too close is mild; the penalty for sitting too far is severe (13× worse at the main belt).
+  * Sensitive mainly to cell temperature tolerance, which is now the single most important parameter in the whole model: `T_panel,max` of 350 K pushes the optimum out to 0.73 AU, 400 K pulls it to 0.56 AU, 420 K to 0.51 AU. Higher conversion efficiency helps twice over (more power exported *and* less heat retained): η = 0.40 moves the floor to 0.58 AU. Spectrally selective cells that cut absorptance to α ≈ 0.7 without losing conversion efficiency move it to 0.52 AU — the strongest single lever short of active cooling.
+  * Practical implication, unchanged in direction but sharpened: main-belt objects (2.1–3.3 AU) sit permanently far down the declining tail, never remotely close to optimal, and only NEOs can reach the sweet spot — an NEO-sited Datacenter should outperform even the best-placed MBO one by roughly an order of magnitude in compute-per-mass. But the siting rule is now **perihelion-driven**: an eccentric NEO's array must survive its closest approach, so the relevant number isn't semi-major axis but `q`, and an NEO with `q` well inside ~0.64 AU is *worse* placed than one parked at it, not better. The ideal host is a low-eccentricity NEO with `q ≈ 0.6–0.7 AU` — a fairly specific and uncommon orbit, which is a nice reason for this habitat type to be rare and for its siting to look deliberate.

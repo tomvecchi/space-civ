@@ -1,3 +1,5 @@
+import type { HabitatType } from './habitatCatalog';
+import { HABITAT_TYPE_ORDER } from './habitatCatalog';
 import type { MinorPlanetCategory } from './minorPlanetClassification';
 import { MINOR_PLANET_CATEGORY_ORDER } from './minorPlanetClassification';
 
@@ -11,6 +13,8 @@ import { MINOR_PLANET_CATEGORY_ORDER } from './minorPlanetClassification';
  */
 export interface MinorPlanetFilterState {
   categories: Set<MinorPlanetCategory>;
+  /** Allowed habitat types — same OR-within, AND-between semantics as `categories`. */
+  habitatTypes: Set<HabitatType>;
   minDiameterKm: number;
   maxDiameterKm: number;
   /** Case-insensitive substring match against designation; empty string = no restriction. */
@@ -24,6 +28,7 @@ export const DEFAULT_MIN_DIAMETER_KM = 5;
 export function createDefaultMinorPlanetFilters(): MinorPlanetFilterState {
   return {
     categories: new Set(MINOR_PLANET_CATEGORY_ORDER),
+    habitatTypes: new Set(HABITAT_TYPE_ORDER),
     minDiameterKm: DEFAULT_MIN_DIAMETER_KM,
     maxDiameterKm: Infinity,
     nameQuery: '',

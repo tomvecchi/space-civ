@@ -3,6 +3,9 @@ import type { InspectableObject } from '../data/CelestialObject';
 import type { DecodedMinorPlanets } from '../data/loadMinorPlanets';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_COLOR, MINOR_PLANET_CATEGORY_ORDER } from '../data/minorPlanetClassification';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
+import { HABITAT_TYPE_ORDER } from '../data/habitatCatalog';
+import { habitatMetrics } from '../data/habitatSizing';
+import { asteroidComposition } from '../data/asteroidComposition';
 import { generateSpectralType, normalizeSpectralType } from '../data/proceduralSpectralType';
 import type { Vector3AU } from '../orbital-mechanics/coordinates';
 import type { OrbitalElements } from '../orbital-mechanics/elements';
@@ -248,10 +251,11 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
     for (let i = 0; i < this.count; i++) {
       const category = MINOR_PLANET_CATEGORY_ORDER[this.categoryIndexByPoint[i]];
       const categoryOk = filters.categories.has(category);
+      const habitatOk = filters.habitatTypes.has(HABITAT_TYPE_ORDER[this.decoded.habitatTypes[i]]);
       const diameterKm = Math.abs(this.decoded.diameterKmSigned[i]);
       const diameterOk = diameterKm >= filters.minDiameterKm && diameterKm <= filters.maxDiameterKm;
       const nameOk = query === '' || this.lowercaseDesignations[i].includes(query);
-      const visible = categoryOk && diameterOk && nameOk;
+      const visible = categoryOk && habitatOk && diameterOk && nameOk;
       array[i] = visible ? 1 : 0;
       if (visible) visibleCount++;
     }
@@ -432,6 +436,10 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
     // value for 1.5M+ objects. `name` (not `index`) seeds it, so the same real-world object always
     // gets the same result even if the dataset gets re-sorted/rebuilt.
     const category = MINOR_PLANET_CATEGORY_ORDER[this.categoryIndexByPoint[index]];
+    const spectralType = normalizedSpectralType ?? generateSpectralType(name, category, orbit.a);
+    const diameterKm = Math.abs(diameterSigned);
+    const habitatType = HABITAT_TYPE_ORDER[this.decoded.habitatTypes[index]];
+    const composition = asteroidComposition(name, spectralType, diameterKm);
     return {
       id: `${MINOR_PLANET_ID_PREFIX}${index}`,
       name,
@@ -441,13 +449,23 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
       // that stood in for "just render it as a sphere" before that feature existed.
       shapeType: 'irregular',
       physical: {
-        radiusKm: Math.abs(diameterSigned) / 2,
+        radiusKm: diameterKm / 2,
         diameterSource: diameterSigned < 0 ? 'estimated' : 'measured',
         albedo: albedoRaw < 0 ? undefined : albedoRaw,
-        spectralType: normalizedSpectralType ?? generateSpectralType(name, category, orbit.a),
+        spectralType,
         spectralTypeSource: normalizedSpectralType ? 'measured' : 'estimated',
       },
       orbit,
+      // The *type* comes from the precomputed per-object byte the filter panel also reads, rather
+      // than being re-derived here: that guarantees the inspector can never disagree with what the
+      // habitat filter just matched on, which would be a baffling thing for a user to hit. Only
+      // the sizing math — which the filter has no use for — is computed on demand, and only ever
+      // for this one selected object.
+      habitat: {
+        type: habitatType,
+        metrics: habitatMetrics(name, habitatType, composition, orbit.a, orbit.a * (1 - orbit.e)),
+        composition,
+      },
     };
   }
 }

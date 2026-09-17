@@ -275,6 +275,34 @@ body {
   animation: inspector-sidebar-spin 0.8s linear infinite;
 }
 
+/* Absolute-size cue over the normalized-framing viewport — see ScaleBar in InspectorSidebar.tsx.
+   Width is set inline from the current zoom; the label centres itself over that width. */
+.inspector-sidebar__scale {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.inspector-sidebar__scale-label {
+  display: block;
+  margin-bottom: 3px;
+  text-align: center;
+  font-size: 11px;
+  color: #c9cfdb;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+/* Left, bottom and right edges only — the usual map-scale bracket. */
+.inspector-sidebar__scale-bar {
+  display: block;
+  height: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-top: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+
 @keyframes inspector-sidebar-spin {
   to {
     transform: rotate(360deg);
@@ -319,6 +347,119 @@ body {
   margin: 0;
   text-align: right;
   color: #d6d9e0;
+}
+
+.map-canvas__filters-subheader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.map-canvas__filters-habitat-group {
+  margin-top: 2px;
+}
+
+.map-canvas__filters-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The group name doubles as the disclosure control; the checkbox beside it stays a separate hit
+   target so selecting a whole family and expanding it are never the same click. */
+.map-canvas__filters-group-toggle,
+.map-canvas__filters-group-static {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: none;
+  padding: 3px 0;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8890a0;
+}
+
+.map-canvas__filters-group-toggle {
+  cursor: pointer;
+}
+
+.map-canvas__filters-group-toggle:hover {
+  color: #d6d9e0;
+}
+
+.map-canvas__filters-chevron {
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid currentColor;
+  transition: transform 120ms ease;
+}
+
+.map-canvas__filters-chevron[data-expanded='true'] {
+  transform: rotate(90deg);
+}
+
+/* Shown only while a group is partly selected — the one state the tri-state checkbox can't
+   quantify, and the one that matters when the group is collapsed. */
+.map-canvas__filters-group-count {
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #6b7280;
+}
+
+/* "only" — isolates one family. Low-contrast until hovered so it doesn't compete with the labels. */
+.map-canvas__filters-solo {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 0.7rem;
+  color: #6b7280;
+  cursor: pointer;
+}
+
+.map-canvas__filters-solo:hover {
+  color: #d6d9e0;
+  text-decoration: underline;
+}
+
+/* Two columns: the rotating family alone is ten entries, and a single column pushes the size
+   slider well below the fold on a short window. */
+.map-canvas__filters-habitat-types {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0 0 0 18px;
+  columns: 2;
+  column-gap: 10px;
+  font-size: 0.78rem;
+}
+
+.map-canvas__filters-habitat-types li {
+  break-inside: avoid;
+}
+
+.map-canvas__filters-habitat-types label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 0;
+  cursor: pointer;
+}
+
+/* Carries the habitat type's one-line gloss as a hover tooltip. Dotted underline so there's some
+   hint it's hoverable, but keeping the value's own colour — it's the reading, not an annotation. */
+.inspector-sidebar__habitat-type {
+  text-decoration: underline dotted;
+  text-decoration-color: #565e70;
+  text-underline-offset: 2px;
+  cursor: help;
 }
 
 .inspector-sidebar__estimated {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Attachment, RingAttachment } from '../data/CelestialObject';
 import { AU_KM } from '../orbital-mechanics/coordinates';
 import type { OrbitalElements } from '../orbital-mechanics/elements';
+import type { CelestialPole } from '../orbital-mechanics/orientation';
 import { ringPlaneNormal } from '../orbital-mechanics/orientation';
 import { buildShadowColorAttribute, isPointInSphereShadow } from './analyticShadows';
 import { toSceneVector } from './coordinateFrame';
@@ -20,6 +21,8 @@ const RING_RADIAL_SEGMENTS = 8;
 export interface AttachmentContext {
   parentElements: OrbitalElements;
   axialTiltDeg: number;
+  /** The owning body's true IAU pole, when known — what actually orients the ring plane (see `ringPlaneNormal`); `axialTiltDeg` is only the fallback. */
+  pole?: CelestialPole;
   /** The owning body's radius in scene units (AU) — a ring needs this to know how big a shadow its own planet casts across it (see analyticShadows.ts). */
   parentRadiusSceneUnits: number;
   /**
@@ -76,7 +79,12 @@ function buildRing(ring: RingAttachment, context: AttachmentContext): THREE.Mesh
   // RingGeometry lies flat in its local XY plane (normal along local +Z) by default; rotate that
   // local +Z onto the body's actual ring-plane normal so it reads as a real 3D ring rather than
   // always facing the camera edge-on/flat regardless of viewing angle.
-  const normalAU = ringPlaneNormal(context.parentElements.iDeg, context.parentElements.omDeg, context.axialTiltDeg);
+  const normalAU = ringPlaneNormal(
+    context.parentElements.iDeg,
+    context.parentElements.omDeg,
+    context.axialTiltDeg,
+    context.pole,
+  );
   const sceneNormal = toSceneVector(normalAU).normalize();
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), sceneNormal);
 

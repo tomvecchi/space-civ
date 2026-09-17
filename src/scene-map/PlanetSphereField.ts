@@ -105,7 +105,7 @@ export class PlanetSphereField {
       if (ringAttachments.length > 0 && sunDirectionScene) {
         const ringPlanes = ringAttachments.map((ring) => ({
           normal: toSceneVector(
-            ringPlaneNormal(object.elements.iDeg, object.elements.omDeg, object.axialTiltDeg ?? 0),
+            ringPlaneNormal(object.elements.iDeg, object.elements.omDeg, object.axialTiltDeg ?? 0, object.pole),
           ).normalize(),
           innerRadius: ring.innerRadiusKm / AU_KM,
           outerRadius: ring.outerRadiusKm / AU_KM,
@@ -144,6 +144,7 @@ export class PlanetSphereField {
         const context: AttachmentContext = {
           parentElements: object.elements,
           axialTiltDeg: object.axialTiltDeg ?? 0,
+          pole: object.pole,
           parentRadiusSceneUnits: radiusSceneUnits,
           sunDirectionScene: sunDirectionScene!,
         };

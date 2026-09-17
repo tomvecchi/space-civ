@@ -17,7 +17,11 @@
       "diameterSource": "measured"
     },
     "shapeType": "sphere",
-    "axialTiltDeg": 0.034
+    "axialTiltDeg": 0.034,
+    "pole": {
+      "raDeg": 281.0103,
+      "decDeg": 61.4155
+    }
   },
   {
     "id": "venus",
@@ -37,7 +41,11 @@
       "diameterSource": "measured"
     },
     "shapeType": "sphere",
-    "axialTiltDeg": 177.36
+    "axialTiltDeg": 177.36,
+    "pole": {
+      "raDeg": 272.76,
+      "decDeg": 67.16
+    }
   },
   {
     "id": "earth",
@@ -57,7 +65,11 @@
       "diameterSource": "measured"
     },
     "shapeType": "sphere",
-    "axialTiltDeg": 23.44
+    "axialTiltDeg": 23.44,
+    "pole": {
+      "raDeg": 0,
+      "decDeg": 90
+    }
   },
   {
     "id": "mars",
@@ -77,7 +89,11 @@
       "diameterSource": "measured"
     },
     "shapeType": "sphere",
-    "axialTiltDeg": 25.19
+    "axialTiltDeg": 25.19,
+    "pole": {
+      "raDeg": 317.269202,
+      "decDeg": 54.432516
+    }
   },
   {
     "id": "jupiter",
@@ -98,6 +114,10 @@
     },
     "shapeType": "sphere",
     "axialTiltDeg": 3.13,
+    "pole": {
+      "raDeg": 268.056595,
+      "decDeg": 64.495303
+    },
     "attachments": [
       {
         "kind": "ring",
@@ -127,6 +147,10 @@
     },
     "shapeType": "sphere",
     "axialTiltDeg": 26.73,
+    "pole": {
+      "raDeg": 40.589,
+      "decDeg": 83.537
+    },
     "attachments": [
       {
         "kind": "ring",
@@ -156,6 +180,10 @@
     },
     "shapeType": "sphere",
     "axialTiltDeg": 97.77,
+    "pole": {
+      "raDeg": 257.311,
+      "decDeg": -15.175
+    },
     "attachments": [
       {
         "kind": "ring",
@@ -185,6 +213,10 @@
     },
     "shapeType": "sphere",
     "axialTiltDeg": 28.32,
+    "pole": {
+      "raDeg": 299.334,
+      "decDeg": 42.95
+    },
     "attachments": [
       {
         "kind": "ring",

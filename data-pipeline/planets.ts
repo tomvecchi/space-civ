@@ -44,11 +44,11 @@ const PLANET_NAMES: Record<string, string> = {
 };
 
 /**
- * Tilt of each planet's rotation axis (and equator/ring plane) relative to its own orbital plane,
- * degrees — see CelestialObject.axialTiltDeg for how this is used (only the magnitude, not the
- * true pole direction) and orbital-mechanics/orientation.ts's ringPlaneNormal for the
- * simplification that rests on. Venus's is its real retrograde value (~177°, i.e. "upside down"
- * rather than a small negative tilt) for whenever something other than a ring cares about it.
+ * Tilt of each planet's rotation axis relative to its own orbital plane, degrees. Ring orientation
+ * no longer comes from this — it uses PLANET_POLE below, which carries the direction this omits —
+ * so this is now the scalar figure for display and for anything that only needs "how tipped over
+ * is it". Venus's is its real retrograde value (~177°, i.e. "upside down" rather than a small
+ * negative tilt).
  */
 const PLANET_AXIAL_TILT_DEG: Record<string, number> = {
   mercury: 0.034,
@@ -59,6 +59,28 @@ const PLANET_AXIAL_TILT_DEG: Record<string, number> = {
   saturn: 26.73,
   uranus: 97.77,
   neptune: 28.32,
+};
+
+/**
+ * Each planet's north pole direction (J2000 equatorial right ascension/declination, degrees) from
+ * the IAU Working Group on Cartographic Coordinates and Rotational Elements. This — not
+ * PLANET_AXIAL_TILT_DEG above — is what actually orients a planet's equator, and therefore its
+ * rings: obliquity alone says how far the pole is tipped but not which way it points.
+ *
+ * Getting this right is what puts Saturn's rings in the same plane as its inner moons, which is
+ * where they physically belong (regular satellites orbit in their primary's equatorial plane).
+ * Neptune's published values carry a small periodic term in its precession angle N; these are that
+ * expression evaluated at J2000, which is the only epoch this app renders.
+ */
+const PLANET_POLE: Record<string, { raDeg: number; decDeg: number }> = {
+  mercury: { raDeg: 281.0103, decDeg: 61.4155 },
+  venus: { raDeg: 272.76, decDeg: 67.16 },
+  earth: { raDeg: 0.0, decDeg: 90.0 },
+  mars: { raDeg: 317.269202, decDeg: 54.432516 },
+  jupiter: { raDeg: 268.056595, decDeg: 64.495303 },
+  saturn: { raDeg: 40.589, decDeg: 83.537 },
+  uranus: { raDeg: 257.311, decDeg: -15.175 },
+  neptune: { raDeg: 299.334, decDeg: 42.95 },
 };
 
 /**
@@ -87,6 +109,7 @@ export function buildPlanets(): CelestialObject[] {
     },
     shapeType: 'sphere',
     axialTiltDeg: PLANET_AXIAL_TILT_DEG[id],
+    pole: PLANET_POLE[id],
     ...(PLANET_RINGS[id] ? { attachments: PLANET_RINGS[id] } : {}),
   }));
 }

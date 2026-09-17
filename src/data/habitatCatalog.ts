@@ -1,0 +1,494 @@
+/**
+ * The catalogue of what a minor planet can become — the type list from notes/types.md, plus the
+ * per-type constants the distribution generator (proceduralHabitat.ts) and the sizing math
+ * (habitatSizing.ts) both read. Nothing here depends on a particular asteroid; this is the static
+ * table, and everything object-specific is derived from it elsewhere.
+ */
+
+export type HabitatType =
+  // Rotating (spin gravity)
+  | 'dumbbell'
+  | 'stanfordTorus'
+  | 'bernalSphere'
+  | 'oneillClassic'
+  | 'oneillEndWindows'
+  | 'oneillCeiling'
+  | 'kalpana'
+  | 'hempsell'
+  | 'diskworld'
+  | 'robinsonTerrarium'
+  // Zero-g
+  | 'millennialSphere'
+  | 'tentedCraters'
+  | 'tentedAsteroid'
+  | 'asteroidCaves'
+  // Uninhabited
+  | 'solarDatacenter'
+  | 'beamedEnergyComplex'
+  | 'miningComplex'
+  | 'miningRemains'
+  | 'undeveloped';
+
+/**
+ * The three vocations Layer 2 of notes/distribution.md rolls between: what the object is *for*,
+ * decided before any specific geometry is. 'undeveloped' is not a vocation — it's decided earlier,
+ * in Layer 0, and never reaches this step.
+ */
+export type HabitatVocation = 'habitat' | 'industrial' | 'mining';
+
+/**
+ * Within 'habitat', the two families notes/distribution.md holds at a roughly even split. This is
+ * the deliberate setting decision that overrides the mass economics (zero-g wins by 10–12× on
+ * population-per-tonne and would otherwise take over the map entirely) — see "The even split" in
+ * that document. It's rolled *before* the specific type precisely so the balance can't drift as
+ * the size/composition gates change which types are eligible on a given host.
+ */
+export type HabitatFamily = 'rotating' | 'zeroG';
+
+export const HABITAT_FAMILY: Partial<Record<HabitatType, HabitatFamily>> = {
+  dumbbell: 'rotating',
+  stanfordTorus: 'rotating',
+  bernalSphere: 'rotating',
+  oneillClassic: 'rotating',
+  oneillEndWindows: 'rotating',
+  oneillCeiling: 'rotating',
+  kalpana: 'rotating',
+  hempsell: 'rotating',
+  diskworld: 'rotating',
+  robinsonTerrarium: 'rotating',
+  millennialSphere: 'zeroG',
+  tentedCraters: 'zeroG',
+  tentedAsteroid: 'zeroG',
+  asteroidCaves: 'zeroG',
+};
+
+export const HABITAT_VOCATION: Record<Exclude<HabitatType, 'undeveloped'>, HabitatVocation> = {
+  dumbbell: 'habitat',
+  stanfordTorus: 'habitat',
+  bernalSphere: 'habitat',
+  oneillClassic: 'habitat',
+  oneillEndWindows: 'habitat',
+  oneillCeiling: 'habitat',
+  kalpana: 'habitat',
+  hempsell: 'habitat',
+  diskworld: 'habitat',
+  robinsonTerrarium: 'habitat',
+  millennialSphere: 'habitat',
+  tentedCraters: 'habitat',
+  tentedAsteroid: 'habitat',
+  asteroidCaves: 'habitat',
+  solarDatacenter: 'industrial',
+  beamedEnergyComplex: 'industrial',
+  miningComplex: 'mining',
+  miningRemains: 'mining',
+};
+
+/**
+ * Canonical order of the habitat types — **this is a wire format**. The index of a type in this
+ * array is what gets written into public/data/minor-planets-habitats.bin as one byte per object
+ * (see data-pipeline/build-habitat-types.ts), so entries may be appended but never reordered or
+ * removed without regenerating that asset. Also the display order in the filter panel, which is
+ * why it runs rotating → zero-g → industrial → mining → undeveloped rather than alphabetically.
+ */
+export const HABITAT_TYPE_ORDER: HabitatType[] = [
+  'dumbbell',
+  'stanfordTorus',
+  'bernalSphere',
+  'oneillClassic',
+  'oneillEndWindows',
+  'oneillCeiling',
+  'kalpana',
+  'hempsell',
+  'diskworld',
+  'robinsonTerrarium',
+  'millennialSphere',
+  'tentedCraters',
+  'tentedAsteroid',
+  'asteroidCaves',
+  'solarDatacenter',
+  'beamedEnergyComplex',
+  'miningComplex',
+  'miningRemains',
+  'undeveloped',
+];
+
+/** Reverse of HABITAT_TYPE_ORDER — type to its stored byte value. */
+export const HABITAT_TYPE_INDEX: Record<HabitatType, number> = Object.fromEntries(
+  HABITAT_TYPE_ORDER.map((type, index) => [type, index]),
+) as Record<HabitatType, number>;
+
+/**
+ * How the filter panel groups the 19 types. Nineteen individual checkboxes is too many to scan,
+ * and these are the same five groups the census and notes/distribution.md already reason in.
+ */
+export const HABITAT_GROUPS: { label: string; types: HabitatType[] }[] = [
+  { label: 'Rotating', types: HABITAT_TYPE_ORDER.filter((type) => HABITAT_FAMILY[type] === 'rotating') },
+  { label: 'Zero-g', types: HABITAT_TYPE_ORDER.filter((type) => HABITAT_FAMILY[type] === 'zeroG') },
+  { label: 'Industrial', types: ['solarDatacenter', 'beamedEnergyComplex'] },
+  { label: 'Mining', types: ['miningComplex', 'miningRemains'] },
+  { label: 'Unsettled', types: ['undeveloped'] },
+];
+
+export const HABITAT_LABEL: Record<HabitatType, string> = {
+  dumbbell: 'Dumbbell',
+  stanfordTorus: 'Stanford torus',
+  bernalSphere: 'Bernal sphere',
+  oneillClassic: "O'Neill cylinder",
+  oneillEndWindows: "O'Neill cylinder (end windows)",
+  oneillCeiling: "O'Neill cylinder (ceiling)",
+  kalpana: 'Kalpana cylinder',
+  hempsell: 'Hempsell cylinder',
+  diskworld: 'Diskworld',
+  robinsonTerrarium: 'Robinson terrarium',
+  millennialSphere: 'Millennial sphere',
+  tentedCraters: 'Tented craters',
+  tentedAsteroid: 'Tented asteroid',
+  asteroidCaves: 'Asteroid caves',
+  solarDatacenter: 'Solar datacenter',
+  beamedEnergyComplex: 'Beamed energy complex',
+  miningComplex: 'Mining complex',
+  miningRemains: 'Mining remains',
+  undeveloped: 'Undeveloped',
+};
+
+/** One-line plain-language gloss, shown as the inspector's hover tooltip on the habitat type — same role as the sidebar's spectral-type descriptors. */
+export const HABITAT_DESCRIPTION: Record<HabitatType, string> = {
+  dumbbell: 'Spheres on a spun tether',
+  stanfordTorus: 'Spinning ring, dense city',
+  bernalSphere: 'Spinning sphere, equatorial city',
+  oneillClassic: 'Paired cylinders, land and window strips',
+  oneillEndWindows: 'Paired cylinders, windowed endcaps',
+  oneillCeiling: 'Paired cylinders under a transparent ceiling',
+  kalpana: 'Single short cylinder, no windows',
+  hempsell: 'Single cylinder under a transparent ceiling',
+  diskworld: 'Spinning disk of tiered decks',
+  robinsonTerrarium: 'Hollowed and spun-up solid rock',
+  millennialSphere: 'Weightless fractal-packed sphere',
+  tentedCraters: 'Roofed-over craters, terraformed',
+  tentedAsteroid: 'Whole body under a membrane',
+  asteroidCaves: 'Sealed rubble-pile caverns',
+  solarDatacenter: 'Compute array for AI and uploaded minds',
+  beamedEnergyComplex: 'Power array beaming to other colonies',
+  miningComplex: 'Being disassembled for resources',
+  miningRemains: 'Mined out — rubble and dregs',
+  undeveloped: 'Untouched bare rock',
+};
+
+/**
+ * Whether a type is lit through windows or runs on fusion/beamed power. Not a gate — notes/
+ * distribution.md establishes that mirror *mass* never binds (0.008% of a habitat's mass budget
+ * at 5.2 AU, ~0.6% even at 44 AU) — but a design-plausibility weight: past ~4 AU a mirror 10–30×
+ * the habitat's own area becomes the dominant structure, so sunlit designs give way to artificially
+ * lit ones. See `sunlightWeight` in proceduralHabitat.ts.
+ */
+export const HABITAT_SUNLIT: Partial<Record<HabitatType, boolean>> = {
+  oneillClassic: true,
+  oneillEndWindows: true,
+  bernalSphere: true,
+  stanfordTorus: true,
+  tentedCraters: true,
+  tentedAsteroid: true,
+  // Deliberately *not* tapered: notes/distribution.md lists the sphere on both sides, because its
+  // shielding can be water (transparent) or regolith (opaque). It's the one type that simply
+  // switches rather than losing out as windows stop making sense, so distance shouldn't select
+  // against it — otherwise the most mass-efficient habitat there is would vanish from the outer
+  // system, which is exactly where mass efficiency matters most.
+  millennialSphere: false,
+  kalpana: false,
+  hempsell: false,
+  oneillCeiling: false,
+  diskworld: false,
+  asteroidCaves: false,
+  robinsonTerrarium: false,
+  dumbbell: false,
+};
+
+/**
+ * The rotating geometries' area coefficients, as multiples of R² (spin radius), derived in
+ * notes/sizing.md. `shielded` drives the mass budget (10 t/m² over that area); `habitable` times
+ * the per-object sampled density (see ROTATING_DENSITY_MIN/MAX above) gives the population. Their
+ * ratio reproduces notes/distribution.md's
+ * habitable-area-per-shielded-area column exactly — e.g. the torus's 1.2566/3.9478 = 0.32, the
+ * classic O'Neill's 25.13/31.42 = 0.80.
+ *
+ * `hullCount` is how many hulls one habitat of this type comprises: O'Neills are always built in
+ * matched pairs to control precession, so their mass budget covers two (or a rarer 4/6/8-cylinder
+ * complex — see `rollHullCount`), which is what pushes their minimum host diameter up by 2^(1/3).
+ */
+export interface RotatingGeometry {
+  /** Shielded skin area as a multiple of R². */
+  shieldedCoefficient: number;
+  /** Habitable floor area as a multiple of R². */
+  habitableCoefficient: number;
+  /** Cylinder length as a multiple of R, for the types that have one — display only. */
+  lengthCoefficient?: number;
+  alwaysPaired?: boolean;
+  /**
+   * Whether this type stacks habitable levels inward of its 1 g floor (see DECK_SPACING_M). Set
+   * only on the cylinders that don't need a clear radial light path: a Classic or end-windows
+   * O'Neill lights its interior straight through the hull, and a floor hanging inward of that
+   * surface would shade the one below it. HABITAT_SUNLIT is the existing record of which types
+   * those are, and this is exactly its cylinder-shaped complement.
+   */
+  multiDeck?: boolean;
+}
+
+/**
+ * How densely a rotating habitat's interior is settled, residents per km². Sampled per object
+ * (see `rotatingPopulationDensity` in habitatSizing.ts) rather than fixed per geometry.
+ *
+ * The per-type constants this replaces — 20,000/km² for the ring and sphere designs, ~3,000 for
+ * the cylinders and disks — encoded an assumption that a habitat's shape decides how its residents
+ * choose to live. It doesn't: the same torus can be an arcology or a parkland, and the interesting
+ * version of this setting is one where a spacious O'Neill and a dense one both exist. Geometry
+ * still decides how much *floor* there is; what goes on it is a separate draw.
+ *
+ * Not an *independent* draw, though — it slides with floor area, see below. These two are the
+ * absolute bounds the result is clamped into, not the shape of the distribution: 30,000/km² is
+ * Manhattan, about as dense as people have ever actually lived, and 25/km² is emptier than the
+ * United States.
+ */
+export const ROTATING_DENSITY_MIN_PER_KM2 = 40;
+export const ROTATING_DENSITY_MAX_PER_KM2 = 30_000;
+
+/**
+ * Density falls as a habitat gets bigger, as a power law on floor area decaying onto a floor:
+ *
+ *     median = FLOOR + (REFERENCE_PER_KM2 − FLOOR) × (area / REFERENCE_AREA)^−EXPONENT
+ *
+ * Without this, area and density were independent, so the largest habitats could roll the densest
+ * interiors and a 135,000 km² cylinder could hold 4.1 billion people — a structure the size of
+ * Bangladesh packed at the density of Manhattan, which nothing on Earth or in the literature
+ * resembles. Past a certain size a habitat stops being a city and becomes a country, and countries
+ * are not dense.
+ *
+ * The real world follows this law closely. Fitting Manhattan, Paris, Singapore, Hong Kong, London,
+ * Tokyo, Belgium, the Netherlands, Bangladesh, the UK, Germany, Japan and France — four orders of
+ * magnitude of area — gives `density ∝ area^−0.55` with R² = 0.93.
+ *
+ * The curve here departs from the terrestrial one in two ways, both from the same root cause:
+ * **a habitat has no wasteland.** A country's density is dragged down by land nobody can live on
+ * — mountain, desert, tundra, ice — and it accumulates more of that the bigger it gets. Every m²
+ * of a habitat's floor was built on purpose and is habitable by construction.
+ *
+ *  - The exponent is *flatter* than 0.55, so it thins out with size more gently than Japan does.
+ *  - It decays onto a **floor** rather than continuing down. This is the real difference: the
+ *    terrestrial curve keeps falling because countries keep accumulating emptiness, and a habitat
+ *    never does. Its "countryside" is inhabited parkland, not tundra. So a habitat of *any* size
+ *    settles around garden-suburb density, and France- or Japan-like sparseness (120–330/km²) is
+ *    reachable — about 2σ down, so uncommon but perfectly possible — rather than being where the
+ *    largest habitats typically land.
+ *
+ * The reference point sits well below the terrestrial curve, read the other way round: a 50 km²
+ * habitat is not a 50 km² slice of city, because it has to grow its own food, process its own air
+ * and hold its own water inside that same 50 km². Manhattan is fed by a continent.
+ */
+export const ROTATING_DENSITY_REFERENCE_AREA_KM2 = 50;
+export const ROTATING_DENSITY_REFERENCE_PER_KM2 = 4_000;
+export const ROTATING_DENSITY_AREA_EXPONENT = 0.4;
+export const ROTATING_DENSITY_FLOOR_PER_KM2 = 1_000;
+
+/**
+ * Spread of the draw around that median, in decades — unchanged from the size-independent version
+ * this replaces, where it was derived from the old 500–30,000 bounds. Holding it constant in log
+ * space keeps the *relative* variety identical at every size: roughly a factor of 8 either way at
+ * 2.5σ, so a country-sized habitat has as much room to be unusually crowded or unusually empty as
+ * a town-sized one, just around a different centre.
+ */
+export const ROTATING_DENSITY_LOG_SIGMA = 0.3556;
+
+/**
+ * The zero-g equivalent of the density range above, for every type whose population comes from the
+ * volume-or-thermal rule (Millennial spheres, the Dumbbell's spheres, Asteroid caves). Expressed
+ * as a multiple of what a *plain* sphere can radiate from its own skin, because that limit — not
+ * the 1,000 m³/resident volume allowance — is what actually binds anything above ~450 m across.
+ *
+ * Above 1× the habitat has to shed heat through dedicated external radiator arrays rather than its
+ * own surface, which caps out around 2× before the arrays dominate the structure. Below 1× it is
+ * simply not filled to capacity, which needs no justification at all and is therefore where the
+ * long tail sits. That asymmetry is why the draw is two-sided: exceeding the limit is an
+ * engineering feat, falling short of it is just a choice.
+ */
+export const ZEROG_THERMAL_LOAD_MIN = 0.1;
+export const ZEROG_THERMAL_LOAD_MAX = 2;
+
+/**
+ * How full a zero-g habitat is *typically built*, as a fraction of the thermal ceiling above —
+ * declining with size, the zero-g counterpart to ROTATING_DENSITY_AREA_EXPONENT.
+ *
+ *     occupancy = FLOOR + (1 − FLOOR) × (radius / REFERENCE_RADIUS)^−EXPONENT
+ *
+ * The problem this solves is *not* overcrowding, which is worth being precise about because it is
+ * the opposite of the rotating case. Population here is thermally limited, so it grows as R² while
+ * volume grows as R³ — room per resident therefore rises linearly with radius all by itself, and
+ * the largest spheres already sit near 10⁶ m³ per resident. That is the same room per person as a
+ * country-scale rotating habitat at ROTATING_DENSITY_FLOOR_PER_KM2 under a 1 km ceiling. The two
+ * families were already consistent on space.
+ *
+ * What was wrong is that the median habitat sat at *exactly* 1.0× its thermal ceiling. Two things
+ * follow from that, and both are implausible:
+ *  - Every habitat is engineered with no margin at all, its population landing precisely where its
+ *    skin saturates.
+ *  - Since a sphere's shielding mass and its radiating area are both 4πR², thermal population comes
+ *    out exactly proportional to the host's mass — so the biggest rocks produced 115 billion people
+ *    in a single object, each with 686,000 m³ to themselves. Nobody there is short of room; the
+ *    number is large purely because the object is.
+ *
+ * So the ceiling stays a ceiling and stops being a target. A small sphere is built to house as many
+ * as scarce material allows and runs near its limit; a 500 km one is built by people who wanted a
+ * world, and is settled accordingly. That makes the largest habitat in the solar system hold
+ * something on the order of Earth's population rather than fourteen times it.
+ */
+export const ZEROG_OCCUPANCY_REFERENCE_RADIUS_M = 1_000;
+export const ZEROG_OCCUPANCY_EXPONENT = 0.5;
+/** Floor on the decline, so a big sphere is thinly settled rather than pointless. */
+export const ZEROG_OCCUPANCY_FLOOR = 0.02;
+
+const PI = Math.PI;
+
+export const ROTATING_GEOMETRY: Record<
+  'stanfordTorus' | 'bernalSphere' | 'oneillClassic' | 'oneillEndWindows' | 'oneillCeiling' | 'kalpana' | 'hempsell' | 'diskworld',
+  RotatingGeometry
+> = {
+  // Torus surface 4π²Rr with r = 0.1R; habitable deck = 2πR × 0.2R.
+  stanfordTorus: { shieldedCoefficient: 0.4 * PI * PI, habitableCoefficient: 0.4 * PI },
+  // Full sphere shielded; habitable is the ±20° equatorial strip, 4πR²·sin(20°).
+  bernalSphere: {
+    shieldedCoefficient: 4 * PI,
+    habitableCoefficient: 4 * PI * Math.sin((20 * PI) / 180),
+  },
+  // 4:1 cylinder, L = 8R. Half the lateral area is window (unshielded, not habitable); both
+  // endcaps are shielded but not counted as land.
+  oneillClassic: {
+    shieldedCoefficient: 10 * PI,
+    habitableCoefficient: 8 * PI,
+    lengthCoefficient: 8,
+    alwaysPaired: true,
+  },
+  // Windows moved into the endcaps: the whole 1 g surface is land, and the endcaps stop being shielded.
+  oneillEndWindows: {
+    shieldedCoefficient: 16 * PI,
+    habitableCoefficient: 16 * PI,
+    lengthCoefficient: 8,
+    alwaysPaired: true,
+  },
+  // No outside windows/reflectors, so the full 1 g surface is land; hull plus both endcaps shielded.
+  oneillCeiling: {
+    shieldedCoefficient: 18 * PI,
+    habitableCoefficient: 16 * PI,
+    lengthCoefficient: 8,
+    alwaysPaired: true,
+    multiDeck: true,
+  },
+  // Single hull, L = 1.3R, no windows.
+  kalpana: {
+    shieldedCoefficient: 4.6 * PI,
+    habitableCoefficient: 2.6 * PI,
+    lengthCoefficient: 1.3,
+    multiDeck: true,
+  },
+  // Single hull, L = 1.6R (the transparent ceiling buys the extra stability).
+  hempsell: {
+    shieldedCoefficient: 5.2 * PI,
+    habitableCoefficient: 3.2 * PI,
+    lengthCoefficient: 1.6,
+    multiDeck: true,
+  },
+  // Solid disk: the full face is habitable, but *both* flat faces need shielding.
+  diskworld: { shieldedCoefficient: 2 * PI, habitableCoefficient: PI },
+};
+
+export type RotatingGeometryType = keyof typeof ROTATING_GEOMETRY;
+
+export function isRotatingGeometryType(type: HabitatType): type is RotatingGeometryType {
+  return type in ROTATING_GEOMETRY;
+}
+
+/**
+ * Comfort ceiling on spin rate, rpm. notes/distribution.md fixes this at 2 rpm (tolerable per
+ * comfort studies, vs. up to ~4 with adaptation), which sets `R >= 224 m` at 1 g and, through
+ * each geometry's mass budget, every rotating type's minimum host diameter. Named here rather
+ * than inlined because it remains the single most influential constant in the size gates.
+ */
+export const COMFORT_RPM = 2;
+
+/** Spin radius (m) needed to reach `gravity` (m/s²) without exceeding COMFORT_RPM: R = g/ω². At 1 g this is the 224 m floor. */
+export function comfortSpinRadiusM(gravity: number = 9.81): number {
+  const omega = (COMFORT_RPM * 2 * PI) / 60;
+  return gravity / (omega * omega);
+}
+
+/** Population density for the tented types — "low hundreds per km²" (notes/types.md), over enclosed crater area or the whole surface respectively. */
+export const TENTED_POPULATION_DENSITY_PER_KM2 = 200;
+
+/** Fraction of a body's surface taken up by craters that get roofed over, per notes/types.md's ballpark. */
+export const TENTED_CRATER_SURFACE_FRACTION = 0.2;
+
+/** Zero-g volume allowance per resident, m³ (notes/types.md, Millennial Sphere) — also used by Asteroid Caves and the Dumbbell's spheres, which follow the same population rules. */
+export const VOLUME_PER_RESIDENT_M3 = 1_000;
+
+/** Per-person power draw, W — the compromise notes/types.md picks out of the 1–10 kW range quoted for space colonies. Sets the thermal population ceiling. */
+export const POWER_PER_RESIDENT_W = 5_000;
+
+/** Shielding areal density, kg/m² — the 10 t/m² simplifying assumption every shielded type in notes/sizing.md is built on. */
+export const SHIELDING_KG_PER_M2 = 10_000;
+
+/**
+ * What every rotating habitat's floor carries on top of any shielding, kg/m² — notes/sizing.md's
+ * "further load from internal buildings, equipment, etc". Built from its parts rather than taken
+ * as a round number:
+ *  - 2,000 — landscape: ~1.3 m of soil at 1,500 kg/m³.
+ *  - 1,000 — buildings and infrastructure, averaged over the whole floor rather than the built-up
+ *    part of it.
+ *  - 1,200 — the air standing on that floor: the mass equivalent of the ~0.12 atm pressure drop
+ *    across a 1 km level (ρgh with ρ ≈ 1.2 kg/m³). A level has to be its own pressure vessel for
+ *    this to be the figure — see DECK_SPACING_M.
+ *
+ * It applies to every floor, the outer 1 g surface included. Charging an inner level for its soil
+ * while the 1 g surface gets soil for free would make multi-level habitats look worse than they
+ * are, and would leave the two floors of a Hempsell costed differently for no physical reason.
+ */
+export const INTERNAL_LOAD_KG_PER_M2 = 4_200;
+
+/**
+ * Spacing between the levels of a multi-level cylinder, m. Not an arbitrary choice: notes/types.md
+ * already gives the Hempsell and O'Neill-ceiling subtypes "a transparent ceiling at approximately
+ * 1 km height above the 1 g surface", so a level is that same sealed layer repeated inward, and a
+ * Kalpana gains the ceiling those two already had.
+ *
+ * Each level has to be separately pressurised, which is what keeps INTERNAL_LOAD_KG_PER_M2's air
+ * term at 1.2 t/m² rather than a full 10.3 t/m² column. One connected atmosphere through a deep
+ * stack doesn't work anyway: at ~8.4 km scale height, the innermost level of an 18 km stack would
+ * sit near 0.25 atm.
+ */
+export const DECK_SPACING_M = 1_000;
+
+/**
+ * How often a cylinder that *could* stack levels does. Rolled per habitat, because both answers
+ * are legitimate builds of the same rock and which one got built is a decision rather than a
+ * derivation — the same reasoning as the rotating/zero-g family split.
+ *
+ * The alternative is one tall floor at a larger spin radius: the mass that would have gone into
+ * inner levels buys hull instead. On a 6 km host a Kalpana is either a 26.4 km-radius single floor
+ * of 5,708 km², or a 21.5 km-radius stack of 5 floors totalling 17,040 km². Stacking wins on area
+ * every time — by 1.6× at the small end and 9× at the ceiling — so left to the mass economics it
+ * would simply always happen, and every large Kalpana on the map would look the same. A habitat
+ * built for the view from one enormous 1 g floor, spending its host on radius and leaving the
+ * surplus unused, is the more interesting neighbour.
+ */
+export const MULTI_LEVEL_PROBABILITY = 0.5;
+
+/**
+ * Where the stack stops, as a fraction of the outer floor's 1 g. Spin gravity is linear in radius
+ * at fixed ω, so this is equally a fraction of the spin radius — levels run from R inward to
+ * 0.8R. Two reasons for stopping there rather than continuing toward the axis: the floors stop
+ * feeling terrestrial, which is the whole point of a cylinder, and a structure tiered the whole
+ * way down is a Diskworld, which is already a separate type.
+ */
+export const DECK_MIN_GRAVITY_FRACTION = 0.8;
+
+/** Fraction of a rubble pile's void volume that ends up as usable cavern, per notes/distribution.md's porosity gate. */
+export const CAVE_USABLE_VOID_FRACTION = 0.3;
+
+/** Minimum macroporosity for Asteroid Caves — they need an actual rubble pile to hollow out. */
+export const CAVE_MIN_MACROPOROSITY = 0.25;

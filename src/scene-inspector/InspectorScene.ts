@@ -17,6 +17,10 @@ const FRAMING_DISTANCE_FACTOR = 3;
  * `onLoadingChange` (passed to the constructor) is how the caller finds out to show a loading
  * indicator meanwhile — see InspectorSidebar.tsx. A `sphere`/`spheroid` object (planet, major
  * moon) stays synchronous, since ShapeFactory builds those instantly either way.
+ *
+ * `onScaleChange` reports how many km one rendered pixel covers, so the sidebar can draw a scale
+ * bar over the viewport — the only cue to absolute size, given that framing is normalized and a
+ * 5 km asteroid therefore looks exactly as big as Jupiter.
  */
 export class InspectorScene {
   private renderer: THREE.WebGLRenderer;
@@ -28,14 +32,24 @@ export class InspectorScene {
   private animationHandle = 0;
   private container: HTMLElement;
   private shapeGenerator = new AsteroidShapeGenerator();
+  /** Last value handed to `onScaleChange`, to keep OrbitControls' damping from re-rendering the sidebar every frame with an imperceptibly different number. 0 means "nothing on screen". */
+  private lastKmPerPixel = 0;
   /** Bumped on every clear()/setObject() call so a since-superseded async generation (e.g. the user picked a different object, possibly not even an 'irregular' one, before the previous one's worker round-trip finished) can recognize itself as stale and discard its result instead of overwriting whatever's now showing. */
   private currentObjectToken = 0;
 
+  // Declared as fields and assigned in the body rather than as constructor parameter properties:
+  // tsconfig's `erasableSyntaxOnly` rules the latter out.
+  private onLoadingChange?: (loading: boolean) => void;
+  private onScaleChange?: (kmPerPixel: number | undefined) => void;
+
   constructor(
     container: HTMLElement,
-    private onLoadingChange?: (loading: boolean) => void,
+    onLoadingChange?: (loading: boolean) => void,
+    onScaleChange?: (kmPerPixel: number | undefined) => void,
   ) {
     this.container = container;
+    this.onLoadingChange = onLoadingChange;
+    this.onScaleChange = onScaleChange;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -133,9 +147,29 @@ export class InspectorScene {
     this.renderer.setSize(width, height);
   };
 
+  /**
+   * How much of the world one vertical pixel covers, measured on the plane through the object's
+   * centre (where OrbitControls' target sits) — the same plane the widest part of the body is on,
+   * so a bar drawn from this reads as "this far across the middle of what you're looking at".
+   */
+  private emitScale(): void {
+    if (!this.onScaleChange) return;
+    const heightPx = this.renderer.domElement.clientHeight;
+    const kmPerPixel =
+      this.mesh && heightPx > 0
+        ? (2 * this.camera.position.distanceTo(this.controls.target) * Math.tan((this.camera.fov * Math.PI) / 360)) /
+          heightPx
+        : 0;
+    // Damping settles asymptotically, so only report changes big enough to move the bar.
+    if (Math.abs(kmPerPixel - this.lastKmPerPixel) <= this.lastKmPerPixel * 0.002) return;
+    this.lastKmPerPixel = kmPerPixel;
+    this.onScaleChange(kmPerPixel > 0 ? kmPerPixel : undefined);
+  }
+
   private animate = (): void => {
     this.animationHandle = requestAnimationFrame(this.animate);
     this.controls.update();
+    this.emitScale();
     this.renderer.render(this.scene, this.camera);
   };
 

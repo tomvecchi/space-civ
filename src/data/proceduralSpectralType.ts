@@ -112,6 +112,14 @@ const NEO_WEIGHTS: WeightTable = {
  *  - Centaurs/KBOs: well-established bimodal grey/red surface-color split (e.g. Tegler & Romanishin
  *    and follow-ups) — approximated here as split between D (red) and P (grey/neutral) rather than
  *    modeling the real BB/BR/IR/RR color-class system, which isn't a Tholen/SMASS taxonomy anyway.
+ *
+ * **No X beyond Jupiter.** Tholen's X-class is an albedo-degenerate bucket — E (high), M (metal),
+ * and P (low) collapse into it whenever albedo is unknown — so a real outer-system survey reporting
+ * "X" is reporting a dark primitive body, i.e. this alphabet's P. But `materialTier` reads X as
+ * metal-dominant (>= 40% Fe-Ni), which past the belt would put forged Fe-Ni hulls on bodies that
+ * are ice, organics and silicate dust. There is no Kuiper-belt differentiated metal core to draw
+ * from, so the X share folds into P from the Trojan anchor outward, and each anchor's P weight
+ * carries it. This is why 174567 Varda came out metallic before.
  */
 const DISTANCE_ANCHORS: { semiMajorAxisAU: number; weights: WeightTable }[] = [
   // Inner main belt (~2.2 AU): S-complex dominant.
@@ -125,19 +133,23 @@ const DISTANCE_ANCHORS: { semiMajorAxisAU: number; weights: WeightTable }[] = [
     weights: { ...ZERO_WEIGHTS, S: 10, C: 30, B: 8, X: 14, P: 12, D: 10, T: 6, K: 5, M: 5 },
   },
   // Jupiter Trojans (~5.2 AU — this bucket's inner edge, around 4 AU, also covers the Hilda group).
+  // Objects between 4 AU and here still blend in the outer belt's X/M, which is intended: that end
+  // of the bucket is Hilda territory, not true Trojans.
   {
     semiMajorAxisAU: 5.2,
-    weights: { ...ZERO_WEIGHTS, D: 50, P: 20, X: 12, C: 8, T: 5, B: 3, K: 2 },
+    weights: { ...ZERO_WEIGHTS, D: 50, P: 32, C: 8, T: 5, B: 3, K: 2 },
   },
   // Centaurs (~8 AU).
   {
     semiMajorAxisAU: 8.0,
-    weights: { ...ZERO_WEIGHTS, D: 45, P: 30, X: 10, C: 8, T: 5, K: 2 },
+    weights: { ...ZERO_WEIGHTS, D: 45, P: 40, C: 8, T: 5, K: 2 },
   },
   // Kuiper Belt and beyond (>= 30.1 AU) — overwhelmingly icy; D/P stand in for "icy body" flavor.
+  // Clamping flat past this anchor also covers the scattered disk, whose surfaces are the same
+  // population seen on more eccentric orbits.
   {
     semiMajorAxisAU: 30.1,
-    weights: { ...ZERO_WEIGHTS, D: 50, P: 40, X: 5, T: 5 },
+    weights: { ...ZERO_WEIGHTS, D: 50, P: 45, T: 5 },
   },
 ];
 
