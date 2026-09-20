@@ -20,12 +20,71 @@ body {
   overflow: hidden;
 }
 
+/* Nav row on top, view below. The map view and the statistics page both fill the body row; the
+   statistics page stacks over the still-mounted map (see App.tsx for why it stays mounted). */
+.app-shell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100vh;
+  width: 100vw;
+}
+
+.app-shell__body {
+  position: relative;
+  min-height: 0;
+}
+
+.app-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 16px;
+  height: 44px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0a0c12;
+}
+
+.app-nav__title {
+  margin-right: 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #8890a0;
+}
+
+.app-nav__tab {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: #8890a0;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.app-nav__tab:hover {
+  color: #d6d9e0;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.app-nav__tab[aria-current='page'] {
+  color: #f0f2f6;
+  background: rgba(124, 139, 240, 0.18);
+}
+
 .app {
   display: grid;
   grid-template-columns: 1fr 340px;
-  height: 100vh;
-  width: 100vw;
+  height: 100%;
+  width: 100%;
   position: relative;
+  /* Contains the map's internal stacking. Several of its overlays (the filter/legend panel, the
+     error banner) carry `z-index: 1`, which would otherwise paint them above the statistics page
+     — a positioned sibling with `z-index: auto` — no matter that the page comes later in the DOM.
+     Isolating here keeps those values local instead of starting a z-index arms race between the
+     two views. */
+  isolation: isolate;
 }
 
 .map-canvas {
@@ -478,4 +537,284 @@ body {
   text-align: center;
   color: #6b7280;
   font-size: 0.9rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Statistics page
+
+   Charts follow the dataviz skill: part-to-whole only, every segment labelled in
+   text as well as colour, a table carrying the exact figures, and a 2px surface
+   gap between adjacent fills so two similar hues still read as two.
+   --------------------------------------------------------------------------- */
+
+.statistics {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 28px 32px 48px;
+  background: #05060a;
+  color: #d6d9e0;
+}
+
+.statistics--message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6b7280;
+}
+
+.statistics__header h1 {
+  margin: 0 0 6px;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #f0f2f6;
+}
+
+.statistics__header p {
+  margin: 0 0 24px;
+  font-size: 0.9rem;
+  color: #8890a0;
+}
+
+.statistics__kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.stat-tile {
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: #0a0c12;
+}
+
+.stat-tile__value {
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #f0f2f6;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-tile__label {
+  margin-top: 6px;
+  font-size: 0.85rem;
+  color: #d6d9e0;
+}
+
+.stat-tile__note {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.statistics__charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.statistics__panel {
+  padding: 18px 20px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: #0a0c12;
+}
+
+.statistics__panel--wide {
+  margin-bottom: 16px;
+}
+
+.statistics__panel h2 {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8890a0;
+}
+
+.statistics__caption {
+  margin: 0 0 16px;
+  max-width: 78ch;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #8890a0;
+}
+
+.statistics__caption strong {
+  color: #d6d9e0;
+  font-weight: 600;
+}
+
+.chart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+
+.chart__donut {
+  width: 210px;
+  height: 210px;
+  flex-shrink: 0;
+}
+
+/* Text keeps its own ink colour rather than the series hue — the swatch carries identity. */
+.chart__arc-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: #05060a;
+}
+
+.chart__centre-value {
+  font-size: 20px;
+  font-weight: 600;
+  fill: #f0f2f6;
+}
+
+.chart__centre-label {
+  font-size: 11px;
+  fill: #8890a0;
+}
+
+.chart__legend {
+  flex: 1;
+  min-width: 200px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.chart__legend li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.chart__swatch {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  transform: translateY(1px);
+}
+
+.chart__legend-label {
+  flex: 1;
+  color: #d6d9e0;
+}
+
+.chart__legend-value {
+  color: #f0f2f6;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart__legend-share {
+  display: inline-block;
+  min-width: 5.5ch;
+  text-align: right;
+  margin-left: 8px;
+  color: #6b7280;
+}
+
+.ordinal-bar__track {
+  display: flex;
+  gap: 2px; /* the surface showing through, so adjacent ramp steps stay separable */
+  height: 34px;
+  margin-bottom: 14px;
+}
+
+.ordinal-bar__segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3px;
+  border-radius: 3px;
+}
+
+.ordinal-bar__inline-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #05060a;
+}
+
+.ordinal-bar__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.ordinal-bar__rows li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.ordinal-bar__row-label {
+  min-width: 12ch;
+  color: #d6d9e0;
+}
+
+.ordinal-bar__row-context {
+  flex: 1;
+  color: #6b7280;
+  font-variant-numeric: tabular-nums;
+}
+
+.ordinal-bar__row-value {
+  color: #f0f2f6;
+  font-variant-numeric: tabular-nums;
+}
+
+.statistics__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.statistics__table th,
+.statistics__table td {
+  padding: 6px 10px;
+  text-align: right;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.statistics__table thead th {
+  color: #8890a0;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.statistics__table tbody th {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-weight: 400;
+  color: #d6d9e0;
+}
+
+.statistics__table td {
+  color: #f0f2f6;
+}
+
+.statistics__footnote {
+  margin: 14px 0 0;
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+
+.statistics__footnote strong {
+  color: #8890a0;
+  font-weight: 600;
 }

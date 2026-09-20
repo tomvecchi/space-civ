@@ -9,6 +9,15 @@
     * Rubble-pile regime (~0.2–200 km): the regime most of this dataset falls in. Porosity peaks here, higher for weaker/more fractured material: C/B/P/D/T ~30–40%, S/Q/V/K ~20–30%, M/X ~30–50% (counter-intuitively high — real measured M-types like Kleopatra imply even metal bodies are often loose rubble at this scale, not solid slugs).
     * Very large (>~200 km, dwarf-planet-adjacent): self-gravity starts compacting/differentiating the body, porosity drops back toward 0–10% (Vesta-scale).
   * Same interpolation approach as `generateSpectralType`'s distance anchors would work here: smooth curve vs diameter rather than a hard per-bucket jump.
+  * That curve gives the **centre** of the distribution, not the answer. Porosity is drawn per body,
+    normal with σ = 0.08 in absolute porosity points, clamped to 2–65%: a nominally 35% rubble pile
+    lands anywhere from ~19% to ~51% at ±2σ. Real measurements scatter at least that widely within a
+    single taxonomic class, because porosity records an individual body's collisional history, which
+    is the one thing a size-and-type curve cannot know.
+  * It matters most at the **Asteroid Caves gate**, which needs ≥25% void. The curve put stony bodies
+    exactly on that threshold, so the gate was all-or-nothing per spectral type; now an S-type passes
+    about half the time and a C-type nearly always. It also feeds bulk density, so every habitat's
+    mass budget inherits the scatter — a 10 km C-type now runs 1,240–1,940 kg/m³ across its p5–p95.
 * From the asteroid’s mass and type, habitat size can be estimated.
 * The core assumption is that we want to maximise the total habitable space that we can get out of a given asteroid, given a particular habitat type (each of which has its own geometry).
 * Most habitat types are dominated by the mass required for radiation shielding. As a simplifying assumption, we can take this to be 10 t per m2 of surface area.
@@ -122,6 +131,75 @@
 * Rolled from its own seed stream, for the same reason `rotatingPopulationDensity` has one: the sizing stream's first value is the O'Neill hull count, which the eligibility gate re-derives independently, so a draw inserted ahead of it would silently desync the gate from the sizing.
 * The roll changes no habitat *types* — the eligibility gate asks about a 224 m hull, far below the 5 km threshold, and the crossover weighting uses a shielding-only proxy. It is purely a sizing decision, so the precomputed type assignment is unaffected by it.
 
+### Worked algorithm: Dumbbell — the tether
+
+* The one rotating type whose spin radius is not a habitat dimension: spheres swing on a tether, so
+  it reaches 1 g at 2 rpm from a host far too small for any other spin design. Two things about that
+  tether were unmodelled, and both mattered.
+* **Its length sets the gravity gradient across a sphere.** With the sphere's outer face at 1 g, its
+  inner face sits at `1 − 2/ratio` g. The tether was fixed at 3× the sphere radius, i.e. **0.67 g to
+  1.33 g across a single sphere** — a 2:1 range, and the reason the type was given a weightless
+  population rule in the first place: with that much variation there is no coherent floor to stand
+  on. It is now **10×**, which puts the whole sphere inside the same 1.00–0.80 g band the multi-level
+  cylinders keep their floors within.
+* **It is a 1 g rotating structure, so `r_max` applies to it** — and it was the only one in the model
+  never checked against its own material. Spin radii ran to 593 km against carbon fiber's 90.6 km,
+  and 83.5% of metal-tier dumbbells were past their material's limit outright.
+* A tether is nonetheless the one rotating structure that legitimately *can* pass `r_max`, because
+  it can be tapered: hold the stress at `σ_allow` everywhere and the cross-section grows toward the
+  hub. That is the space-elevator result, and it costs exponentially. For a constant-stress tether
+  spun so its tip sits at 1 g, `A(r) = A_tip·exp[(T² − r²)/(2·r_max·T)]`, and integrating ρA along the
+  arm gives
+
+  > `m_tether / m_payload = √π · u · e^(u²) · erf(u)`,  with `u = √(T / 2·r_max)`
+
+  | Tether length | Mass, as a multiple of the spheres it swings | Taper ratio |
+  |---|---|---|
+  | 0.1 × `r_max` | 0.10 | 1.1× |
+  | 1 × `r_max` | 1.41 | 1.6× |
+  | 2 × `r_max` | 4.06 | 2.7× |
+  | 5 × `r_max` | 33.3 | 12.2× |
+  | 10 × `r_max` | 587 | 148× |
+
+* **So there is no wall, only a bill**, which is deliberately the same shape the hulls get from the
+  ring relation: the mass budget self-limits rather than a hard cap clipping the type at a
+  threshold. Sphere radius is solved by bisection against `shells + tether ≤ host budget`, so it now
+  grows roughly as `budget^¼` at the large end instead of `budget^½` — a 100,000× richer host buys a
+  42× bigger sphere where it used to buy a 316× one.
+* Measured across the map: sphere radius maxes at **40 km** rather than 198, spin radius at **401 km**
+  rather than 593, the tether outweighs its own spheres on **25.9%** of dumbbells, and **23.5%** still
+  reach past `r_max` — allowed, but paid for. The type's population falls from 3.46 T to **1.05 T**.
+### Worked algorithm: Dumbbell — the floors
+
+* Once the tether ratio put a whole sphere inside 1.00–0.80 g, the case for populating it by
+  weightless volume went away, and notes/types.md had always said "each sphere is divided up into
+  floors". It now is.
+* **Geometry.** Level surfaces in a tethered sphere are cylinders about the spin axis — near-flat at
+  a 10:1 tether. Slicing at spacing `h`, the floor at height `x` from the sphere's centre has area
+  `π(r² − x²)`, and integrating over the diameter gives a total of exactly
+
+  > **`floor area = V / h`**
+
+  the same relation the multi-level cylinders have, which is what makes the two types comparable at
+  all.
+* **Spacing is 100 m**, against the cylinders' 1 km, and the difference is the point: a cylinder
+  level is an open landscape with a sky, a dumbbell sphere is a tall arcology with real storeys. A
+  39 km sphere comes out with 786 floors.
+* **Density is the same curve every other spin type uses** — which is the whole reason for the
+  change. Applied to cluster floor area it produces exactly the gradient the type needed: a 200 m
+  sphere pins against the 30,000/km² arcology clamp, a 40 km one settles at ~1,100/km², garden
+  suburb. The dumbbell is no longer the one spin-gravity type exempt from the ceiling.
+* **Heat rejection stays as a hard ceiling** over the top, at the full physical capacity — *without*
+  the `zeroGOccupancy` term the weightless types carry. That term answers "how full is this built",
+  and the density draw now answers the same question; applying both would discount one decision
+  twice. It binds on 2.7% of dumbbells, all at the large end.
+* Consequence worth being explicit about: this **raised** the type from 1.05 T to **2.64 T**, where a
+  first pass that kept occupancy on the thermal ceiling would have cut it to 0.81 T. The volume rule
+  had been suppressing dumbbells through a mechanism built for weightless habitats; removing that
+  and pricing them like the spin-gravity habitats they are puts them at 30.4 M residents per object
+  against a Millennial Sphere's 26.0 M — two comparable designs now costed comparably.
+* What binds, across the map: host shielding mass 73.1%, tether mass 24.2%, heat rejection 2.7%.
+
 ### Worked algorithm: Robinson Terrarium
 
 * Deliberately breaks from the other rotating types' fixed-1 g assumption, to keep it mechanically distinct: instead of solving for a max radius at a fixed gravity, this fixes the radius (whatever the source asteroid is) and solves for the max gravity it can sustain — so **bigger asteroids get progressively lower cavity gravity** rather than plateauing at a fixed size.
@@ -144,6 +222,59 @@
   * Concrete check, reusing the 500 m carbon-rich (C-type) mass-limited example from the torus section (shielding mass 81.7 Mt): Torus → R = 1.44 km, area = 2.60 km². Diskworld with the same shielding mass → R = 1.14 km, area = 4.08 km². Ratio 4.08/2.60 = 1.57, as expected.
   * `r_max` itself is unchanged (same material/spin-gravity property, independent of shape), so the same crossover-diameter logic applies — Diskworld's crossover is about 1.17× the torus's (from `(6.28/3.95)^(1/3)`), i.e. slightly larger asteroids needed to hit the structural ceiling.
 
+### Energy use — what a habitat runs on
+
+Every inhabited type reports a power draw, and it has two terms that behave completely differently.
+
+**Per resident: 5 kW** (`POWER_PER_RESIDENT_W`, already the thermal ceiling's basis). Worth checking
+against the biggest thing inside it, which is **growing the food**: at a 30 mol/m²/day light integral
+for staple crops and 3.5 µmol/J horticultural LED efficacy, crop lighting runs 99 W/m² continuous;
+at 30 m² per person (CELSS-style high-yield multi-tier cropping) that is **2.98 kW of the 5**, leaving
+~2 kW for domestic use, industry and life support. Tight but not implausible, which is the right
+place for a figure this load-bearing to sit — and it means the figure needs no change now that
+lighting is modelled explicitly.
+
+**Per m² of floor: 1.82 W** (`AMBIENT_LIGHTING_W_PER_M2`). This is the ambient lighting of the
+habitat itself, and it is sized for **comfort, not daylight**. There is no reason to reproduce direct
+sun's ~100,000 lux: 500 lux is a bright indoor level comparable to an overcast day, the crops are lit
+separately and far harder inside the per-capita figure, and at 160 lm/W for good white LEDs that
+comes to 3.13 W/m² while lit, or 1.82 W/m² averaged over a 14-hour lit day. Reproducing daylight
+instead would cost ~200× more and dominate everything.
+
+Who pays it:
+
+* **Artificially lit types only** — whichever `HABITAT_SUNLIT` marks false. A sunlit design pays
+  nothing, because notes/distribution.md establishes that mirror *mass* never binds, so its light
+  really is free. That is a large part of why anyone still builds windows this far out.
+* **Types with a floor.** The weightless pair (Millennial Sphere, Asteroid Caves) are charged
+  nothing per m²: there is no landscape to illuminate, only the packed structure people are actually
+  in, which scales with the population and so already sits inside the per-capita figure.
+
+The split matters because the two terms scale against each other:
+
+| Habitat density | Lighting, as a share of total draw |
+|---|---|
+| 30,000/km² (arcology) | 1.2% |
+| 10,000/km² | 3.5% |
+| 4,000/km² | 8.3% |
+| 1,000/km² (the floor) | 26.7% |
+
+Floor area has to be lit whether or not anyone is standing on it, so lighting is a rounding error on
+a packed habitat and a quarter of the bill on a country-scale one. The inspector names the share
+whenever it clears half a percent.
+
+**One consequence, on the Dumbbell.** It is the one type whose population is capped by heat
+rejection *and* has a floor, so its lighting competes with its residents for the same radiator
+budget. That makes the sizing self-referential, and it resolves cleanly: a cluster whose heat budget
+runs out before its floors do simply stops fitting them out, so each resident costs their own draw
+plus the lighting for their share of floor:
+
+> `pop · P + (pop / density) · L = radiated`  →  `pop = radiated / (P + L/density)`
+
+Charging the full geometric floor area instead had the largest clusters spending two thirds of their
+energy lighting empty storeys. Their **Habitable area** row therefore reports what was built and lit,
+which is the sphere's full capacity only when mass, not heat, is the binding constraint.
+
 ### Worked algorithm: Millennial Sphere
 
 * No spin, no shielding-mass-vs-structure tradeoff like the rotating types — the two competing constraints here are the 1,000 m³/resident volume rule and how much waste heat the outer surface can radiate away, per the notes above.
@@ -153,6 +284,36 @@
   * Using room temp T = 293 K (20°C), radiator emissivity ε = 0.9 (`εσT⁴ ≈ 376 W/m²`), and the notes' own 1,000 m³/person and 5 kW/person: `R_crossover ≈ 226 m` (diameter ≈ 450 m), at a population of about **48,000**.
 * Practical implication: that threshold is small. Any Millennial Sphere much past ~450 m diameter — i.e. essentially every "impressive," multi-km version — is already thermally limited, not volume-limited. Past this point population grows only as R² instead of R³, so bigger spheres get progressively less space-efficient per m³, exactly as the existing note anticipated.
   * **The thermal figure is a ceiling, not a target.** Filling a sphere to exactly `N_thermal` means engineering it with no margin at all, and since shielding mass and radiating area are both `4πR²`, it also makes population come out exactly proportional to host mass — which put 115 billion people in the largest single sphere, each with 686,000 m³ to themselves. How full a habitat is actually built therefore declines with its radius: `occupancy = 0.02 + 0.98 × (R / 1 km)^−0.5`, capped at 1. A small sphere runs up against its limit because material is scarce; a 500 km one was built for room and is settled accordingly. See *The same question for zero-g* in [distribution.md](distribution.md).
+* **The pressure wall.** This is the one type that has to *resist* its own atmosphere rather than
+  merely hold it down, and it went unmodelled for a long time. Every other habitat spins, so its air
+  sits on a floor and the hull carries only the air's weight (the 1.2 t/m² inside the internal load,
+  borne by the ring relation). A weightless sphere has nothing holding the gas down at all.
+  * Thin-walled sphere: `σ = P·r/2t`, and `σ/ρ = g₀·r_max`, so
+
+    > **`ρt = P·r / (2·g₀·r_max)`**
+
+    — **linear in radius at constant pressure**. Double the sphere and you double the wall thickness
+    for the same 1 atm, which is why it is invisible at ordinary sizes and decisive at the top end.
+  * Against the 10 t/m² shielding, a single shell crosses over at **`1.936 · r_max`** — the third
+    appearance of that constant, after the rotating hull ceiling and the dumbbell's tether.
+  * But notes/types.md doesn't describe a single shell: "divided up into 13 smaller spheres in an
+    optimal packing arrangement. Each of these in turn is subdivided in the same way." Read as
+    pressure boundaries, `d` levels of 13-in-a-sphere packing (radius ratio 0.3624) give `13^d` cells
+    of radius `k^d·r`; wall area rises as `(13k²)^d` while each wall thins as `k^d`, so total wall
+    mass goes as `(13k³)^d = 0.619^d`. At the two levels the notes specify that is **0.383**, moving
+    the crossover out to **`5.06 · r_max`** — 458 km fiber-tier, 9.9 km metal-tier. It is also simply
+    what anyone would build: a single 1-atm volume 500 km across has one failure mode and it is total.
+  * Charged against the mass budget rather than capped, like the tether and the hull structure, so it
+    self-limits: shielding alone would give `√(M / 4πS)`, and the wall term pulls that down
+    progressively. A 10⁹× richer host buys a 15,000 km sphere where shielding alone would have
+    promised 89,000 km.
+  * Effect: **median sphere unchanged** (a 2.6 km sphere's wall is 0.06 t/m², under 1% of its
+    shielding), the largest fiber-tier ones trimmed from 289 km to ~219 km, and metal-tier hit hard —
+    its crossover is under 10 km, so it loses more than half its residents. The type falls from
+    10.14 T to 8.82 T, and the whole map from 14.25 T to **12.93 T**.
+  * Everything here is linear in pressure, so a 0.5 atm high-oxygen mix (Skylab ran 0.34 atm) would
+    halve the wall and double the crossover radius. A plausible design choice for exactly this
+    reason, and the single biggest lever on how large a weightless sphere can get.
 * Solar heating (the other factor flagged above) eats into the radiating budget before waste heat gets a share, shrinking the crossover further. Averaging absorbed sunlight (reflective coating, α ≈ 0.2) over the whole sphere:
   * Main belt (~2.7 AU): solar only adds ~9 W/m² — crossover barely moves, ~220 m.
   * NEO (~1 AU): solar adds ~68 W/m², a real bite out of the ~376 W/m² budget — crossover shrinks to **~185 m**.

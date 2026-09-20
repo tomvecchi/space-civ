@@ -1,0 +1,298 @@
+{
+  "generatedAt": "2026-09-20",
+  "totalObjects": 1557433,
+  "inhabitedObjects": 1232411,
+  "totalPopulation": 13750577294962.854,
+  "medianInhabitedPopulation": 458054.31988589757,
+  "largestHabitat": {
+    "name": "2677 Joan (1935 FF)",
+    "typeLabel": "Millennial sphere",
+    "population": 7273898911.956968,
+    "diameterKm": 17.72100067138672
+  },
+  "byRegion": [
+    {
+      "key": "neo",
+      "label": "Near-Earth Object",
+      "objects": 42183,
+      "population": 11291806684.35741
+    },
+    {
+      "key": "mbo",
+      "label": "Main-Belt Object",
+      "objects": 1489546,
+      "population": 11776730626839.307
+    },
+    {
+      "key": "trojan",
+      "label": "Jupiter Trojan",
+      "objects": 17383,
+      "population": 1396303007409.2405
+    },
+    {
+      "key": "centaur",
+      "label": "Centaur",
+      "objects": 1038,
+      "population": 108225081348.18007
+    },
+    {
+      "key": "kbo",
+      "label": "Kuiper Belt Object",
+      "objects": 6322,
+      "population": 381373446354.1628
+    },
+    {
+      "key": "sdo",
+      "label": "Scattered Disk Object",
+      "objects": 961,
+      "population": 76653326327.51855
+    }
+  ],
+  "byFamily": [
+    {
+      "key": "rotating",
+      "label": "Rotating (spin gravity)",
+      "objects": 611567,
+      "population": 3396688579672.7866
+    },
+    {
+      "key": "zeroG",
+      "label": "Zero-g (enclosed volume)",
+      "objects": 600570,
+      "population": 10292525358272.66
+    },
+    {
+      "key": "tented",
+      "label": "Tented (roofed surface)",
+      "objects": 20274,
+      "population": 61363357017.19643
+    },
+    {
+      "key": "uninhabited",
+      "label": "Uninhabited (industry, mining, bare rock)",
+      "objects": 325022,
+      "population": 0
+    }
+  ],
+  "bySettlementSize": [
+    {
+      "key": "small",
+      "label": "Under 1 M",
+      "objects": 744606,
+      "population": 168904182512.25644
+    },
+    {
+      "key": "million",
+      "label": "1 M – 10 M",
+      "objects": 343551,
+      "population": 1247865174993.8665
+    },
+    {
+      "key": "tenMillion",
+      "label": "10 M – 100 M",
+      "objects": 119621,
+      "population": 3455262790465.3257
+    },
+    {
+      "key": "hundredMillion",
+      "label": "100 M – 1 B",
+      "objects": 23037,
+      "population": 6030775089272.778
+    },
+    {
+      "key": "billion",
+      "label": "1 B and up",
+      "objects": 1596,
+      "population": 2847770057718.5977
+    }
+  ],
+  "byType": [
+    {
+      "key": "millennialSphere",
+      "label": "Millennial sphere",
+      "objects": 402795,
+      "population": 9737125794355.115,
+      "familyKey": "zeroG"
+    },
+    {
+      "key": "dumbbell",
+      "label": "Dumbbell",
+      "objects": 86781,
+      "population": 2364869333582.3296,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "asteroidCaves",
+      "label": "Asteroid caves",
+      "objects": 197775,
+      "population": 555399563917.5988,
+      "familyKey": "zeroG"
+    },
+    {
+      "key": "oneillCeiling",
+      "label": "O'Neill cylinder (ceiling)",
+      "objects": 60619,
+      "population": 286887056775.2006,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "hempsell",
+      "label": "Hempsell cylinder",
+      "objects": 63100,
+      "population": 160699484056.42535,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "oneillEndWindows",
+      "label": "O'Neill cylinder (end windows)",
+      "objects": 48451,
+      "population": 152567595273.93442,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "oneillClassic",
+      "label": "O'Neill cylinder",
+      "objects": 63780,
+      "population": 146724289490.1188,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "kalpana",
+      "label": "Kalpana cylinder",
+      "objects": 59618,
+      "population": 136128632207.3334,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "bernalSphere",
+      "label": "Bernal sphere",
+      "objects": 89195,
+      "population": 65240681572.642715,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "stanfordTorus",
+      "label": "Stanford torus",
+      "objects": 91839,
+      "population": 45090581936.34607,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "tentedAsteroid",
+      "label": "Tented asteroid",
+      "objects": 16913,
+      "population": 42229313594.08563,
+      "familyKey": "tented"
+    },
+    {
+      "key": "diskworld",
+      "label": "Diskworld",
+      "objects": 47384,
+      "population": 38455154503.09378,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "tentedCraters",
+      "label": "Tented craters",
+      "objects": 3361,
+      "population": 19134043423.11085,
+      "familyKey": "tented"
+    },
+    {
+      "key": "robinsonTerrarium",
+      "label": "Robinson terrarium",
+      "objects": 800,
+      "population": 25770275.336319014,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "undeveloped",
+      "label": "Undeveloped",
+      "objects": 39383,
+      "population": 0,
+      "familyKey": "uninhabited"
+    },
+    {
+      "key": "miningRemains",
+      "label": "Mining remains",
+      "objects": 178155,
+      "population": 0,
+      "familyKey": "uninhabited"
+    },
+    {
+      "key": "miningComplex",
+      "label": "Mining complex",
+      "objects": 60675,
+      "population": 0,
+      "familyKey": "uninhabited"
+    },
+    {
+      "key": "solarDatacenter",
+      "label": "Solar datacenter",
+      "objects": 24994,
+      "population": 0,
+      "familyKey": "uninhabited"
+    },
+    {
+      "key": "beamedEnergyComplex",
+      "label": "Beamed energy complex",
+      "objects": 21815,
+      "population": 0,
+      "familyKey": "uninhabited"
+    }
+  ],
+  "completeness": {
+    "buckets": [
+      {
+        "key": "neo",
+        "label": "Near-Earth Object",
+        "catalogued": 14589,
+        "estimatedObjects": 44586.58322401659,
+        "populationDebiased": true,
+        "source": "~1,000 NEAs over 1 km, ~95% now found; the ~25,000 over 140 m fixes the slope"
+      },
+      {
+        "key": "mbo",
+        "label": "Main-Belt Object",
+        "catalogued": 1489224,
+        "estimatedObjects": 121075911,
+        "populationDebiased": true,
+        "source": "catalogue complete above 5 km; this slope reproduces the ~1.2M estimated over 1 km"
+      },
+      {
+        "key": "trojan",
+        "label": "Jupiter Trojan",
+        "catalogued": 17383,
+        "estimatedObjects": 75552664.70765005,
+        "populationDebiased": true,
+        "source": "~600,000 Trojans over 1 km (Jewitt et al.); complete above 10 km"
+      },
+      {
+        "key": "centaur",
+        "label": "Centaur",
+        "catalogued": 1038,
+        "estimatedObjects": 3495985.232786838,
+        "populationDebiased": false,
+        "source": "~44,000 Centaurs over 1 km (Sheppard et al.)"
+      },
+      {
+        "key": "kbo",
+        "label": "Kuiper Belt Object",
+        "catalogued": 6322,
+        "estimatedObjects": 100000003816,
+        "populationDebiased": false,
+        "source": "~100,000 TNOs over 100 km; this slope implies ~10⁹ over 1 km"
+      },
+      {
+        "key": "sdo",
+        "label": "Scattered Disk Object",
+        "catalogued": 961,
+        "estimatedObjects": 7800000297,
+        "populationDebiased": false,
+        "source": "scaled from the Kuiper belt by the catalogued ratio above 100 km"
+      }
+    ],
+    "estimatedObjects": 108000173260.52367,
+    "estimatedPopulation": 27347541863318.363
+  }
+}

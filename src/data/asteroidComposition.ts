@@ -92,6 +92,31 @@ function baseMacroporosity(diameterKm: number, group: PorosityGroup): number {
 }
 
 /**
+ * Spread of the per-object macroporosity draw, in absolute porosity points (1σ).
+ *
+ * `baseMacroporosity` gives the *centre* of the distribution for a size and composition group, not
+ * the answer: two 10 km C-types are not both exactly 35% void. Real measurements scatter widely at
+ * any given size — Carry (2012)'s compilation runs from near-solid to past 50% within a single
+ * taxonomic class — because porosity records an individual body's collisional history, which is
+ * the one thing a size-and-type curve cannot know.
+ *
+ * 0.08 puts ±2σ at ±16 points, so a nominally 35% rubble pile lands anywhere from ~19% to ~51%.
+ * Drawn on its own seed stream so it can't desync anything that re-derives composition
+ * independently, and clamped: below MIN it is a monolith by another name, and above MAX the body
+ * has more void than rock and would not hold together.
+ */
+const MACROPOROSITY_SIGMA = 0.08;
+const MACROPOROSITY_MIN = 0.02;
+const MACROPOROSITY_MAX = 0.65;
+
+/** Scatters a body's porosity around the curve's centre. Sum of three uniforms ≈ normal, the same cheap approximation the habitat draws use. */
+function drawMacroporosity(identity: string, centre: number): number {
+  const random = seededRandom(identity, 'macroporosity');
+  const standardNormal = (random() + random() + random() - 1.5) / 0.5;
+  return Math.min(Math.max(centre + MACROPOROSITY_SIGMA * standardNormal, MACROPOROSITY_MIN), MACROPOROSITY_MAX);
+}
+
+/**
  * How often an object in the rubble-pile size range comes out *solid* instead. notes/sizing.md
  * assumes these exist but are rare ("there are some in that 0.2-200 km size range that are solid,
  * just not many"), and this is the single dial controlling how many Robinson Terraria the map
@@ -266,7 +291,11 @@ export function asteroidComposition(
   // (dwarf-planet-adjacent), so "solid" there is the norm rather than the rare exception.
   const inRubbleRegime = diameterKm >= 0.2 && diameterKm <= 200;
   const isMonolithic = inRubbleRegime && seededRandom(identity, 'monolithic')() < MONOLITHIC_PROBABILITY;
-  const macroporosity = isMonolithic ? 0.03 : baseMacroporosity(diameterKm, group);
+  // A monolith is solid by definition, so it skips the draw; everything else scatters around the
+  // size-and-group curve rather than sitting exactly on it.
+  const macroporosity = isMonolithic
+    ? 0.03
+    : drawMacroporosity(identity, baseMacroporosity(diameterKm, group));
 
   const bulkDensityKgM3 = grainDensityKgM3 * (1 - macroporosity);
   const radiusM = (diameterKm * 1000) / 2;

@@ -1,5 +1,5 @@
 import type { AsteroidComposition } from './asteroidComposition';
-import { asteroidComposition, G0, maxUsefulSpinRadiusM } from './asteroidComposition';
+import { asteroidComposition, G0, maxSpinRadiusM, maxUsefulSpinRadiusM } from './asteroidComposition';
 import {
   CAVE_MIN_MACROPOROSITY,
   comfortSpinRadiusM,
@@ -8,12 +8,11 @@ import {
   HABITAT_VOCATION,
   isRotatingGeometryType,
   ROTATING_GEOMETRY,
-  SHIELDING_KG_PER_M2,
   type HabitatFamily,
   type HabitatType,
   type HabitatVocation,
 } from './habitatCatalog';
-import { habitatMetrics, hullCountFor, massBudgetSpinRadiusM, rotatingFitsAtRadiusM, terrariumGravity, type HabitatMetrics } from './habitatSizing';
+import { dumbbellClusterMassKg, habitatMetrics, hullCountFor, massBudgetSpinRadiusM, millennialSphereMassKg, rotatingFitsAtRadiusM, terrariumGravity, type HabitatMetrics } from './habitatSizing';
 import type { MinorPlanetCategory } from './minorPlanetClassification';
 import { seededRandom, weightedChoice } from './proceduralSeed';
 import type { SimplifiedSpectralType } from './proceduralSpectralType';
@@ -122,10 +121,20 @@ export function undevelopedFraction(cost: number): number {
  * to seal) and far too massive to spin.
  */
 const TENTED_ONLY_DIAMETER_KM = 100;
-/** Below this, a body has enough surplus mass and too little of everything else to be worth a purpose-built habitat — notes/distribution.md's size-regime table puts tented types, caves and mining here. */
+/** Below this, a body has enough surplus mass and too little of everything else to be worth a purpose-built habitat — notes/distribution.md's size-regime table puts tented types, caves and mining here. Also the ceiling for every purpose-built type, which is why it is a single number. */
 const TENTED_MIN_DIAMETER_KM = 20;
+/**
+ * Tented *Asteroid* alone goes much smaller — down to the same floor as Asteroid Caves, because it
+ * is the same idea turned inside out. Caves seal the voids inside a rubble pile; a tent seals the
+ * outside of one. Neither needs spin, a mass budget, or anything but a body to work with, so there
+ * was never a reason for one to start at 0.2 km and the other at 20.
+ *
+ * Tented Craters keeps the 20 km floor: it roofs *individual craters*, and a body has to be big
+ * enough to have a crater field worth picking from rather than being one crater's worth of rubble.
+ */
 /** Rubble-pile regime bounds for Asteroid Caves: outside this range the body is monolithic (too small to reaccumulate) or self-compacted (large enough for gravity to close the voids). */
 const CAVE_DIAMETER_RANGE_KM: [number, number] = [0.2, TENTED_ONLY_DIAMETER_KM];
+const TENTED_ASTEROID_MIN_DIAMETER_KM = CAVE_DIAMETER_RANGE_KM[0];
 /** Industrial types are unglamorous infrastructure, not competition for prime real estate — notes/types.md caps both at 1 km. */
 const INDUSTRIAL_MAX_DIAMETER_KM = 1;
 /** Perihelion inside which a solar array exceeds its own maximum operating temperature no matter how it's built — the one genuinely hard orbital gate in the model. */
@@ -189,15 +198,22 @@ function isEligible(type: HabitatType, context: GateContext): boolean {
     case 'dumbbell': {
       if (diameterKm >= TENTED_MIN_DIAMETER_KM) return false;
       // Its spin radius is the tether, not a habitat dimension, so the 224 m floor costs it
-      // nothing — it only needs enough shielding mass for spheres worth living in. That's why it
-      // dominates the small end where every other rotating design is gated out entirely.
-      const shellAreaM2 = composition.shieldingMassKg / SHIELDING_KG_PER_M2;
-      return shellAreaM2 >= 2 * 4 * Math.PI * MIN_SPHERE_RADIUS_M ** 2;
+      // nothing — it only needs enough mass for spheres worth living in, plus the tether to swing
+      // them. That's why it dominates the small end where every other rotating design is gated out
+      // entirely: at this size the tether is a rounding error against its own payload.
+      return (
+        dumbbellClusterMassKg(MIN_SPHERE_RADIUS_M, 2, maxSpinRadiusM(composition.tier)) <=
+        composition.shieldingMassKg
+      );
     }
     case 'millennialSphere': {
       if (diameterKm >= TENTED_MIN_DIAMETER_KM) return false;
-      const radiusM = Math.sqrt(composition.shieldingMassKg / (SHIELDING_KG_PER_M2 * 4 * Math.PI));
-      return radiusM >= MIN_SPHERE_RADIUS_M;
+      // Shielding plus the pressure wall, so the gate agrees with the sizing. At a 10 m sphere the
+      // wall is under a tenth of a kg/m2, so this barely moves the floor — it just can't disagree.
+      return (
+        millennialSphereMassKg(MIN_SPHERE_RADIUS_M, maxSpinRadiusM(composition.tier)) <=
+        composition.shieldingMassKg
+      );
     }
     case 'asteroidCaves':
       return (
@@ -206,8 +222,9 @@ function isEligible(type: HabitatType, context: GateContext): boolean {
         composition.macroporosity >= CAVE_MIN_MACROPOROSITY
       );
     case 'tentedCraters':
-    case 'tentedAsteroid':
       return diameterKm >= TENTED_MIN_DIAMETER_KM;
+    case 'tentedAsteroid':
+      return diameterKm >= TENTED_ASTEROID_MIN_DIAMETER_KM;
     case 'robinsonTerrarium': {
       // Needs solid rock, which the porosity model makes rare, *and* a narrow size band where the
       // spin is neither uncomfortably fast nor so slow the cavity has no useful gravity left. The
@@ -342,6 +359,25 @@ function crossoverFit(type: HabitatType, composition: AsteroidComposition): numb
  * the right prior for choosing *between* spin geometries, where the comparison is uncontested.
  * It deliberately no longer decides rotating-vs-zero-g; the family roll does that.
  */
+/**
+ * How attractive a tent is on a body of this size. Full weight from TENTED_MIN_DIAMETER_KM up,
+ * falling off linearly below it.
+ *
+ * Tented Asteroid now reaches down to 0.2 km hosts (see TENTED_ASTEROID_MIN_DIAMETER_KM), which is
+ * right — it is Asteroid Caves inside out and needs no more than a body to work with. But on a
+ * small body it is a *poor* use of one. A tent gets you the body's surface, `πD²`, while a sphere
+ * or a cave system gets you what its mass can build, which grows as `D³`: a Millennial Sphere on
+ * the same 1 km rock has 26× the room. Above 20 km that comparison stops mattering, because the
+ * body is too big to spin and too compacted to hollow out, and a tent is the only thing left.
+ *
+ * Without this the type took a flat ~10% of *every* size band, which is availability turning into
+ * dominance — it displaced a fifth of the Millennial Spheres and a third of the Asteroid Caves.
+ */
+function tentedAsteroidSizeFit(type: HabitatType, diameterKm: number): number {
+  if (type !== 'tentedAsteroid') return 1;
+  return Math.min(diameterKm / TENTED_MIN_DIAMETER_KM, 1);
+}
+
 const BASE_TYPE_WEIGHT: Partial<Record<HabitatType, number>> = {
   stanfordTorus: 1.0,
   bernalSphere: 1.0,
@@ -501,6 +537,7 @@ function selectHabitatType(
       (BASE_TYPE_WEIGHT[type] ?? 1) *
       sunlightWeight(type, semiMajorAxisAU) *
       crossoverFit(type, composition) *
+      tentedAsteroidSizeFit(type, composition.diameterKm) *
       (favoured.has(type) ? REGION_BIAS_STRENGTH : 1);
   }
   return weightedChoice(typeWeights, random) as HabitatType;

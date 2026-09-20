@@ -4,17 +4,36 @@ import {
   comfortSpinRadiusM,
   DECK_MIN_GRAVITY_FRACTION,
   DECK_SPACING_M,
+  DUMBBELL_FLOOR_SPACING_M,
+  DUMBBELL_TETHER_RADIUS_RATIO,
   INTERNAL_LOAD_KG_PER_M2,
   MULTI_LEVEL_PROBABILITY,
+  AMBIENT_LIGHTING_W_PER_M2,
+  MILLENNIAL_COMPARTMENT_WALL_FACTOR,
+  POWER_PER_RESIDENT_W,
+  SPHERE_PACKING_RATIO_13,
   ROTATING_DENSITY_FLOOR_PER_KM2,
   ROTATING_DENSITY_LOG_SIGMA,
   ROTATING_DENSITY_REFERENCE_AREA_KM2,
   ROTATING_DENSITY_REFERENCE_PER_KM2,
   ROTATING_GEOMETRY,
   SHIELDING_KG_PER_M2,
+  TENTED_DENSITY_FLOOR_PER_KM2,
+  TENTED_DENSITY_MAX_PER_KM2,
+  TENTED_DENSITY_MIN_PER_KM2,
+  TENTED_DENSITY_REFERENCE_AREA_KM2,
+  TENTED_DENSITY_REFERENCE_PER_KM2,
 } from './habitatCatalog';
 import {
   buildsMultiLevel,
+  habitatLightingW,
+  habitatPowerW,
+  millennialSphereMassKg,
+  millennialSphereRadiusM,
+  pressureWallKgPerM2,
+  dumbbellClusterMassKg,
+  dumbbellSphereRadiusM,
+  dumbbellTetherM,
   habitatRadiatingCapacityWPerM2,
   MIN_MULTI_LEVEL_RADIUS_M,
   massBudgetSpinRadiusM,
@@ -24,6 +43,9 @@ import {
   rotatingMedianDensityPerKm2,
   rotatingPopulationDensity,
   rotatingSpinRadiusM,
+  tentedMedianDensityPerKm2,
+  tentedPopulationDensity,
+  tetherMassRatio,
   terrariumGravity,
   zeroGOccupancy,
   zeroGThermalLoad,
@@ -402,6 +424,315 @@ describe('rotating population density', () => {
       expect(population).toBeGreaterThan(previous);
       previous = population;
     }
+  });
+});
+
+describe('dumbbell tether', () => {
+  const rMax = maxSpinRadiusM('fiber');
+
+  /** The constant-stress taper result. A tether is the one rotating structure that can pass r_max — at exponential cost, which is what makes the type self-limiting rather than capped. */
+  it.each([
+    [0.1, 0.1],
+    [1, 1.41],
+    [2, 4.06],
+    [5, 33.3],
+    [10, 587],
+  ])('costs %sx r_max of tether about %sx its payload', (multiple, expected) => {
+    expect(tetherMassRatio(multiple * rMax, rMax)).toBeCloseTo(expected, expected < 1 ? 2 : -Math.floor(Math.log10(expected)));
+  });
+
+  it('stays finite where the exponential would overflow, so the solve can still compare it', () => {
+    expect(Number.isFinite(tetherMassRatio(1e6 * rMax, rMax))).toBe(true);
+  });
+
+  it('keeps the whole sphere inside the same gravity band the cylinders use', () => {
+    const innerGravity = 1 - 2 / DUMBBELL_TETHER_RADIUS_RATIO;
+    expect(innerGravity).toBeCloseTo(DECK_MIN_GRAVITY_FRACTION, 6);
+    for (const radiusM of [50, 1_000, 40_000]) {
+      const tetherM = dumbbellTetherM(radiusM);
+      expect((tetherM - 2 * radiusM) / tetherM).toBeGreaterThanOrEqual(DECK_MIN_GRAVITY_FRACTION - 1e-9);
+    }
+  });
+
+  /** The point of charging the tether: growth self-limits instead of hitting a wall. */
+  it('makes sphere radius grow far slower than the budget', () => {
+    const small = dumbbellSphereRadiusM(1e12, 4, rMax);
+    const large = dumbbellSphereRadiusM(1e17, 4, rMax);
+    // Shells alone would scale as the square root — 100,000x the budget would be 316x the radius.
+    expect(large / small).toBeGreaterThan(10);
+    expect(large / small).toBeLessThan(100);
+  });
+
+  it('never spends more than the host has', () => {
+    for (const budgetKg of [1e10, 1e13, 1e16, 1e19]) {
+      for (const spheres of [2, 5, 10]) {
+        const radiusM = dumbbellSphereRadiusM(budgetKg, spheres, rMax);
+        expect(dumbbellClusterMassKg(radiusM, spheres, rMax)).toBeLessThanOrEqual(budgetKg * 1.000001);
+      }
+    }
+  });
+
+  /** V/h is exact for a sphere sliced into level floors — the same relation the cylinders have, which is what makes the two types comparable at all. */
+  it('turns sphere volume into floor area at exactly V/h', () => {
+    const radiusM = 4_000;
+    const volumeM3 = (4 / 3) * Math.PI * radiusM ** 3;
+    // Integrating pi(r^2 - x^2) over the diameter, in steps of the floor spacing.
+    let summed = 0;
+    for (let x = -radiusM + DUMBBELL_FLOOR_SPACING_M / 2; x < radiusM; x += DUMBBELL_FLOOR_SPACING_M) {
+      summed += Math.PI * (radiusM ** 2 - x ** 2);
+    }
+    expect(summed).toBeCloseTo(volumeM3 / DUMBBELL_FLOOR_SPACING_M, -6);
+  });
+
+  /** The reason for a floor rule at all: small spheres are arcologies, big ones are suburbs. */
+  it('puts small spheres at the density clamp and large ones near the floor', () => {
+    const floorKm2 = (radiusM: number) => ((4 / 3) * Math.PI * radiusM ** 3) / DUMBBELL_FLOOR_SPACING_M / 1e6;
+    expect(rotatingMedianDensityPerKm2(floorKm2(200))).toBeGreaterThan(15_000);
+    expect(rotatingMedianDensityPerKm2(floorKm2(40_000))).toBeLessThan(1_100);
+  });
+
+  it('charges a metal-tier host far more for the same reach', () => {
+    const reachM = 5_000;
+    expect(tetherMassRatio(reachM, maxSpinRadiusM('metal'))).toBeGreaterThan(
+      tetherMassRatio(reachM, rMax) * 10,
+    );
+  });
+});
+
+describe('macroporosity draw', () => {
+  const sample = (spectral: 'C' | 'S' | 'M', diameterKm: number, count = 4_000) =>
+    Array.from({ length: count }, (_, n) => asteroidComposition(`rock-${n}`, spectral, diameterKm).macroporosity).sort(
+      (left, right) => left - right,
+    );
+
+  /** Two 10 km C-types are not both exactly 35% void — porosity records an individual body's collisional history, which a size-and-type curve cannot know. */
+  it('scatters bodies of the same size and type', () => {
+    const xs = sample('C', 10);
+    expect(xs.at(-1)! - xs[0]).toBeGreaterThan(0.2);
+    const median = xs[Math.floor(xs.length / 2)];
+    expect(median).toBeGreaterThan(0.3);
+    expect(median).toBeLessThan(0.45);
+  });
+
+  it('stays inside physical bounds', () => {
+    for (const spectral of ['C', 'S', 'M'] as const) {
+      for (const diameterKm of [0.05, 1, 10, 150, 400]) {
+        const xs = sample(spectral, diameterKm, 500);
+        expect(xs[0]).toBeGreaterThanOrEqual(0.02);
+        expect(xs.at(-1)!).toBeLessThanOrEqual(0.65);
+      }
+    }
+  });
+
+  it('is deterministic per body', () => {
+    expect(asteroidComposition('433 Eros', 'S', 17).macroporosity).toBe(
+      asteroidComposition('433 Eros', 'S', 17).macroporosity,
+    );
+    expect(asteroidComposition('433 Eros', 'S', 17).macroporosity).not.toBe(
+      asteroidComposition('1 Ceres', 'S', 17).macroporosity,
+    );
+  });
+
+  /** The point of the draw for Asteroid Caves: the gate used to be all-or-nothing per spectral type, since the curve put stony bodies exactly on the 25% threshold. */
+  it('turns the cave porosity gate into a real roll for borderline types', () => {
+    const passRate = (spectral: 'C' | 'S') =>
+      sample(spectral, 10).filter((porosity) => porosity >= 0.25).length / 4_000;
+    expect(passRate('S')).toBeGreaterThan(0.2);
+    expect(passRate('S')).toBeLessThan(0.8);
+    // C-types sit well clear of the threshold, so they still almost always qualify.
+    expect(passRate('C')).toBeGreaterThan(0.8);
+  });
+
+  it('leaves monoliths solid', () => {
+    const monoliths = Array.from({ length: 4_000 }, (_, n) => asteroidComposition(`m-${n}`, 'S', 5)).filter(
+      (composition) => composition.isMonolithic,
+    );
+    expect(monoliths.length).toBeGreaterThan(0);
+    for (const composition of monoliths) expect(composition.macroporosity).toBeCloseTo(0.03, 6);
+  });
+});
+
+describe('millennial sphere pressure wall', () => {
+  const rMax = maxSpinRadiusM('fiber');
+
+  /** Linear in radius at constant pressure — the property that makes it bite only at the top end. */
+  it('scales with radius, not with area', () => {
+    expect(pressureWallKgPerM2(2 * 1000, rMax) / pressureWallKgPerM2(1000, rMax)).toBeCloseTo(2, 6);
+    expect(pressureWallKgPerM2(10 * 1000, rMax) / pressureWallKgPerM2(1000, rMax)).toBeCloseTo(10, 6);
+  });
+
+  /** 13-in-a-sphere packing, two levels: wall area rises as (13k²)^d while each wall thins as k^d. */
+  it('discounts the wall for nested compartments', () => {
+    expect(MILLENNIAL_COMPARTMENT_WALL_FACTOR).toBeCloseTo((13 * SPHERE_PACKING_RATIO_13 ** 3) ** 2, 6);
+    expect(MILLENNIAL_COMPARTMENT_WALL_FACTOR).toBeCloseTo(0.383, 3);
+  });
+
+  /** Where the wall overtakes the 10 t/m² shielding it sits inside — the zero-g echo of the rotating types' structural crossover. */
+  it.each(['fiber', 'metal'] as const)('puts the shielding crossover at 5.06x %s r_max', (tier) => {
+    const tierMax = maxSpinRadiusM(tier);
+    const crossoverM = 5.06 * tierMax;
+    expect(pressureWallKgPerM2(crossoverM, tierMax)).toBeCloseTo(SHIELDING_KG_PER_M2, -2);
+  });
+
+  it('never buys a bigger sphere than shielding alone would, and self-limits', () => {
+    for (const budgetKg of [1e12, 1e15, 1e18, 1e21]) {
+      const solved = millennialSphereRadiusM(budgetKg, rMax);
+      const shieldingOnly = Math.sqrt(budgetKg / (SHIELDING_KG_PER_M2 * 4 * Math.PI));
+      expect(solved).toBeLessThanOrEqual(shieldingOnly);
+      expect(millennialSphereMassKg(solved, rMax)).toBeLessThanOrEqual(budgetKg * 1.000001);
+    }
+    // A 10^9x richer host buys far less than the 10^4.5x radius shielding alone would imply.
+    const ratio = millennialSphereRadiusM(1e21, rMax) / millennialSphereRadiusM(1e12, rMax);
+    expect(ratio).toBeLessThan(10_000);
+  });
+
+  it('is a rounding error on an ordinary sphere', () => {
+    // The median sphere is a couple of km across; the wall is under 1% of its shielding there.
+    expect(pressureWallKgPerM2(2_640, rMax) / SHIELDING_KG_PER_M2).toBeLessThan(0.01);
+    const budgetKg = millennialSphereMassKg(2_640, rMax);
+    expect(millennialSphereRadiusM(budgetKg, rMax) / 2_640).toBeGreaterThan(0.99);
+  });
+
+  /** Metal tier has 46x less r_max, so it pays 46x more wall for the same radius — the same trap it hits everywhere else. */
+  it('charges a metal-tier host far more for the same sphere', () => {
+    expect(pressureWallKgPerM2(5_000, maxSpinRadiusM('metal')) / pressureWallKgPerM2(5_000, rMax)).toBeCloseTo(
+      rMax / maxSpinRadiusM('metal'),
+      3,
+    );
+  });
+});
+
+describe('energy use', () => {
+  const composition = asteroidComposition('energy', 'C', 8);
+  const metricsFor = (type: Parameters<typeof habitatMetrics>[1]) =>
+    habitatMetrics('energy', type, composition, 2.7, 2.4);
+  const energyRow = (type: Parameters<typeof habitatMetrics>[1]) =>
+    metricsFor(type).parameters.find((p) => p.label === 'Energy use');
+
+  it('derives the ambient figure from comfort lighting, not daylight', () => {
+    // 500 lux (a bright indoor level) at 160 lm/W, averaged over a 14-hour lit day.
+    expect(AMBIENT_LIGHTING_W_PER_M2).toBeCloseTo((500 / 160) * (14 / 24), 2);
+    // Direct sunlight is ~100,000 lux; reproducing it would cost two orders of magnitude more.
+    expect(AMBIENT_LIGHTING_W_PER_M2).toBeLessThan((100_000 / 160) * (14 / 24) * 0.01);
+  });
+
+  it('charges lighting only to the artificially lit types', () => {
+    const areaM2 = 1e9;
+    // Sunlit designs run on mirrors, whose mass notes/distribution.md establishes never binds.
+    expect(habitatLightingW('stanfordTorus', areaM2)).toBe(0);
+    expect(habitatLightingW('oneillClassic', areaM2)).toBe(0);
+    expect(habitatLightingW('tentedAsteroid', areaM2)).toBe(0);
+    expect(habitatLightingW('kalpana', areaM2)).toBeCloseTo(areaM2 * AMBIENT_LIGHTING_W_PER_M2, 0);
+    expect(habitatLightingW('oneillCeiling', areaM2)).toBeCloseTo(areaM2 * AMBIENT_LIGHTING_W_PER_M2, 0);
+  });
+
+  /** A weightless habitat has no landscape to illuminate — only the packed structure people are in, which scales with population and so already sits inside POWER_PER_RESIDENT_W. */
+  it('charges no floor lighting where there is no floor', () => {
+    expect(habitatLightingW('millennialSphere', undefined)).toBe(0);
+    expect(habitatLightingW('asteroidCaves', undefined)).toBe(0);
+    expect(metricsFor('millennialSphere').habitableAreaM2).toBeUndefined();
+  });
+
+  it('totals per-capita draw plus floor lighting', () => {
+    expect(habitatPowerW('kalpana', 1_000, 1e6)).toBeCloseTo(
+      1_000 * POWER_PER_RESIDENT_W + 1e6 * AMBIENT_LIGHTING_W_PER_M2,
+      0,
+    );
+    expect(habitatPowerW('stanfordTorus', 1_000, 1e6)).toBeCloseTo(1_000 * POWER_PER_RESIDENT_W, 0);
+  });
+
+  it('reports a row for every inhabited type and none for the rest', () => {
+    for (const type of ['stanfordTorus', 'kalpana', 'dumbbell', 'millennialSphere'] as const) {
+      expect(energyRow(type)).toBeDefined();
+    }
+    for (const type of ['miningComplex', 'miningRemains', 'undeveloped', 'solarDatacenter'] as const) {
+      expect(energyRow(type)).toBeUndefined();
+    }
+  });
+
+  /** Lighting is a rounding error on a packed habitat and a real share of a sparse one — the reason it is worth surfacing separately at all. */
+  it('names the lighting share only where it is material', () => {
+    expect(energyRow('stanfordTorus')!.value).not.toContain('lighting');
+    const perM2 = (density: number) => AMBIENT_LIGHTING_W_PER_M2 / (AMBIENT_LIGHTING_W_PER_M2 + (density / 1e6) * POWER_PER_RESIDENT_W);
+    expect(perM2(30_000)).toBeLessThan(0.02);
+    expect(perM2(1_000)).toBeGreaterThan(0.25);
+  });
+
+  it('keeps a dumbbell from lighting floors nobody lives on', () => {
+    const metrics = metricsFor('dumbbell');
+    const builtKm2 = metrics.habitableAreaM2! / 1e6;
+    // The displayed density is rounded to two significant figures, so compare relatively.
+    const density = Number(metrics.parameters.find((p) => p.label === 'Density')!.value.split('/')[0].replace(/,/g, ''));
+    expect(Math.abs((builtKm2 * density) / metrics.population! - 1)).toBeLessThan(0.02);
+    // ...and never more floor than the spheres geometrically hold.
+    const spheres = Number(metrics.parameters.find((p) => p.label === 'Spheres')!.value);
+    const radiusText = metrics.parameters.find((p) => p.label === 'Sphere radius')!.value;
+    const radiusM = Number(radiusText.replace(/[^0-9.]/g, '')) * (radiusText.includes('km') ? 1000 : 1);
+    const capacityM2 = ((4 / 3) * Math.PI * radiusM ** 3 * spheres) / DUMBBELL_FLOOR_SPACING_M;
+    expect(metrics.habitableAreaM2!).toBeLessThanOrEqual(capacityM2 * 1.001);
+  });
+});
+
+describe('tented population density', () => {
+  const sampleAt = (areaKm2: number, count = 6_000) =>
+    Array.from({ length: count }, (_, n) => tentedPopulationDensity(`tented-${n}`, areaKm2)).sort(
+      (left, right) => left - right,
+    );
+
+  it('centres on the reference density at the reference area', () => {
+    const sample = sampleAt(TENTED_DENSITY_REFERENCE_AREA_KM2);
+    const median = sample[Math.floor(sample.length / 2)];
+    expect(median / TENTED_DENSITY_REFERENCE_PER_KM2).toBeGreaterThan(0.9);
+    expect(median / TENTED_DENSITY_REFERENCE_PER_KM2).toBeLessThan(1.1);
+  });
+
+  /** notes/types.md pins this type at "low hundreds per km²" — the gradient has to stay inside that across a 7,900× span of enclosed area. */
+  it('stays in the low hundreds across the range notes/types.md describes', () => {
+    for (const areaKm2 of [6_300, 21_000, 155_000, 50_000_000]) {
+      const median = tentedMedianDensityPerKm2(areaKm2);
+      expect(median).toBeGreaterThan(100);
+      expect(median).toBeLessThan(450);
+    }
+  });
+
+  /** Tented Asteroid now reaches 0.2 km hosts, far below what that "low hundreds" figure described. Three km² of ground under one membrane is a settlement, not a landscape. */
+  it('reads as a dense settlement on a small tented body', () => {
+    const areaOf = (diameterKm: number) => Math.PI * diameterKm ** 2;
+    expect(tentedMedianDensityPerKm2(areaOf(1))).toBeGreaterThan(2_000);
+    expect(tentedPopulationDensity('small', areaOf(0.5))).toBeLessThanOrEqual(TENTED_DENSITY_MAX_PER_KM2);
+    // ...and still walks down monotonically to the dwarf planets.
+    const ladder = [1, 5, 20, 100, 2_000].map((d) => tentedMedianDensityPerKm2(areaOf(d)));
+    for (let i = 1; i < ladder.length; i++) expect(ladder[i]).toBeLessThan(ladder[i - 1]);
+  });
+
+  it('thins out with enclosed area, onto a floor', () => {
+    const medians = [6_300, 21_000, 155_000, 5_000_000, 50_000_000].map((a) => tentedMedianDensityPerKm2(a));
+    for (let i = 1; i < medians.length; i++) expect(medians[i]).toBeLessThan(medians[i - 1]);
+    // Decays onto the floor asymptotically — approaches it from above, never reaches it.
+    expect(tentedMedianDensityPerKm2(1e12)).toBeGreaterThan(TENTED_DENSITY_FLOOR_PER_KM2);
+    expect(tentedMedianDensityPerKm2(1e12)).toBeLessThan(TENTED_DENSITY_FLOOR_PER_KM2 * 1.01);
+  });
+
+  it('actually varies between bodies, where it used to be a flat 200/km²', () => {
+    const sample = sampleAt(TENTED_DENSITY_REFERENCE_AREA_KM2);
+    expect(sample.at(-1)! / sample[0]).toBeGreaterThan(8);
+    expect(sample[0]).toBeGreaterThanOrEqual(TENTED_DENSITY_MIN_PER_KM2);
+    expect(sample.at(-1)!).toBeLessThanOrEqual(TENTED_DENSITY_MAX_PER_KM2);
+  });
+
+  it('is deterministic per object', () => {
+    expect(tentedPopulationDensity('134340 Pluto', 5e6)).toBe(tentedPopulationDensity('134340 Pluto', 5e6));
+    expect(tentedPopulationDensity('134340 Pluto', 5e6)).not.toBe(tentedPopulationDensity('136472 Makemake', 5e6));
+  });
+
+  /** Both surface types share one distribution shape, so the spread — the amount of variety — must match. */
+  it('has the same relative spread as the rotating draw', () => {
+    const spread = (xs: number[]) => xs[Math.floor(0.9 * xs.length)] / xs[Math.floor(0.1 * xs.length)];
+    const tented = spread(sampleAt(TENTED_DENSITY_REFERENCE_AREA_KM2));
+    const rotating = spread(
+      Array.from({ length: 6_000 }, (_, n) => rotatingPopulationDensity(`tented-${n}`, 50)).sort((a, b) => a - b),
+    );
+    expect(tented / rotating).toBeCloseTo(1, 1);
   });
 });
 

@@ -3,7 +3,13 @@ import type { InspectableObject } from '../data/CelestialObject';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { createDefaultMinorPlanetFilters, DEFAULT_MIN_DIAMETER_KM } from '../data/minorPlanetFilters';
 
+/** Which top-level view is showing. The map stays mounted underneath the statistics page rather than unmounting — rebuilding MapScene means re-loading and re-decoding the whole 1.5M-object dataset. */
+export type AppView = 'map' | 'statistics';
+
 interface AppState {
+  view: AppView;
+  setView: (view: AppView) => void;
+
   selected: InspectableObject | null;
   select: (object: InspectableObject | null) => void;
 
@@ -44,6 +50,9 @@ function clampDefaultMinDiameterKm(datasetMinKm: number, datasetMaxKm: number): 
  * React re-render on every frame, unlike React state/context.
  */
 export const useAppStore = create<AppState>((set, get) => ({
+  view: 'map',
+  setView: (view) => set({ view }),
+
   selected: null,
   select: (object) => set({ selected: object }),
 

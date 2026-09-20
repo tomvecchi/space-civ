@@ -5,6 +5,11 @@ The catalogue of what an object can be. [distribution.md](distribution.md) decid
 Two setting-level decisions that the rest of this list depends on:
 
 * **Population density is drawn per habitat, not per type.** Every rotating design samples its interior density over 500–30,000 residents/km², so a given torus may be an arcology and a given O'Neill cylinder near-empty parkland. The zero-g types do the equivalent on the axis that actually rations them — heat, not floor — drawing a thermal load of 0.1× to 2× the limit a plain sphere can radiate unaided, with anything above 1× running on dedicated external radiator arrays. The densities quoted in the entries below are therefore the *character each design was originally proposed with*, not a rule the generator applies: geometry decides how much room there is, and the draw decides how full it gets.
+* **Every inhabited habitat reports its energy use**: 5 kW per resident (which covers growing their
+  food — ~3 kW of it) plus 1.82 W/m² of ambient lighting on the floor, for the types that don't get
+  their light through windows. The lighting is sized for comfort, around 500 lux, rather than
+  reproducing daylight; the crops are lit separately and much harder. See [sizing.md](sizing.md).
+
 * **Density falls as habitats get bigger, in both families.** For rotating types this is a density-vs-floor-area rule; for zero-g ones it is how far below its heat-rejection ceiling a habitat is actually settled. Either way the largest structures are landscape with people in it rather than packed volume, and the biggest single habitat anywhere holds roughly what Earth does. Details and the real-world calibration are in [distribution.md](distribution.md).
 
 * **Density falls as habitats get bigger.** A rotating habitat's population density is drawn per object, but centred on a value that slides down with its floor area — a few km² of floor settles at city density, a country-sized one at country density. Both the fit to real settlements and the reasoning are in [distribution.md](distribution.md). It's why the torus entry below says "terrestrial city" and yet the largest cylinders read as parkland: they are not the same kind of place.
@@ -21,7 +26,20 @@ Two setting-level decisions that the rest of this list depends on:
   * There may be a “ring road” passageway connecting the spheres, along the 1 g centrifugal-gravity level. This allows people to move between spheres without having to go through the zero-gravity hub.
   * Mass is dominated by the radiation shielding. Larger ones are more mass-efficient.
   * Overall size limited by the material strength of the tether and the need for 1 g spin radius.
-  * Population follows the same rules as Millennial Sphere below.
+    * Implemented as a **cost, not a cap**. A tether can be tapered past `r_max` — that's the
+      space-elevator trick — so its mass is charged against the same host budget as the shells and
+      grows exponentially with reach: 1.4× the payload at `r_max`, 33× at 5× `r_max`, 587× at 10×.
+      Sphere size therefore self-limits instead of hitting a wall. See [sizing.md](sizing.md).
+    * The tether is also what sets the gravity gradient across a sphere. At 10× the sphere radius,
+      a sphere spans 1.00–0.80 g — the same band the multi-level cylinders hold their floors to.
+      It used to be 3×, i.e. 0.67–1.33 g.
+  * ~~Population follows the same rules as Millennial Sphere below.~~ **Superseded**: it follows
+    "divided up into floors" instead, which is what this entry said in the first place. Floors are
+    100 m apart — an arcology's storeys, not the cylinders' 1 km landscapes — giving a total floor
+    area of `V/h`, settled at the same density curve every other spin type uses. Heat rejection
+    stays as a ceiling over the top. See [sizing.md](sizing.md).
+    * This is why a small sphere is a packed arcology and a 40 km one is a garden suburb: the
+      density curve does it, rather than the type needing its own rule.
 
 * Stanford torus
   * The classic example of a space colony: a large toroidal shape, its radius set so as to ensure 1 g of spin gravity.
@@ -93,6 +111,12 @@ Two setting-level decisions that the rest of this list depends on:
   * Shielding mass (regolith, water, etc) covers the outside of the sphere, the inside is a shirt-sleeve weightless environment.
   * Population is capped by what the shell can radiate, but not *built* to that cap — large spheres are deliberately settled well below it, so a 267 km one holds billions rather than a hundred billion. See [distribution.md](distribution.md). If using water for shielding, then the outer layer is transparent.
   * Inside, it is divided up into 13 smaller spheres in an optimal packing arrangement. Each of these in turn is subdivided in the same way, giving it a fractal structure. (No more than 2 levels of the fractal need to be rendered).
+    * Those cells are taken as **pressure boundaries**, not just districts, which is what makes large
+      spheres possible at all. A thin-walled sphere needs wall mass proportional to its *radius* at
+      constant pressure, so a single 1-atm shell would overtake the shielding at 175 km; two levels
+      of 13-cell packing cut the total wall mass to 38% of that and push the crossover to 458 km.
+      It is also the obvious safety argument — one puncture shouldn't empty a 500 km sphere.
+      See [sizing.md](sizing.md).
   * We assume a density of 10 kg/m3 aside from shielding- this represents the mass of internal equipment, zero-g buildings, and so on.
   * Population density is set as 1,000 m3 per resident. However, at larger sizes, the limiting factor is actually thermal radiation- if the population is too large, then they will not be able to radiate all their waste heat from the sphere’s surface area. So the population is set by either the 1,000 m3 volume limit, or whatever the maximum population is before the sphere reaches a thermal equilibrium above room temperature. (This means larger spheres are less volume-efficient.)
   * I’ve seen estimates from 1-10 kW per person for a space colony, going to pick a reasonable compromise of 5 kW
@@ -102,12 +126,30 @@ Two setting-level decisions that the rest of this list depends on:
   * Source: *The Millennial Project* by Marshall Savage
   * Resembles an unmodified asteroid, except that its craters have been covered over by transparent material, and the insides terraformed into a low-gravity ecosystem. Idk how easy this is to render though. If it’s nontrivial, just stick some domes at random on the asteroid surface.
   * Population is based on the area of craters that have been enclosed in this way, times by some low density (low hundreds per km2).
+    * That density is drawn per body rather than fixed, on the same curve the rotating types use — it thins with enclosed area and varies object to object, staying in the low hundreds throughout. See [distribution.md](distribution.md).
   * Ballpark estimate that this is about 20% of the total surface area.
+  * Tented Craters keeps a 20 km floor: it roofs *individual craters*, so the body has to be big
+    enough to have a crater field worth picking from rather than being one crater's worth of rubble.
+    Tented Asteroid has no such need and now reaches down to 0.2 km — see its entry.
   * All asteroids >100 km in size are either this or Tented Asteroid, representing the impracticality of converting such large objects into habitats.
 
 * Tented asteroid
   * In this variant, the entire asteroid has been enclosed in a transparent membrane above its surface, and the surface terraformed.
   * Population density is still low hundreds, but over the entire surface area of the asteroid.
+    * True of the large bodies this entry was written about. It now reaches down to **0.2 km** hosts
+      too, where three km² of ground under one membrane is a settlement rather than a landscape and
+      the density curve asks for thousands per km². It walks from ~8,600/km² on a sub-km rock to
+      ~220/km² on a dwarf planet.
+  * **Reaches all the way down, unlike Tented Craters.** It is Asteroid Caves turned inside out —
+    caves seal the voids inside a rubble pile, a tent seals the outside of one — and neither needs
+    spin, a mass budget, or anything but a body to work with. There was never a reason for one to
+    start at 0.2 km and the other at 20.
+  * Uncommon at the small end all the same, and that is a weighting rather than a gate: on a small
+    body a tent is a *poor* use of it. A tent gets you the surface, `πD²`, where a sphere or a cave
+    system gets you what the body's mass can build, growing as `D³` — a Millennial Sphere on the same
+    1 km rock has 26× the room. Above 20 km that stops mattering: the body is too big to spin and too
+    compacted to hollow out, and a tent is the only thing left. So its share climbs with size:
+    0.5% of sub-km bodies, 4% at 5–20 km, 28% above 100 km.
 
 * Asteroid caves
   * This type of habitat leverages the low density of rubble-pile asteroids, which can be as much as 50% empty space.

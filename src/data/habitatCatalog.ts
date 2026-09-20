@@ -418,17 +418,144 @@ export function comfortSpinRadiusM(gravity: number = 9.81): number {
   return gravity / (omega * omega);
 }
 
-/** Population density for the tented types — "low hundreds per km²" (notes/types.md), over enclosed crater area or the whole surface respectively. */
-export const TENTED_POPULATION_DENSITY_PER_KM2 = 200;
+/**
+ * Population density for the tented types — "low hundreds per km²" (notes/types.md), over enclosed
+ * crater area or the whole surface respectively. Drawn per object rather than fixed, on the same
+ * shape the rotating types use: log-normal at ROTATING_DENSITY_LOG_SIGMA around a median that
+ * decays with enclosed area onto a floor.
+ *
+ * It needs the size term for the same reason the rotating rule does — tented habitats span 7,900×
+ * in enclosed area, from a 6,000 km² crater field to Pluto's 50 million km² — and the constants are
+ * set so the whole range stays inside "low hundreds": ~410/km² at the small end, ~300 at the median
+ * habitat, ~110 for the dwarf planets.
+ *
+ * The reference sits far below the rotating one, and should: a tent covers natural ground at a few
+ * hundredths of a g, not an engineered floor. There is no soil to speak of until someone makes it,
+ * the terrain is whatever the cratering left, and nothing tall gets built under a membrane.
+ */
+export const TENTED_DENSITY_REFERENCE_AREA_KM2 = 20_000;
+export const TENTED_DENSITY_REFERENCE_PER_KM2 = 300;
+export const TENTED_DENSITY_FLOOR_PER_KM2 = 100;
+/**
+ * Bounds on the draw. The minimum keeps a dwarf planet from reading as uninhabited; the maximum is
+ * what a *small* tented body settles at, and it has to be well above "low hundreds" now that Tented
+ * Asteroid reaches down to 0.2 km hosts.
+ *
+ * The curve is anchored on the 20 km-plus bodies notes/types.md was describing, so extrapolated down
+ * to a 1 km rock it asks for thousands per km² — which is right. Three square kilometres of ground
+ * under a single membrane is one settlement, built out, not a landscape with a village in it. The
+ * cap lands it at a dense town rather than an arcology, since nobody is stacking towers in a tent.
+ */
+export const TENTED_DENSITY_MIN_PER_KM2 = 25;
+export const TENTED_DENSITY_MAX_PER_KM2 = 10_000;
 
 /** Fraction of a body's surface taken up by craters that get roofed over, per notes/types.md's ballpark. */
 export const TENTED_CRATER_SURFACE_FRACTION = 0.2;
 
+/**
+ * A dumbbell's spin radius as a multiple of its sphere radius — which is what fixes the gravity
+ * gradient across one sphere. With the sphere's outer face at 1 g, its inner face sits at
+ * `1 − 2/ratio` g, so 10 puts the whole sphere inside the same 1.00–0.80 g band the multi-level
+ * cylinders keep their floors within (see DECK_MIN_GRAVITY_FRACTION).
+ *
+ * It was 3, which spanned **0.67 g to 1.33 g across a single sphere** — a 2:1 range, and the reason
+ * the type was given a weightless population rule in the first place: with that much variation
+ * there is no coherent floor to stand on. At 10 there is.
+ */
+export const DUMBBELL_TETHER_RADIUS_RATIO = 10;
+
+/**
+ * Vertical spacing between a dumbbell sphere's floors, m.
+ *
+ * Its spheres are floored, not weightless — notes/types.md always said "each sphere is divided up
+ * into floors", and once DUMBBELL_TETHER_RADIUS_RATIO put the whole sphere inside a 1.00–0.80 g band
+ * there is a coherent floor to stand on. Level surfaces in a tethered sphere are cylinders about the
+ * spin axis, near-flat at a 10:1 tether, so slicing at spacing `h` gives floors of area
+ * `π(r² − x²)` and a total of exactly **`V / h`** — the same relation the cylinders have.
+ *
+ * 100 m rather than the cylinders' DECK_SPACING_M of 1 km, and the difference is the point: a
+ * cylinder level is an open landscape with a sky, while a dumbbell sphere is a tall arcology with
+ * real storeys. It also keeps the type's character — at 1 km spacing the biggest spheres would hand
+ * each resident a million m³ and the type would lose two thirds of its population; at 100 m it
+ * loses under a quarter and the small spheres read as the giant buildings they are.
+ *
+ * Tighter than ~10 m buys nothing: the floor area outruns what the shells can radiate for, and the
+ * thermal ceiling takes over as the binding constraint anyway.
+ */
+export const DUMBBELL_FLOOR_SPACING_M = 100;
+
+/**
+ * Cabin pressure, Pa — one atmosphere. The only type this bites is the Millennial Sphere: see
+ * MILLENNIAL_COMPARTMENT_WALL_FACTOR.
+ *
+ * Every other habitat holds its air down with spin gravity, so its hull carries the air's *weight*
+ * (the 1.2 t/m² inside INTERNAL_LOAD_KG_PER_M2, borne by `ringStructuralMassKgPerM2`) rather than
+ * resisting static pressure. A weightless sphere has nothing holding the gas down at all.
+ *
+ * Worth knowing that everything downstream is linear in this: a 0.5 atm high-oxygen mix, which
+ * Skylab's 0.34 atm shows is workable, would halve the pressure wall and double the radius at which
+ * it overtakes the shielding.
+ */
+export const HABITAT_ATMOSPHERIC_PRESSURE_PA = 101_325;
+
+/**
+ * How much cheaper the Millennial Sphere's pressure wall gets from being built as nested
+ * compartments rather than one shell.
+ *
+ * A thin-walled sphere needs `ρt = P·r / (2·g₀·r_max)` of wall — **linear in radius at constant
+ * pressure**, so a big enough sphere spends more on holding its air in than on shielding. Single
+ * shell, that crossover is at `1.936 · r_max`: 175 km fiber-tier, but only 3.8 km metal-tier.
+ *
+ * notes/types.md doesn't describe a single shell, though: "divided up into 13 smaller spheres in an
+ * optimal packing arrangement. Each of these in turn is subdivided in the same way." Taking those
+ * as pressure boundaries, `d` levels of 13-in-a-sphere packing (radius ratio 0.3624) give `13^d`
+ * cells of radius `k^d·r`. Wall area rises as `(13k²)^d` while each wall thins as `k^d`, so total
+ * wall mass scales as `(13k³)^d = 0.619^d` — **0.383 at the two levels the notes specify**, pushing
+ * the crossover out to `5.06 · r_max`.
+ *
+ * Which is also what anyone would actually build: a single 1-atm volume 500 km across has one
+ * failure mode and it is total.
+ */
+export const SPHERE_PACKING_RATIO_13 = 0.3624;
+export const MILLENNIAL_COMPARTMENT_DEPTH = 2;
+export const MILLENNIAL_COMPARTMENT_WALL_FACTOR =
+  (13 * SPHERE_PACKING_RATIO_13 ** 3) ** MILLENNIAL_COMPARTMENT_DEPTH;
+
 /** Zero-g volume allowance per resident, m³ (notes/types.md, Millennial Sphere) — also used by Asteroid Caves and the Dumbbell's spheres, which follow the same population rules. */
 export const VOLUME_PER_RESIDENT_M3 = 1_000;
 
-/** Per-person power draw, W — the compromise notes/types.md picks out of the 1–10 kW range quoted for space colonies. Sets the thermal population ceiling. */
+/**
+ * Per-person power draw, W — the compromise notes/types.md picks out of the 1–10 kW range quoted
+ * for space colonies. Sets the thermal population ceiling, and the larger half of every habitat's
+ * energy bill.
+ *
+ * It holds up against the biggest item inside it, which is **growing the food**. At a 30 mol/m²/day
+ * light integral for staple crops and 3.5 µmol/J horticultural LED efficacy, crop lighting runs
+ * 99 W/m² continuous; at 30 m² per person (CELSS-style high-yield multi-tier cropping) that is
+ * **2.98 kW of the 5**, leaving ~2 kW for domestic use, industry and life support. Tight but not
+ * implausible, which is the right place for a figure this load-bearing to sit.
+ */
 export const POWER_PER_RESIDENT_W = 5_000;
+
+/**
+ * Ambient lighting over a habitat's floor, W/m² averaged over the day — the part of the energy bill
+ * that scales with *area* rather than with people, and therefore the part that dominates a large,
+ * thinly settled habitat.
+ *
+ * Sized for **comfort, not for daylight**. There is no reason to reproduce the ~100,000 lux of
+ * direct sun: 500 lux is a bright indoor level, comparable to an overcast day, and the crops are
+ * lit separately and far harder inside POWER_PER_RESIDENT_W above. At 160 lm/W for good white LEDs
+ * that is 3.13 W/m² while lit, and 1.82 W/m² averaged over a 14-hour lit day.
+ *
+ * Charged only to the types HABITAT_SUNLIT marks as artificially lit. A sunlit design pays nothing:
+ * notes/distribution.md establishes that mirror *mass* never binds, so its light really is free —
+ * which is a large part of why anyone still builds windows this far out.
+ *
+ * Small against a packed arcology (1.2% of its load at 30,000/km²) and substantial against a
+ * country-scale habitat (26.7% at the 1,000/km² floor). That asymmetry is the point: floor area has
+ * to be lit whether or not anyone is standing on it.
+ */
+export const AMBIENT_LIGHTING_W_PER_M2 = 1.82;
 
 /** Shielding areal density, kg/m² — the 10 t/m² simplifying assumption every shielded type in notes/sizing.md is built on. */
 export const SHIELDING_KG_PER_M2 = 10_000;
