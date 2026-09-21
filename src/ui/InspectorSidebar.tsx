@@ -1,9 +1,18 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { CelestialKind } from '../data/CelestialObject';
+import type { CelestialKind, InspectableObject } from '../data/CelestialObject';
 import { HABITAT_DESCRIPTION, HABITAT_LABEL } from '../data/habitatCatalog';
 import { formatPopulation, isInhabited } from '../data/habitatSizing';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_LABEL } from '../data/minorPlanetClassification';
 import type { SimplifiedSpectralType } from '../data/proceduralSpectralType';
+import {
+  brachistochroneTable,
+  formatDeltaV,
+  formatDuration,
+  lightTimeS,
+  RELATIVISTIC_FLAG_FRACTION_C,
+  separationAU,
+  SPEED_OF_LIGHT_M_S,
+} from '../orbital-mechanics/brachistochrone';
 import { AU_KM } from '../orbital-mechanics/coordinates';
 import { orbitalPeriodDays } from '../orbital-mechanics/elements';
 import { InspectorScene } from '../scene-inspector/InspectorScene';
@@ -108,10 +117,112 @@ function EstimatedMarker({ title }: { title: string }) {
   );
 }
 
+/**
+ * Two objects' separation at the map's epoch, in whichever unit reads: a pair of Saturnian moons
+ * is a handful of AU's thousandths apart, while a Centaur and a Kuiper belt object are tens of AU.
+ */
+function formatSeparation(distanceAU: number): string {
+  if (distanceAU < 0.01) return `${Math.round(distanceAU * AU_KM).toLocaleString()} km`;
+  return `${distanceAU.toFixed(3)} AU`;
+}
+
+/** Speed at flip-over, as a fraction of c once that's the more telling number. */
+function formatPeakSpeed(metersPerSecond: number): string {
+  const fractionC = metersPerSecond / SPEED_OF_LIGHT_M_S;
+  if (fractionC >= 0.01) return `${(fractionC * 100).toFixed(fractionC >= 0.1 ? 0 : 1)}% c`;
+  return `${Math.round(metersPerSecond / 1000).toLocaleString()} km/s`;
+}
+
+/**
+ * What it costs to get from the selected object to the one shift-clicked alongside it: the
+ * straight-line gap, and a flip-and-burn crossing of it at four drive tiers — see
+ * orbital-mechanics/brachistochrone.ts for the physics and for what this deliberately ignores
+ * (the Sun's gravity, and the fact that both endpoints are in motion).
+ */
+function TransitSection({ from, to }: { from: InspectableObject; to: InspectableObject }) {
+  const clearComparison = useAppStore((state) => state.clearComparison);
+  const swapSelection = useAppStore((state) => state.swapSelection);
+
+  const fromAU = from.heliocentricPositionAU;
+  const toAU = to.heliocentricPositionAU;
+  // Both ends are stamped with a position at pick time, so a missing one means the object came
+  // from a field that hadn't finished loading — nothing to measure, and nothing worth saying.
+  if (!fromAU || !toAU) return null;
+
+  const distanceAU = separationAU(fromAU, toAU);
+  const legs = brachistochroneTable(distanceAU);
+  const isRelativistic = legs.some((leg) => leg.peakSpeedFractionC >= RELATIVISTIC_FLAG_FRACTION_C);
+
+  return (
+    <>
+      <h3>Transit</h3>
+      <div className="inspector-sidebar__transit-target">
+        <button
+          type="button"
+          className="inspector-sidebar__transit-name"
+          onClick={swapSelection}
+          title={`Show ${to.name} in the inspector, keeping the pair`}
+        >
+          {to.name}
+        </button>
+        <button
+          type="button"
+          className="inspector-sidebar__transit-clear"
+          onClick={clearComparison}
+          aria-label={`Stop comparing with ${to.name}`}
+          title="Clear the second selection"
+        >
+          ×
+        </button>
+      </div>
+      <dl>
+        <dt>Distance</dt>
+        <dd>{formatSeparation(distanceAU)}</dd>
+        <dt>Light-time</dt>
+        <dd>{formatDuration(lightTimeS(distanceAU))}</dd>
+      </dl>
+      <table className="inspector-sidebar__transit-table">
+        <thead>
+          <tr>
+            <th scope="col">Accel.</th>
+            <th scope="col">Transit</th>
+            <th scope="col">&Delta;v</th>
+            <th scope="col">Peak</th>
+          </tr>
+        </thead>
+        <tbody>
+          {legs.map((leg) => (
+            <tr key={leg.accelerationG}>
+              <th scope="row">{leg.accelerationG} g</th>
+              <td>{formatDuration(leg.travelTimeS)}</td>
+              <td>{formatDeltaV(leg.deltaVMS)}</td>
+              <td>{formatPeakSpeed(leg.peakSpeedMS)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="inspector-sidebar__transit-note">
+        Constant-thrust brachistochrone: burn flat out to the midpoint, flip, decelerate the rest of
+        the way, arriving at rest. Straight-line, at the map&rsquo;s fixed epoch &mdash; no launch
+        window, and no help from either body&rsquo;s own orbital velocity.
+        {isRelativistic && (
+          <>
+            {' '}
+            This crossing is relativistic at the upper tiers: transit times are in the solar
+            system&rsquo;s frame (shorter aboard), and &Delta;v is rapidity &mdash; the quantity the
+            rocket equation is linear in, which can exceed c even though the ship never does.
+          </>
+        )}
+      </p>
+    </>
+  );
+}
+
 export function InspectorSidebar() {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<InspectorScene | null>(null);
   const selected = useAppStore((state) => state.selected);
+  const comparison = useAppStore((state) => state.comparison);
   // True while an 'irregular' object's shape is generating in a Worker (see InspectorScene,
   // AsteroidShapeGenerator) — a sphere/spheroid (planet, major moon) never sets this, since
   // ShapeFactory builds those synchronously either way.
@@ -257,6 +368,13 @@ export function InspectorSidebar() {
                 )}
               </dl>
             </>
+          )}
+          {comparison ? (
+            <TransitSection from={selected} to={comparison} />
+          ) : (
+            <p className="inspector-sidebar__transit-hint">
+              Shift-click a second object to measure the crossing between them.
+            </p>
           )}
         </div>
       ) : (

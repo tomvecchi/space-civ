@@ -12,7 +12,25 @@ interface AppState {
   setView: (view: AppView) => void;
 
   selected: InspectableObject | null;
+  /** Replaces the whole selection: sets `selected` and drops any comparison. The plain-click path. */
   select: (object: InspectableObject | null) => void;
+
+  /**
+   * The second of the (at most) two objects a transit can be measured between — see
+   * orbital-mechanics/brachistochrone.ts and the inspector's transit table. Null whenever only one
+   * thing is selected, which is the usual case; `selected` is always filled before this one is.
+   */
+  comparison: InspectableObject | null;
+  /**
+   * The shift-click path: adds `object` as the comparison, or removes it if it's already one of
+   * the two. Two at a time is the cap, so shift-clicking a third replaces the comparison rather
+   * than growing the set — the primary selection is the one the user is "at", and the second slot
+   * is the one they're measuring against.
+   */
+  toggleComparison: (object: InspectableObject | null) => void;
+  clearComparison: () => void;
+  /** Exchanges the two slots, so the object being measured *against* becomes the one being inspected. The pair is symmetric — only which of the two the sidebar renders differs — so this is how you look at the other end without losing the measurement. No-op unless both slots are filled. */
+  swapSelection: () => void;
 
   /** What the point cloud encodes with colour. Separate from the filters: changing it repaints every point but hides nothing, so MapScene reacts to it on its own subscription rather than through the (much heavier) filter path. */
   minorPlanetColorMode: MinorPlanetColorMode;
@@ -59,7 +77,27 @@ export const useAppStore = create<AppState>((set, get) => ({
   setView: (view) => set({ view }),
 
   selected: null,
-  select: (object) => set({ selected: object }),
+  select: (object) => set({ selected: object, comparison: null }),
+
+  comparison: null,
+  toggleComparison: (object) => {
+    // Shift-clicking empty space is a miss, not a request to clear — the modifier says "also
+    // this one", and there is no "this one".
+    if (!object) return;
+    const { selected, comparison } = get();
+    if (!selected) return set({ selected: object, comparison: null });
+    // Shift-clicking either of the current two removes it. Dropping the primary promotes the
+    // comparison rather than leaving an empty slot behind a filled one.
+    if (object.id === selected.id) return set({ selected: comparison, comparison: null });
+    if (comparison && object.id === comparison.id) return set({ comparison: null });
+    set({ comparison: object });
+  },
+  clearComparison: () => set({ comparison: null }),
+  swapSelection: () => {
+    const { selected, comparison } = get();
+    if (!selected || !comparison) return;
+    set({ selected: comparison, comparison: selected });
+  },
 
   minorPlanetColorMode: 'category',
   setMinorPlanetColorMode: (mode) => set({ minorPlanetColorMode: mode }),

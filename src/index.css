@@ -597,6 +597,98 @@ body {
   color: #8890a0;
 }
 
+/* Second-of-two selection. #6fd3ff matches SelectionLink's line and marker on the map, so the
+   name here and the dashed line out there are recognisably the same object. */
+.inspector-sidebar__transit-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.inspector-sidebar__transit-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #6fd3ff;
+  cursor: pointer;
+}
+
+.inspector-sidebar__transit-name:hover {
+  text-decoration: underline;
+}
+
+.inspector-sidebar__transit-clear {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  background: none;
+  line-height: 1;
+  color: #8890a0;
+  cursor: pointer;
+}
+
+.inspector-sidebar__transit-clear:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #d6d9e0;
+}
+
+.inspector-sidebar__transit-table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  /* Numbers in a column only compare at a glance if the glyphs line up. */
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-sidebar__transit-table th,
+.inspector-sidebar__transit-table td {
+  padding: 4px 0;
+  text-align: right;
+  font-weight: 400;
+  color: #d6d9e0;
+}
+
+.inspector-sidebar__transit-table thead th {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8890a0;
+}
+
+.inspector-sidebar__transit-table tbody th {
+  text-align: left;
+  color: #8890a0;
+}
+
+.inspector-sidebar__transit-note {
+  margin: 10px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #767e8d;
+}
+
+.inspector-sidebar__transit-hint {
+  margin: 16px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #767e8d;
+}
+
 .inspector-sidebar__estimated {
   margin-left: 4px;
   color: #8890a0;

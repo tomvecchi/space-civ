@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import type { CelestialObject, InspectableObject } from '../data/CelestialObject';
 import { loadMinorMoons } from '../data/loadPlanets';
 import { loadMinorPlanets } from '../data/loadMinorPlanets';
-import { AU_KM, addVectorsAU } from '../orbital-mechanics/coordinates';
+import { AU_KM, addVectorsAU, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { computePosition } from '../orbital-mechanics/kepler';
 import { DEFAULT_ICY_SPECTRAL_TYPE } from '../scene-inspector/shapes/AsteroidGeometry';
 import { boundingRadiusKm } from '../scene-inspector/shapes/ShapeFactory';
 import { useAppStore } from '../ui/store';
 import { CameraController } from './CameraController';
-import { toSceneVectorRelative } from './coordinateFrame';
+import { fromSceneVector, toSceneVectorRelative } from './coordinateFrame';
 import { FloatingOriginController } from './FloatingOriginController';
 import { applyScreenSpaceScale, makeCircleSprite, screenSpaceScaleFactor } from './markers';
 import { minorMoonIndexFromId, MinorMoonField } from './MinorMoonField';
@@ -19,6 +19,7 @@ import { PlanetMarkers } from './PlanetMarkers';
 import { PlanetSphereField } from './PlanetSphereField';
 import { SelectedBodySphere } from './SelectedBodySphere';
 import { SelectedOrbitHighlight } from './SelectedOrbitHighlight';
+import { SelectionLink } from './SelectionLink';
 
 const ZERO_AU = { x: 0, y: 0, z: 0 };
 /** How often (in frames) to check whether the floating origin needs rebasing — cheap to check, but no need to do it every single frame. */
@@ -62,6 +63,7 @@ export class MapScene {
   private picking = new Picking();
   private selectedOrbit = new SelectedOrbitHighlight();
   private selectedBodySphere: SelectedBodySphere;
+  private selectionLink = new SelectionLink();
   private viewportHeightPx = 0;
   /** Planets and their major moons — see CelestialObject.parentId for how a moon relates to its planet. */
   private celestialBodies: CelestialObject[];
@@ -74,6 +76,7 @@ export class MapScene {
   private unsubscribeSelection: () => void;
   private unsubscribeFilters: () => void;
   private unsubscribeColorMode: () => void;
+  private unsubscribeComparison: () => void;
   private pointerDownPosition: THREE.Vector2 | null = null;
   /** Last camera distance pushed to the store (see `maybeSyncCameraDistance`) — 0 is a sentinel meaning "not yet pushed", forcing the first call through regardless of the relative-change threshold. */
   private lastSyncedCameraDistanceAU = 0;
@@ -136,6 +139,7 @@ export class MapScene {
     this.scene.add(this.planetSphereField.group);
 
     this.scene.add(this.selectedOrbit.group);
+    this.scene.add(this.selectionLink.group);
     // Guards on reference equality — without it, this fires (and resets SelectedBodySphere to its
     // placeholder sphere, re-triggering async shape regeneration) on every unrelated store update,
     // including setCameraDistanceAU on every zoom tick, not just an actual selection change.
@@ -148,6 +152,12 @@ export class MapScene {
     // unrelated updates like a click changing `selected`.
     // Its own subscription rather than sharing the filter one: repainting is O(count) but cheap
     // and changes nothing about visibility, so it has no business re-running applyFilters.
+    // Its own subscription, and one that watches *both* slots: the link spans the pair, so it has
+    // to be redrawn when either end changes, and `selected` changing is much the commoner case.
+    this.unsubscribeComparison = useAppStore.subscribe((state, prevState) => {
+      if (state.selected === prevState.selected && state.comparison === prevState.comparison) return;
+      this.handleComparisonChange(state.selected, state.comparison);
+    });
     this.unsubscribeColorMode = useAppStore.subscribe((state, prevState) => {
       if (state.minorPlanetColorMode === prevState.minorPlanetColorMode) return;
       this.minorPlanetField?.setColorMode(state.minorPlanetColorMode);
@@ -216,8 +226,43 @@ export class MapScene {
 
     // Deliberately no camera focus here — snapping the view on every click makes it easy to lose
     // track of where you are. Re-centering is an explicit action now, see `snapToSelection`.
-    useAppStore.getState().select(result?.inspectable ?? null);
+    // Shift adds the clicked object as the second of the pair the transit readout measures across
+    // (see ui/store.ts's `toggleComparison`); a plain click replaces the whole selection.
+    const inspectable = result ? { ...result.inspectable, heliocentricPositionAU: this.resolveTruePositionAU(result.inspectable) } : null;
+    if (event.shiftKey) {
+      useAppStore.getState().toggleComparison(inspectable);
+    } else {
+      useAppStore.getState().select(inspectable);
+    }
   };
+
+  /**
+   * Where a selected object actually is, heliocentric AU at the map's epoch — the absolute
+   * position, even for a moon, whose own elements are parent-relative. Undefined when its
+   * point-cloud field hasn't finished loading, same caveat as `resolveScenePosition`.
+   *
+   * Resolved here rather than by each picking branch because this is the one place that knows all
+   * three sources; the planet/moon case reads back off the marker sprite, whose scene position
+   * PlanetMarkers has already computed from the same epoch.
+   */
+  private resolveTruePositionAU(selected: InspectableObject): Vector3AU | undefined {
+    const minorPlanetIndex = minorPlanetIndexFromId(selected.id);
+    if (minorPlanetIndex !== null) return this.minorPlanetField?.getTruePositionAt(minorPlanetIndex);
+
+    const minorMoonIndex = minorMoonIndexFromId(selected.id);
+    if (minorMoonIndex !== null) return this.minorMoonField?.getTruePositionAt(minorMoonIndex);
+
+    const scenePosition = this.planetMarkers.getPositionById(selected.id);
+    return scenePosition ? addVectorsAU(this.floatingOrigin.origin, fromSceneVector(scenePosition)) : undefined;
+  }
+
+  private handleComparisonChange(selected: InspectableObject | null, comparison: InspectableObject | null): void {
+    this.selectionLink.setEndpoints(
+      selected?.heliocentricPositionAU ?? null,
+      comparison?.heliocentricPositionAU ?? null,
+      this.floatingOrigin.origin,
+    );
+  }
 
   /** Current scene-space position of whatever `selected` refers to, or undefined if it can't be resolved yet (e.g. its point-cloud field hasn't finished loading). Shared by `snapToSelection` and `zoomToSelection`. */
   private resolveScenePosition(selected: InspectableObject): THREE.Vector3 | undefined {
@@ -414,6 +459,7 @@ export class MapScene {
     applyScreenSpaceScale(this.sun, scaleFactor);
     this.planetMarkers.applyScreenScale(scaleFactor);
     this.selectedOrbit.applyScreenScale(scaleFactor);
+    this.selectionLink.applyScreenScale(scaleFactor);
   };
 
   private maybeRebaseOrigin(): void {
@@ -432,6 +478,7 @@ export class MapScene {
     this.minorMoonField?.updateOrigin(this.floatingOrigin.origin);
     this.minorPlanetField?.updateOrigin(this.floatingOrigin.origin);
     this.selectedOrbit.updateOrigin(this.floatingOrigin.origin);
+    this.selectionLink.updateOrigin(this.floatingOrigin.origin);
     this.selectedBodySphere.updateOrigin(this.floatingOrigin.origin);
   }
 
@@ -466,6 +513,7 @@ export class MapScene {
     this.unsubscribeSelection();
     this.unsubscribeFilters();
     this.unsubscribeColorMode();
+    this.unsubscribeComparison();
     cancelAnimationFrame(this.animationHandle);
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);

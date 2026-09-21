@@ -1,3 +1,4 @@
+import type { Vector3AU } from '../orbital-mechanics/coordinates';
 import type { OrbitalElements } from '../orbital-mechanics/elements';
 import type { CelestialPole } from '../orbital-mechanics/orientation';
 import type { HabitatAssignment } from './proceduralHabitat';
@@ -112,6 +113,14 @@ export interface InspectableObject {
    * (minor planets and minor moons) or an authored population, never both.
    */
   settlement?: SettledWorld;
+  /**
+   * Where this object actually is at the map's (fixed) epoch, heliocentric AU — absolute even for
+   * a moon, unlike `orbit`, which is parent-relative for one. Attached by whoever resolved the
+   * selection (see MapScene.handleClick), because that's the only place the position is already
+   * known: the sidebar has no way to derive it for a moon, whose elements alone don't say where
+   * its planet was. Feeds the two-object transit readout (orbital-mechanics/brachistochrone.ts).
+   */
+  heliocentricPositionAU?: Vector3AU;
 }
 
 /**
