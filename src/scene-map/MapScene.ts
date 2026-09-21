@@ -73,6 +73,7 @@ export class MapScene {
   private disposed = false;
   private unsubscribeSelection: () => void;
   private unsubscribeFilters: () => void;
+  private unsubscribeColorMode: () => void;
   private pointerDownPosition: THREE.Vector2 | null = null;
   /** Last camera distance pushed to the store (see `maybeSyncCameraDistance`) — 0 is a sentinel meaning "not yet pushed", forcing the first call through regardless of the relative-change threshold. */
   private lastSyncedCameraDistanceAU = 0;
@@ -145,6 +146,12 @@ export class MapScene {
     // Guards on reference equality (every filter-mutating action replaces the object) rather than
     // firing on any store change — applyFilters is O(dataset size), too heavy to redo on
     // unrelated updates like a click changing `selected`.
+    // Its own subscription rather than sharing the filter one: repainting is O(count) but cheap
+    // and changes nothing about visibility, so it has no business re-running applyFilters.
+    this.unsubscribeColorMode = useAppStore.subscribe((state, prevState) => {
+      if (state.minorPlanetColorMode === prevState.minorPlanetColorMode) return;
+      this.minorPlanetField?.setColorMode(state.minorPlanetColorMode);
+    });
     this.unsubscribeFilters = useAppStore.subscribe((state, prevState) => {
       if (state.minorPlanetFilters === prevState.minorPlanetFilters) return;
       const visibleCount = this.minorPlanetField?.applyFilters(state.minorPlanetFilters);
@@ -367,6 +374,9 @@ export class MapScene {
       const [minDiameterKm, maxDiameterKm] = field.getDiameterRangeKm();
       useAppStore.getState().setMinorPlanetDiameterBoundsKm(minDiameterKm, maxDiameterKm);
       useAppStore.getState().setMinorPlanetTotalCount(decoded.count);
+      // The field builds itself in the default mode, so re-apply whatever the panel currently has —
+      // the dataset loads asynchronously and the user may well have changed it in the meantime.
+      field.setColorMode(useAppStore.getState().minorPlanetColorMode);
       const visibleCount = field.applyFilters(useAppStore.getState().minorPlanetFilters);
       useAppStore.getState().setMinorPlanetVisibleCount(visibleCount);
     } catch (error) {
@@ -455,6 +465,7 @@ export class MapScene {
     this.disposed = true;
     this.unsubscribeSelection();
     this.unsubscribeFilters();
+    this.unsubscribeColorMode();
     cancelAnimationFrame(this.animationHandle);
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);

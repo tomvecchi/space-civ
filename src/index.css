@@ -249,6 +249,74 @@ body {
   accent-color: #7c8bf0;
 }
 
+/* Colour-mode switch: a segmented control, compact enough for the map's 240px panel. */
+.map-canvas__color-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+
+.map-canvas__color-mode {
+  flex: 1 1 auto;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  background: none;
+  color: #8890a0;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.map-canvas__color-mode:hover {
+  color: #d6d9e0;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.map-canvas__color-mode[aria-checked='true'] {
+  color: #f0f2f6;
+  background: rgba(124, 139, 240, 0.2);
+  border-color: rgba(124, 139, 240, 0.5);
+}
+
+.map-canvas__legend-swatches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  color: #d6d9e0;
+}
+
+.map-canvas__legend-swatches li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 0;
+}
+
+/* 1px of panel showing between steps, so two adjacent ramp values still read as two. */
+.map-canvas__legend-ramp-bar {
+  display: flex;
+  gap: 1px;
+  height: 10px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.map-canvas__legend-ramp-step {
+  flex: 1;
+}
+
+.map-canvas__legend-ramp-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  font-size: 10px;
+  color: #6b7280;
+}
+
 .map-canvas__legend-swatch {
   width: 10px;
   height: 10px;
@@ -519,6 +587,14 @@ body {
   text-decoration-color: #565e70;
   text-underline-offset: 2px;
   cursor: help;
+}
+
+/* Author's own line about a hand-placed world (see data/settledWorlds.ts), not a generated figure. */
+.inspector-sidebar__settlement-note {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #8890a0;
 }
 
 .inspector-sidebar__estimated {

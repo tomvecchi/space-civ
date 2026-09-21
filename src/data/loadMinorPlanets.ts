@@ -21,6 +21,12 @@ export interface DecodedMinorPlanets {
    */
   habitatTypes: Uint8Array;
   /**
+   * Quantised population per object, one byte each — 0 for uninhabited, 1–255 over eight decades of
+   * log population (see encodePopulationByte). Shipped rather than derived for the same reason
+   * `habitatTypes` is: the underlying solve is ~20 s over the dataset.
+   */
+  populations: Uint8Array;
+  /**
    * The raw per-record float32 data (see shared/minor-planet-schema) for every object, kept on
    * the main thread so a single object's full orbital elements can be decoded on demand (e.g. to
    * draw its orbit path when selected) without re-solving/storing Kepler positions for all ~100k
@@ -34,11 +40,13 @@ export interface DecodedMinorPlanets {
  * once) in a Worker, so the tens-of-thousands of Kepler solves don't block the main thread.
  */
 export async function loadMinorPlanets(targetEpochJD: number): Promise<DecodedMinorPlanets> {
-  const [binaryResponse, namesResponse, spectralTypesResponse, habitatsResponse] = await Promise.all([
+  const [binaryResponse, namesResponse, spectralTypesResponse, habitatsResponse, populationsResponse] =
+    await Promise.all([
     fetch('/data/minor-planets.bin'),
     fetch('/data/minor-planets-names.json'),
     fetch('/data/minor-planets-spectral-types.json'),
     fetch('/data/minor-planets-habitats.bin'),
+    fetch('/data/minor-planets-population.bin'),
   ]);
   if (!binaryResponse.ok) {
     throw new Error(`Failed to load minor-planets.bin: ${binaryResponse.status} ${binaryResponse.statusText}`);
@@ -56,14 +64,21 @@ export async function loadMinorPlanets(targetEpochJD: number): Promise<DecodedMi
       `Failed to load minor-planets-habitats.bin: ${habitatsResponse.status} ${habitatsResponse.statusText} — run \`npm run data:habitats\` to generate it.`,
     );
   }
+  if (!populationsResponse.ok) {
+    throw new Error(
+      `Failed to load minor-planets-population.bin: ${populationsResponse.status} ${populationsResponse.statusText} — run \`npm run data:habitats\` to generate it.`,
+    );
+  }
 
-  const [binaryBuffer, designations, spectralTypes, habitatsBuffer] = await Promise.all([
+  const [binaryBuffer, designations, spectralTypes, habitatsBuffer, populationsBuffer] = await Promise.all([
     binaryResponse.arrayBuffer(),
     namesResponse.json(),
     spectralTypesResponse.json(),
     habitatsResponse.arrayBuffer(),
+    populationsResponse.arrayBuffer(),
   ]);
   const habitatTypes = new Uint8Array(habitatsBuffer);
+  const populations = new Uint8Array(populationsBuffer);
   // `binaryBuffer` gets transferred (detached) to the worker below, so snapshot the record data
   // the main thread still needs (orbit-path lookups for the selected object) before that happens.
   const recordFloats = new Float32Array(binaryBuffer.slice(0));
@@ -102,6 +117,7 @@ export async function loadMinorPlanets(targetEpochJD: number): Promise<DecodedMi
     designations,
     spectralTypes,
     habitatTypes,
+    populations,
     recordFloats,
   };
 }

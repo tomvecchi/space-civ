@@ -1,6 +1,7 @@
 import type { OrbitalElements } from '../orbital-mechanics/elements';
 import type { CelestialPole } from '../orbital-mechanics/orientation';
 import type { HabitatAssignment } from './proceduralHabitat';
+import { settledWorldFor, type SettledWorld } from './settledWorlds';
 
 export type CelestialKind = 'planet' | 'moon' | 'minorPlanet';
 
@@ -105,6 +106,12 @@ export interface InspectableObject {
    * planets only; planets and moons have none.
    */
   habitat?: HabitatAssignment;
+  /**
+   * Hand-authored settlement, for the planets and major moons only — see data/settledWorlds.ts.
+   * Mutually exclusive with `habitat` in practice: a body either gets a procedural habitat roll
+   * (minor planets and minor moons) or an authored population, never both.
+   */
+  settlement?: SettledWorld;
 }
 
 /**
@@ -132,5 +139,6 @@ export function toInspectable(object: CelestialObject): InspectableObject {
     shapeType: object.shapeType,
     physical: object.physical,
     orbit: object.elements,
+    settlement: settledWorldFor(object.id),
   };
 }

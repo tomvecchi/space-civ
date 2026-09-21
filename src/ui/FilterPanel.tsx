@@ -7,6 +7,17 @@ import {
   MINOR_PLANET_CATEGORY_LABEL,
   MINOR_PLANET_CATEGORY_ORDER,
 } from '../data/minorPlanetClassification';
+import {
+  COLOR_MODE_LABEL,
+  COLOR_MODE_ORDER,
+  HABITAT_GROUP_COLOR,
+  HABITAT_GROUP_LABEL,
+  HABITAT_GROUP_ORDER,
+  POPULATION_EMPTY_COLOR,
+  POPULATION_RAMP,
+  SIZE_RAMP,
+  type MinorPlanetColorMode,
+} from '../data/minorPlanetColorModes';
 import { useDebouncedCallback } from './hooks/useDebouncedCallback';
 import { useAppStore } from './store';
 
@@ -62,8 +73,48 @@ function fromSliderStep(step: number, minKm: number, maxKm: number): number {
  * the renderer directly. Adding a new filter dimension later means adding a field to
  * MinorPlanetFilterState, a control here, and a check in MinorPlanetField.applyFilters.
  */
+/**
+ * The legend for whichever quantity colour currently encodes. Only shown for the modes the existing
+ * controls don't already explain: in Region mode the category checkboxes below carry their own
+ * swatches and are the legend, so a second one would just be duplication.
+ */
+function ColorLegend({ mode }: { mode: MinorPlanetColorMode }) {
+  if (mode === 'category') return null;
+  if (mode === 'habitat') {
+    return (
+      <ul className="map-canvas__legend-swatches">
+        {HABITAT_GROUP_ORDER.map((group) => (
+          <li key={group}>
+            <span className="map-canvas__legend-swatch" style={{ backgroundColor: hexColor(HABITAT_GROUP_COLOR[group]) }} />
+            {HABITAT_GROUP_LABEL[group]}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  const ramp = mode === 'size' ? SIZE_RAMP : POPULATION_RAMP;
+  return (
+    <div className="map-canvas__legend-ramp">
+      <div className="map-canvas__legend-ramp-bar" aria-hidden="true">
+        {mode === 'population' && (
+          <span className="map-canvas__legend-ramp-step" style={{ backgroundColor: POPULATION_EMPTY_COLOR }} />
+        )}
+        {ramp.map((step) => (
+          <span key={step} className="map-canvas__legend-ramp-step" style={{ backgroundColor: step }} />
+        ))}
+      </div>
+      <div className="map-canvas__legend-ramp-labels">
+        <span>{mode === 'size' ? '200 m' : 'none'}</span>
+        <span>{mode === 'size' ? '200 km' : '10 B'}</span>
+      </div>
+    </div>
+  );
+}
+
 export function FilterPanel() {
   const filters = useAppStore((state) => state.minorPlanetFilters);
+  const colorMode = useAppStore((state) => state.minorPlanetColorMode);
+  const setColorMode = useAppStore((state) => state.setMinorPlanetColorMode);
   const diameterBoundsKm = useAppStore((state) => state.minorPlanetDiameterBoundsKm);
   const totalCount = useAppStore((state) => state.minorPlanetTotalCount);
   const visibleCount = useAppStore((state) => state.minorPlanetVisibleCount);
@@ -171,6 +222,25 @@ export function FilterPanel() {
           commitNameQuery(event.target.value);
         }}
       />
+
+      <div className="map-canvas__filters-section">
+        <h4>Colour by</h4>
+        <div className="map-canvas__color-modes" role="radiogroup" aria-label="Colour the map by">
+          {COLOR_MODE_ORDER.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={colorMode === mode}
+              className="map-canvas__color-mode"
+              onClick={() => setColorMode(mode)}
+            >
+              {COLOR_MODE_LABEL[mode]}
+            </button>
+          ))}
+        </div>
+        <ColorLegend mode={colorMode} />
+      </div>
 
       <div className="map-canvas__filters-section">
         <h4>Category</h4>

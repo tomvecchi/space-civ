@@ -3,6 +3,7 @@ import type { CelestialObject, InspectableObject, MinorMoonRecord } from '../dat
 import { addVectorsAU, type Vector3AU } from '../orbital-mechanics/coordinates';
 import type { OrbitalElements } from '../orbital-mechanics/elements';
 import { computePosition } from '../orbital-mechanics/kepler';
+import { minorMoonHabitat } from '../data/minorMoonHabitat';
 import { toSceneVectorRelative } from './coordinateFrame';
 import { makeSoftPointTexture } from './markers';
 import { PLANET_COLORS } from './planetColors';
@@ -55,13 +56,17 @@ export class MinorMoonField {
   private count: number;
   private absolutePositionsAU: Float64Array;
   private parentPositionAUById = new Map<string, Vector3AU>();
+  /** The parent planet's *heliocentric* elements, kept alongside its position because a moon's habitat is decided by where its planet is, not by its own orbit around that planet — see getInspectableAt. */
+  private parentElementsById = new Map<string, OrbitalElements>();
 
   constructor(records: MinorMoonRecord[], planets: CelestialObject[], targetEpochJD: number, pixelRatio: number) {
     this.records = records;
     this.count = records.length;
 
     for (const planet of planets) {
-      if (!planet.parentId) this.parentPositionAUById.set(planet.id, computePosition(planet.elements, targetEpochJD));
+      if (planet.parentId) continue;
+      this.parentPositionAUById.set(planet.id, computePosition(planet.elements, targetEpochJD));
+      this.parentElementsById.set(planet.id, planet.elements);
     }
 
     this.absolutePositionsAU = new Float64Array(this.count * 3);
@@ -155,17 +160,26 @@ export class MinorMoonField {
 
   getInspectableAt(index: number): InspectableObject {
     const record = this.records[index];
+    // Keyed off the parent planet's heliocentric orbit, not the moon's own — see minorMoonHabitat.
+    const parent = this.parentElementsById.get(record.parentId);
+    const habitat = parent ? minorMoonHabitat(record.name, record.radiusKm, parent) : undefined;
     return {
       id: `${MINOR_MOON_ID_PREFIX}${index}`,
       name: record.name,
       kind: 'moon',
       // 'irregular': treated the same as a minor planet — a real deformed, cratered shape (see
-      // AsteroidGeometry.ts), not a plain sphere. No real spectral-classification concept applies
-      // to a moon, so `physical.spectralType` stays unset — ShapeFactory/SelectedBodySphere default
-      // that case to an icy composition (see DEFAULT_ICY_SPECTRAL_TYPE).
+      // AsteroidGeometry.ts), not a plain sphere. `physical.spectralType` carries the same
+      // procedural classification the habitat roll used, so the inspector and the rendered shape
+      // agree on what the body is made of rather than the shape falling back to generic ice.
       shapeType: 'irregular',
-      physical: { radiusKm: record.radiusKm, diameterSource: record.diameterSource },
+      physical: {
+        radiusKm: record.radiusKm,
+        diameterSource: record.diameterSource,
+        spectralType: habitat?.composition.spectralType,
+        spectralTypeSource: habitat ? 'estimated' : undefined,
+      },
       orbit: record.elements,
+      habitat,
     };
   }
 }

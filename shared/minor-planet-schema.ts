@@ -57,3 +57,28 @@ export function decodeRecord(buffer: Float32Array, offset: number): MinorPlanetR
     albedo: albedoRaw < 0 ? null : albedoRaw,
   };
 }
+
+/**
+ * Per-object population, quantised to one byte for the map's "colour by population" mode.
+ *
+ * Population needs the full `habitatMetrics` solve, which is ~20 s over the whole dataset — far too
+ * slow to do at load, and the same reason the habitat *type* ships as a byte per object. Only the
+ * *rank* matters for a colour ramp, so a byte is ample: 0 is reserved for "nobody lives here", and
+ * 1–255 spans eight decades of log population, about 3% per step.
+ */
+export const POPULATION_BYTE_LOG_MIN = 2;
+export const POPULATION_BYTE_LOG_MAX = 10;
+
+export function encodePopulationByte(population: number): number {
+  if (population <= 0) return 0;
+  const fraction =
+    (Math.log10(population) - POPULATION_BYTE_LOG_MIN) / (POPULATION_BYTE_LOG_MAX - POPULATION_BYTE_LOG_MIN);
+  return Math.min(Math.max(Math.round(fraction * 254) + 1, 1), 255);
+}
+
+/** Inverse of the above, for labelling the legend's ramp. Returns 0 for an uninhabited body. */
+export function decodePopulation(byte: number): number {
+  if (byte === 0) return 0;
+  const fraction = (byte - 1) / 254;
+  return 10 ** (POPULATION_BYTE_LOG_MIN + fraction * (POPULATION_BYTE_LOG_MAX - POPULATION_BYTE_LOG_MIN));
+}

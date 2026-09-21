@@ -12,13 +12,27 @@ import { OrdinalBar, type OrdinalBand } from './charts/OrdinalBar';
  * by the same numbers in text so nothing depends on reading a colour.
  */
 
-/** Categorical slots 1–3 of the dataviz reference palette, dark steps. Three slots is the documented all-pairs-safe cap, and this chart has exactly three populated segments. */
+/**
+ * Categorical slots of the dataviz reference palette, dark steps, in the order the chart draws
+ * them. Validated as a four-hue set against this surface: worst adjacent CVD ΔE 9.4, worst
+ * normal-vision ΔE 24.6, all four clear of 3:1 contrast.
+ */
 const FAMILY_COLOR: Record<string, string> = {
   rotating: '#3987e5',
   zeroG: '#d95926',
   tented: '#199e70',
+  planetary: '#9085e9',
   uninhabited: '#5b6170',
 };
+
+/**
+ * Region colours. The six dynamical classes reuse the map's own hues so a reader moving between the
+ * two views keeps the same associations; "Planets & moons" takes the palette's aqua slot, which is
+ * unused there. Validated as a seven-hue set here: the only flag is the pre-existing MBO↔NEO pair
+ * at ΔE 6.9, which sits in the band that is legal with secondary encoding — and every slice below
+ * is labelled by name and value in the legend.
+ */
+const PLANETARY_REGION_COLOR = '#199e70';
 
 /** Blue sequential ramp, dark-surface steps, monotone lightness ascending with settlement size. */
 const SETTLEMENT_COLOR = ['#1c5cab', '#3987e5', '#6da7ec', '#9ec5f4', '#cde2fb'];
@@ -87,11 +101,14 @@ export function StatisticsPage() {
   if (error) return <div className="statistics statistics--message">Failed to load statistics: {error}</div>;
   if (!statistics) return <div className="statistics statistics--message">Loading census…</div>;
 
+  const regionColor = (key: string) =>
+    key === 'planetary' ? PLANETARY_REGION_COLOR : hex(MINOR_PLANET_CATEGORY_COLOR[key as MinorPlanetCategory]);
+
   const regionSegments: DonutSegment[] = statistics.byRegion.map((bucket) => ({
     key: bucket.key,
     label: bucket.label,
     value: bucket.population,
-    color: hex(MINOR_PLANET_CATEGORY_COLOR[bucket.key as MinorPlanetCategory]),
+    color: regionColor(bucket.key),
   }));
 
   // The uninhabited group holds no residents, so it would be a zero-width slice — it belongs in the
@@ -125,11 +142,11 @@ export function StatisticsPage() {
   return (
     <div className="statistics">
       <header className="statistics__header">
-        <h1>Census of the settled solar system</h1>
+        <h1>Census of the settled solar system, {statistics.epochLabel.slice(0, 4)}</h1>
         <p>
-          Every catalogued minor planet, with the habitat the generator placed on it. The headline
+          Every catalogued minor planet with the habitat the generator placed on it, plus the planets and moons. The headline
           population allows for bodies surveys haven&rsquo;t found yet; every chart below counts only
-          catalogued objects. Generated {statistics.generatedAt}.
+          catalogued objects.
         </p>
       </header>
 
@@ -141,8 +158,8 @@ export function StatisticsPage() {
         />
         <Stat
           value={formatCount(statistics.totalObjects)}
-          label="Objects catalogued"
-          note={`of an estimated ${formatEstimate(statistics.completeness.estimatedObjects)} over 100 m`}
+          label="Bodies catalogued"
+          note={`minor planets, planets and moons, of an estimated ${formatEstimate(statistics.completeness.estimatedObjects)} over 100 m`}
         />
         <Stat
           value={formatCount(statistics.inhabitedObjects)}
@@ -160,8 +177,9 @@ export function StatisticsPage() {
         <article className="statistics__panel">
           <h2>Population by region</h2>
           <p className="statistics__caption">
-            Where people live, by dynamical class. The main belt holds the overwhelming majority — it has both the
-            objects and the accessibility.
+            Where people live. The main belt holds the overwhelming majority — it has both the objects and the
+            accessibility — but the planets and their moons, 462 bodies against a million and a half, still carry
+            a tenth of everyone between them.
           </p>
           <Donut
             segments={regionSegments}
@@ -175,7 +193,8 @@ export function StatisticsPage() {
           <h2>Population by habitat family</h2>
           <p className="statistics__caption">
             Rotating and zero-g habitats are held at a roughly even split by <em>count</em>, but zero-g is far more
-            mass-efficient per resident, so it carries most of the population.
+            mass-efficient per resident, so it carries most of the population. Planets and major moons have no habitat
+            geometry at all — their populations are hand-authored rather than derived.
           </p>
           <Donut
             segments={familySegments}
@@ -235,11 +254,7 @@ export function StatisticsPage() {
             {statistics.completeness.buckets.map((bucket) => (
               <tr key={bucket.key}>
                 <th scope="row">
-                  <span
-                    className="chart__swatch"
-                    style={{ background: hex(MINOR_PLANET_CATEGORY_COLOR[bucket.key as MinorPlanetCategory]) }}
-                    aria-hidden="true"
-                  />
+                  <span className="chart__swatch" style={{ background: regionColor(bucket.key) }} aria-hidden="true" />
                   {bucket.label}
                 </th>
                 <td>{formatCount(bucket.catalogued)}</td>
@@ -297,7 +312,16 @@ export function StatisticsPage() {
           </tbody>
         </table>
         <p className="statistics__footnote">
-          Largest single habitat: <strong>{statistics.largestHabitat.name}</strong> —{' '}
+          Dated {statistics.epochLabel.slice(0, 4)}, the same epoch the map&rsquo;s orbits are drawn at. Taking
+          colonisation as beginning around 2100 and reaching ~10<sup>7</sup> people off-world by 2200, this
+          population is 21.4 doublings away — 749 years at 2% annual growth, the highest rate any real
+          population has sustained for a century. Nothing physical stands in the way: it consumes under 1% of
+          the main belt and two ten-billionths of the Sun&rsquo;s output. The limit is how fast people can be
+          born. Figures regenerated {statistics.generatedAt}.
+        </p>
+        <p className="statistics__footnote">
+          Largest single <em>habitat</em> — planets and major moons are excluded, since a trillion residents spread
+          across millions of separate bubbles is not one structure: <strong>{statistics.largestHabitat.name}</strong> —{' '}
           {statistics.largestHabitat.typeLabel.toLowerCase()} on a{' '}
           {statistics.largestHabitat.diameterKm.toFixed(1)} km host, {formatPopulation(statistics.largestHabitat.population)}{' '}
           residents.

@@ -215,6 +215,18 @@ export function InspectorSidebar() {
               </dl>
             </>
           )}
+          {selected.settlement && (
+            <>
+              <h3>Settlement</h3>
+              <dl>
+                <dt>Residents</dt>
+                <dd>{formatPopulation(selected.settlement.population)}</dd>
+              </dl>
+              {selected.settlement.note && (
+                <p className="inspector-sidebar__settlement-note">{selected.settlement.note}</p>
+              )}
+            </>
+          )}
           {selected.habitat && (
             <>
               <h3>Habitat</h3>

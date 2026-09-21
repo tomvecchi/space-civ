@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 import type { InspectableObject } from '../data/CelestialObject';
 import type { DecodedMinorPlanets } from '../data/loadMinorPlanets';
+import {
+  HABITAT_GROUP_BY_TYPE_INDEX,
+  HABITAT_GROUP_COLOR,
+  POPULATION_EMPTY_COLOR,
+  POPULATION_RAMP,
+  sampleRamp,
+  SIZE_RAMP,
+  SIZE_RAMP_LOG_MAX,
+  SIZE_RAMP_LOG_MIN,
+  type MinorPlanetColorMode,
+} from '../data/minorPlanetColorModes';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_COLOR, MINOR_PLANET_CATEGORY_ORDER } from '../data/minorPlanetClassification';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { HABITAT_TYPE_ORDER } from '../data/habitatCatalog';
@@ -86,7 +97,7 @@ export class MinorPlanetField {
 
     this.geometry = new THREE.BufferGeometry();
     this.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count * 3), 3));
-    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.buildColorAttribute(), 3));
+    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.buildColorAttribute('category'), 3));
     // Per-point filter pass/fail (1 = shown, 0 = hidden) — see applyFilters and onBeforeCompile
     // below. Starts all-visible so the field renders normally before the filter panel's first change.
     this.geometry.setAttribute('filterMask', new THREE.BufferAttribute(new Float32Array(this.count).fill(1), 1));
@@ -223,18 +234,60 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
     return this.diameterRangeKm;
   }
 
-  /** One-time per-point color buffer from each object's dynamical category — never rewritten afterward since categories don't change. */
-  private buildColorAttribute(): Float32Array {
+  /**
+   * Repaints the point cloud to encode a different quantity. O(count) and allocation-free after the
+   * first call — it rewrites the existing buffer in place rather than building a new attribute, so
+   * switching modes on 1.5M points costs one array pass and one upload, not a reallocation.
+   */
+  setColorMode(mode: MinorPlanetColorMode): void {
+    const attribute = this.geometry.getAttribute('color') as THREE.BufferAttribute;
+    this.writeColors(attribute.array as Float32Array, mode);
+    attribute.needsUpdate = true;
+  }
+
+  private buildColorAttribute(mode: MinorPlanetColorMode): Float32Array {
     const array = new Float32Array(this.count * 3);
-    const tmpColor = new THREE.Color();
-    for (let i = 0; i < this.count; i++) {
-      const category = MINOR_PLANET_CATEGORY_ORDER[this.categoryIndexByPoint[i]];
-      tmpColor.setHex(MINOR_PLANET_CATEGORY_COLOR[category]);
-      array[i * 3] = tmpColor.r;
-      array[i * 3 + 1] = tmpColor.g;
-      array[i * 3 + 2] = tmpColor.b;
-    }
+    this.writeColors(array, mode);
     return array;
+  }
+
+  /**
+   * Per-point RGB for one colour mode.
+   *
+   * The two sequential modes read *precomputed* bytes rather than deriving anything: population is
+   * a byte per object from the data pipeline (deriving it here would mean a ~20 s solve on the main
+   * thread), and diameter is positioned on a log scale because the dataset is so bottom-weighted
+   * that a linear ramp paints all but a fraction of a percent with the single darkest step.
+   */
+  private writeColors(array: Float32Array, mode: MinorPlanetColorMode): void {
+    const tmpColor = new THREE.Color();
+    const emptyColor = new THREE.Color(POPULATION_EMPTY_COLOR);
+    const logSpan = SIZE_RAMP_LOG_MAX - SIZE_RAMP_LOG_MIN;
+    for (let i = 0; i < this.count; i++) {
+      let r: number;
+      let g: number;
+      let b: number;
+      if (mode === 'category') {
+        tmpColor.setHex(MINOR_PLANET_CATEGORY_COLOR[MINOR_PLANET_CATEGORY_ORDER[this.categoryIndexByPoint[i]]]);
+        ({ r, g, b } = tmpColor);
+      } else if (mode === 'habitat') {
+        tmpColor.setHex(HABITAT_GROUP_COLOR[HABITAT_GROUP_BY_TYPE_INDEX[this.decoded.habitatTypes[i]]]);
+        ({ r, g, b } = tmpColor);
+      } else if (mode === 'size') {
+        const diameterKm = Math.abs(this.decoded.diameterKmSigned[i]);
+        const fraction = (Math.log10(Math.max(diameterKm, 1e-6)) - SIZE_RAMP_LOG_MIN) / logSpan;
+        [r, g, b] = sampleRamp(SIZE_RAMP, fraction);
+      } else {
+        const byte = this.decoded.populations[i];
+        // Reserved 0: nobody lives here, which is a different statement from "few people do" and
+        // must not be the ramp's dark end — that step belongs to the genuinely sparse.
+        if (byte === 0) ({ r, g, b } = emptyColor);
+        else [r, g, b] = sampleRamp(POPULATION_RAMP, (byte - 1) / 254);
+      }
+      array[i * 3] = r;
+      array[i * 3 + 1] = g;
+      array[i * 3 + 2] = b;
+    }
   }
 
   /**

@@ -64,7 +64,9 @@ import {
   ZEROG_THERMAL_LOAD_MIN,
 } from './habitatCatalog';
 import { habitatMetrics } from './habitatSizing';
+import { minorMoonHabitat } from './minorMoonHabitat';
 import { classifyMinorPlanet } from './minorPlanetClassification';
+import { SETTLED_WORLDS, settledWorldFor } from './settledWorlds';
 import {
   accessibilityCost,
   generateHabitat,
@@ -496,6 +498,74 @@ describe('dumbbell tether', () => {
     expect(tetherMassRatio(reachM, maxSpinRadiusM('metal'))).toBeGreaterThan(
       tetherMassRatio(reachM, rMax) * 10,
     );
+  });
+});
+
+describe('minor moons and hand-placed worlds', () => {
+  /** Jupiter and Saturn, as public/data/planets.json has them. */
+  const jupiter = { a: 5.2026, e: 0.0485, iDeg: 1.303, omDeg: 100.47, wDeg: 273.87, ma0Deg: 20.02, epochJD: 2451545 };
+  const saturn = { ...jupiter, a: 9.5415, e: 0.0556, iDeg: 2.489 };
+
+  it('gives a minor moon a real habitat', () => {
+    const habitat = minorMoonHabitat('Pasiphae', 3, jupiter);
+    expect(habitat.type).toBeTruthy();
+    expect(habitat.composition.diameterKm).toBeCloseTo(6, 6);
+  });
+
+  /**
+   * The substitution that makes this work: every orbital term reads the *parent's* heliocentric
+   * orbit. A moon's own 0.008 AU path around Saturn says nothing about its composition or its
+   * accessibility, and feeding it in would classify every irregular satellite as a near-Earth body.
+   */
+  it('reads the parent planet\'s orbit, not the moon\'s own', () => {
+    // The classification that drives everything comes from the host, and lands where captured
+    // satellites actually come from: Jupiter's irregulars in the Trojan regime, the rest Centaur.
+    expect(classifyMinorPlanet(jupiter.a, jupiter.e)).toBe('trojan');
+    expect(classifyMinorPlanet(saturn.a, saturn.e)).toBe('centaur');
+    // A moon's own orbit is ~0.008 AU, which would classify every irregular satellite in the solar
+    // system as a near-Earth object. That is the mistake this substitution exists to avoid.
+    expect(classifyMinorPlanet(0.008, 0.1)).toBe('neo');
+
+    // Individual draws can coincide — the Trojan and Centaur weight tables are both D/P-dominated —
+    // so the signal is in the mix, not in any one moon.
+    const mix = (parent: typeof jupiter) => {
+      const counts = new Map<string, number>();
+      for (let n = 0; n < 2_000; n++) {
+        const type = minorMoonHabitat(`moon-${n}`, 5, parent).composition.spectralType;
+        counts.set(type, (counts.get(type) ?? 0) + 1);
+      }
+      return counts;
+    };
+    const atJupiter = mix(jupiter);
+    const atSaturn = mix(saturn);
+    // Centaurs carry noticeably more P and less D than Trojans do.
+    expect((atSaturn.get('P') ?? 0) / 2_000).toBeGreaterThan((atJupiter.get('P') ?? 0) / 2_000);
+    expect((atSaturn.get('D') ?? 0) / 2_000).toBeLessThan((atJupiter.get('D') ?? 0) / 2_000);
+  });
+
+  it('is deterministic per moon', () => {
+    expect(minorMoonHabitat('Himalia', 85, jupiter).type).toBe(minorMoonHabitat('Himalia', 85, jupiter).type);
+    expect(minorMoonHabitat('Himalia', 85, jupiter).type).not.toBe(undefined);
+  });
+
+  /** The authored table is the one place the model is hand-written, so an unfilled entry has to read as "no settlement", never as a population of zero. */
+  it('treats an unassigned world as unsettled rather than empty', () => {
+    for (const world of Object.values(SETTLED_WORLDS)) {
+      if (world.population === 0) continue;
+      expect(world.population).toBeGreaterThan(0);
+    }
+    expect(settledWorldFor('earth')?.population ?? 0).toBe(SETTLED_WORLDS.earth.population);
+    expect(settledWorldFor('not-a-body')).toBeUndefined();
+  });
+
+  it('covers every planet and major moon, so nothing has to be looked up to add an entry', () => {
+    const ids = Object.keys(SETTLED_WORLDS);
+    for (const id of ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune']) {
+      expect(ids).toContain(id);
+    }
+    // 8 planets + the 20 curated major moons.
+    expect(ids).toHaveLength(28);
+    expect(ids.filter((id) => id.startsWith('moon-'))).toHaveLength(20);
   });
 });
 

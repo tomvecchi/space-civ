@@ -34,6 +34,8 @@ export interface Completeness {
 export interface Statistics {
   /** ISO date the file was generated, so a stale page can say so rather than quietly misreport. */
   generatedAt: string;
+  /** The simulation's in-fiction date, read from public/data/epoch.json — the same epoch the map's orbits are drawn at. */
+  epochLabel: string;
   totalObjects: number;
   /** Objects with at least one resident — excludes mining, industrial and undeveloped bodies. */
   inhabitedObjects: number;

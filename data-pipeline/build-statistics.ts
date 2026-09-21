@@ -8,7 +8,10 @@ import {
   MINOR_PLANET_CATEGORY_ORDER,
   type MinorPlanetCategory,
 } from '../src/data/minorPlanetClassification';
+import type { CelestialObject, MinorMoonRecord } from '../src/data/CelestialObject';
+import { minorMoonHabitat } from '../src/data/minorMoonHabitat';
 import { generateHabitat } from '../src/data/proceduralHabitat';
+import { SETTLED_WORLDS } from '../src/data/settledWorlds';
 import { generateSpectralType, normalizeSpectralType } from '../src/data/proceduralSpectralType';
 
 /**
@@ -94,6 +97,27 @@ const COMPLETENESS: Record<
 /** Diameter bands the debiasing works in, lower edges in km. Nothing below EXTRAPOLATION_FLOOR_KM is extrapolated — a body that small holds no one. */
 const DIAMETER_EDGES_KM = [0, EXTRAPOLATION_FLOOR_KM, 0.2, 0.5, 1, 2, 5, 10, 30, 100, 300, Infinity];
 
+/**
+ * Planets, major moons and minor moons, gathered into one location category.
+ *
+ * Not a dynamical class like the others — it cuts across all of them — but it is the one a reader
+ * actually wants: "how many people live on worlds" against "how many live on small bodies". The
+ * three populations inside it are settled three different ways:
+ *  - **Planets and major moons** carry hand-authored populations (src/data/settledWorlds.ts), the
+ *    only numbers in the model that aren't derived. They have no habitat *type*, so they get their
+ *    own family and type row rather than being forced into one.
+ *  - **Minor moons** are captured asteroids and take ordinary habitat rolls, so they land in the
+ *    real families and types alongside the minor planets.
+ */
+const PLANETARY = {
+  regionKey: 'planetary',
+  regionLabel: 'Planets & moons',
+  familyKey: 'planetary',
+  familyLabel: 'Planets & major moons (hand-placed)',
+  typeKey: 'planetary',
+  typeLabel: 'Planet or major moon',
+} as const;
+
 function emptyBucket(key: string, label: string): StatisticsBucket {
   return { key, label, objects: 0, population: 0 };
 }
@@ -106,6 +130,8 @@ function main(): void {
     readFileSync('public/data/minor-planets-spectral-types.json', 'utf8'),
   );
   const objectCount = floats.length / MINOR_PLANET_STRIDE_FLOATS;
+  // The narrative date, taken from the same file the map reads so the two can't disagree.
+  const epochLabel: string = JSON.parse(readFileSync('public/data/epoch.json', 'utf8')).label;
 
   const byRegion = new Map<MinorPlanetCategory, StatisticsBucket>(
     MINOR_PLANET_CATEGORY_ORDER.map((key) => [key, emptyBucket(key, MINOR_PLANET_CATEGORY_LABEL[key])]),
@@ -183,6 +209,61 @@ function main(): void {
     }
   }
 
+  // --- planets, moons and minor moons ----------------------------------------
+  const planets: CelestialObject[] = JSON.parse(readFileSync('public/data/planets.json', 'utf8'));
+  const majorMoons: CelestialObject[] = JSON.parse(readFileSync('public/data/moons.json', 'utf8'));
+  const minorMoons: MinorMoonRecord[] = JSON.parse(readFileSync('public/data/minor-moons.json', 'utf8'));
+  const planetElementsById = new Map(planets.filter((body) => !body.parentId).map((body) => [body.id, body.elements]));
+
+  const planetaryRegion = emptyBucket(PLANETARY.regionKey, PLANETARY.regionLabel);
+  const planetaryFamily = emptyBucket(PLANETARY.familyKey, PLANETARY.familyLabel);
+  const planetaryType = { ...emptyBucket(PLANETARY.typeKey, PLANETARY.typeLabel), familyKey: PLANETARY.familyKey };
+
+  /** Adds one non-minor-planet body to every total it belongs in. */
+  function addPlanetaryBody(population: number, family: StatisticsBucket, type: StatisticsBucket): void {
+    planetaryRegion.objects++;
+    planetaryRegion.population += population;
+    family.objects++;
+    family.population += population;
+    type.objects++;
+    type.population += population;
+    totalPopulation += population;
+    if (population <= 0) return;
+    inhabitedObjects++;
+    inhabitedPopulations.push(population);
+    const band = SETTLEMENT_BANDS.filter((candidate) => population >= candidate.min).at(-1)!;
+    const bucket = bySettlementSize.get(band.key)!;
+    bucket.objects++;
+    bucket.population += population;
+  }
+
+  // Hand-authored worlds. Deliberately excluded from `largestHabitat`: Saturn's trillion residents
+  // are millions of separate bubble habitats, not one structure, so it would answer a different
+  // question than the row is asking.
+  for (const body of [...planets, ...majorMoons]) {
+    addPlanetaryBody(SETTLED_WORLDS[body.id]?.population ?? 0, planetaryFamily, planetaryType);
+  }
+
+  // Minor moons take real habitat rolls, so they land in the real families and types.
+  for (const moon of minorMoons) {
+    const parent = planetElementsById.get(moon.parentId);
+    if (!parent) continue;
+    const habitat = minorMoonHabitat(moon.name, moon.radiusKm, parent);
+    const population = habitat.metrics.population ?? 0;
+    const familyKey = FAMILY_GROUPS.find((group) => group.holds(habitat.type))!.key;
+    let type = byType.get(habitat.type);
+    if (!type) {
+      type = { ...emptyBucket(habitat.type, HABITAT_LABEL[habitat.type]), familyKey };
+      byType.set(habitat.type, type);
+    }
+    addPlanetaryBody(population, byFamily.get(familyKey)!, type);
+    if (population > largest.population) {
+      largest = { name: moon.name, typeLabel: HABITAT_LABEL[habitat.type], population, diameterKm: moon.radiusKm * 2 };
+    }
+  }
+
+  const planetaryObjects = planets.length + majorMoons.length + minorMoons.length;
+
   // --- debias ---------------------------------------------------------------
   const completenessBuckets: CompletenessBucket[] = [];
   let estimatedObjects = 0;
@@ -232,18 +313,35 @@ function main(): void {
     });
   }
 
+  // Complete by construction for planets and major moons; minor moons are not (surveys keep finding
+  // more irregular satellites), but they are not debiased either — the same reasoning as the outer
+  // system, and at 0.2% of the population it would not move anything.
+  completenessBuckets.unshift({
+    key: PLANETARY.regionKey,
+    label: PLANETARY.regionLabel,
+    catalogued: planetaryObjects,
+    estimatedObjects: planetaryObjects,
+    populationDebiased: false,
+    source: 'every planet and major moon is known; minor moons are not debiased',
+  });
+  estimatedObjects += planetaryObjects;
+  estimatedPopulation += planetaryRegion.population;
+
   inhabitedPopulations.sort((left, right) => left - right);
   const statistics: Statistics = {
     generatedAt: new Date().toISOString().slice(0, 10),
-    totalObjects: objectCount,
+    epochLabel,
+    totalObjects: objectCount + planetaryObjects,
     inhabitedObjects,
     totalPopulation,
     medianInhabitedPopulation: inhabitedPopulations[Math.floor(inhabitedPopulations.length / 2)] ?? 0,
     largestHabitat: largest,
-    byRegion: MINOR_PLANET_CATEGORY_ORDER.map((key) => byRegion.get(key)!),
-    byFamily: FAMILY_GROUPS.map((group) => byFamily.get(group.key)!),
+    // Planetary first: it is the one category that isn't a distance band, and the small-body
+    // classes below it then run inward to outward.
+    byRegion: [planetaryRegion, ...MINOR_PLANET_CATEGORY_ORDER.map((key) => byRegion.get(key)!)],
+    byFamily: [...FAMILY_GROUPS.map((group) => byFamily.get(group.key)!), planetaryFamily],
     bySettlementSize: SETTLEMENT_BANDS.map((band) => bySettlementSize.get(band.key)!),
-    byType: [...byType.values()].sort((left, right) => right.population - left.population),
+    byType: [...byType.values(), planetaryType].sort((left, right) => right.population - left.population),
     completeness: { buckets: completenessBuckets, estimatedObjects, estimatedPopulation },
   };
 

@@ -5,6 +5,21 @@ The catalogue of what an object can be. [distribution.md](distribution.md) decid
 Two setting-level decisions that the rest of this list depends on:
 
 * **Population density is drawn per habitat, not per type.** Every rotating design samples its interior density over 500–30,000 residents/km², so a given torus may be an arcology and a given O'Neill cylinder near-empty parkland. The zero-g types do the equivalent on the axis that actually rations them — heat, not floor — drawing a thermal load of 0.1× to 2× the limit a plain sphere can radiate unaided, with anything above 1× running on dedicated external radiator arrays. The densities quoted in the entries below are therefore the *character each design was originally proposed with*, not a rule the generator applies: geometry decides how much room there is, and the draw decides how full it gets.
+* **Minor moons get the same rolls as asteroids, because that is what they are.** The gas giants'
+  irregular satellites are captured Centaurs and Trojans, so each of the 434 of them takes an
+  ordinary habitat roll — with every orbital term read from the **parent planet's** heliocentric
+  orbit rather than the moon's own path around it. A 6 km rock at Saturn is compositionally and
+  logistically a body at 9.5 AU; its 0.008 AU orbit says nothing about either, and feeding it in
+  would classify every irregular satellite in the solar system as a near-Earth object. It also puts
+  Jupiter's irregulars in the Trojan spectral regime and the rest in the Centaur one, which is
+  exactly where captured satellites come from. 375 of the 434 come out inhabited, ~31 B residents.
+  See `src/data/minorMoonHabitat.ts`.
+
+* **The planets and major moons are hand-placed, not rolled.** Twenty-eight bodies people actually
+  have opinions about, in `src/data/settledWorlds.ts` — the one authored table in the model. An
+  entry left at zero reads as unsettled rather than as a population of zero, so it can be filled in
+  a few worlds at a time.
+
 * **Every inhabited habitat reports its energy use**: 5 kW per resident (which covers growing their
   food — ~3 kW of it) plus 1.82 W/m² of ambient lighting on the floor, for the types that don't get
   their light through windows. The lighting is sized for comfort, around 500 lux, rather than

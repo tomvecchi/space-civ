@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { InspectableObject } from '../data/CelestialObject';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { createDefaultMinorPlanetFilters, DEFAULT_MIN_DIAMETER_KM } from '../data/minorPlanetFilters';
+import type { MinorPlanetColorMode } from '../data/minorPlanetColorModes';
 
 /** Which top-level view is showing. The map stays mounted underneath the statistics page rather than unmounting — rebuilding MapScene means re-loading and re-decoding the whole 1.5M-object dataset. */
 export type AppView = 'map' | 'statistics';
@@ -12,6 +13,10 @@ interface AppState {
 
   selected: InspectableObject | null;
   select: (object: InspectableObject | null) => void;
+
+  /** What the point cloud encodes with colour. Separate from the filters: changing it repaints every point but hides nothing, so MapScene reacts to it on its own subscription rather than through the (much heavier) filter path. */
+  minorPlanetColorMode: MinorPlanetColorMode;
+  setMinorPlanetColorMode: (mode: MinorPlanetColorMode) => void;
 
   minorPlanetFilters: MinorPlanetFilterState;
   /** [min, max] km across the loaded dataset, or null before minor planets finish loading — sizes the size-range filter's slider bounds. */
@@ -55,6 +60,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   selected: null,
   select: (object) => set({ selected: object }),
+
+  minorPlanetColorMode: 'category',
+  setMinorPlanetColorMode: (mode) => set({ minorPlanetColorMode: mode }),
 
   minorPlanetFilters: createDefaultMinorPlanetFilters(),
   minorPlanetDiameterBoundsKm: null,
