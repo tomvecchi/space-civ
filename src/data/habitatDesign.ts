@@ -1,0 +1,234 @@
+import type { HabitatType } from './habitatCatalog';
+
+/**
+ * The structured description of one habitat — what it is, in numbers.
+ *
+ * This is the layer between "how a habitat came to be" and "how it is shown". There are two ways to
+ * arrive at a record and exactly one way to read one:
+ *
+ *   procedural (habitatSizing.habitatDesign)  ─┐
+ *                                              ├─→ HabitatDesign ─→ habitatRows() ─→ inspector
+ *   authored (data-pipeline/synthetic-bodies)  ─┘                 └─→ (later) habitat meshes
+ *
+ * Before this existed, the sizing pass computed a dozen numerics per habitat and immediately
+ * formatted each into a display string, keeping only the population. That left nowhere for a
+ * hand-authored object to plug in except at the very end, as strings — so authored habitats ended
+ * up with an ad-hoc subset of the rows a generated one of the same type shows. Keeping the numbers
+ * fixes that by construction: nothing downstream reads anything but this record, so there is no
+ * longer a shape an authored habitat can take that a generated one can't, or vice versa.
+ *
+ * Two conventions keep the display layer free of physics, and are worth preserving:
+ *
+ *  - **An optional field's presence is its row's visibility condition.** `levelCount` is set iff
+ *    stacking was on the table for this type and radius; `metalYieldKg` iff the host actually
+ *    yields metal. `habitatRows` checks presence and never re-evaluates the predicate.
+ *  - **Anything reconstructible from stored fields is derived when rendering, never stored.** The
+ *    array span is √panelArea; the zero-g density is volume over population; the energy draw is a
+ *    function of type, population and floor area. Storing them would let an authored record
+ *    contradict itself, which is the whole failure mode this record exists to prevent.
+ */
+export interface HabitatDesign {
+  /** Must agree with `geometry.kind` — see {@link GEOMETRY_KIND_FOR_TYPE}. */
+  type: HabitatType;
+  /** Residents. Absent for the uninhabited vocations (solar arrays, mining) and undeveloped rock. */
+  population?: number;
+  /**
+   * Floor area the habitat has to light, m². Set by every type that has a floor; deliberately
+   * absent for the weightless types (Millennial Sphere, Asteroid Caves), which have no landscape to
+   * illuminate — that cost is already inside POWER_PER_RESIDENT_W. Rendered as "Habitable area",
+   * or "Enclosed area" for the tented types.
+   */
+  habitableAreaM2?: number;
+  /**
+   * What the structure is built of, as displayed. The one genuinely non-numeric field: it is a
+   * material *name* (see STRUCTURAL_MATERIAL, and the terrarium's raw-rock variants), not something
+   * recoverable from the geometry once the host's composition is out of the picture.
+   */
+  structuralMaterial?: string;
+  /** Which constraint actually bound this design — the row that reads as the block's conclusion. */
+  limitingFactor?: LimitingFactor;
+  geometry: HabitatGeometry;
+}
+
+/**
+ * What bound the design. A code rather than a display string so the inspector, the validator and
+ * any future consumer agree on the set — and so the eleven phrasings live in one table.
+ */
+export type LimitingFactor = keyof typeof LIMITING_FACTOR_LABEL;
+
+export const LIMITING_FACTOR_LABEL = {
+  /** The hull reached the radius past which structure outweighs the shielding it carries, leaving host mass unused. */
+  structuralStrength: 'Structural strength',
+  /** The host simply had no more mass to spend. */
+  hostShieldingMass: 'Host shielding mass',
+  /** Running at the limit of what the skin can radiate. */
+  heatRejection: 'Heat rejection',
+  /** Sitting well under the thermal ceiling — a decision about room per resident, not a constraint. */
+  roomPerResident: 'Room per resident',
+  /** The tether ate the budget that would otherwise have bought more sphere. */
+  tetherMass: 'Tether mass',
+  /** Past the crossover where holding the air in costs more than shielding it. */
+  pressureWall: 'Pressure wall',
+  /** A cave system's volume comes from the rubble pile's own void space, not a mass budget. */
+  rubblePileVoidVolume: 'Rubble-pile void volume',
+  /** A tent covers the ground there is, and that is that. */
+  hostSurfaceArea: 'Host surface area',
+  /** Nothing bound it: a full 1 g, with spin to spare. */
+  hostDiameterFullG: 'Host diameter (full 1 g)',
+  /** How hard the raw, unengineered rock can be spun. */
+  rawRockStrength: 'Raw rock strength',
+  /** The 2 rpm comfort ceiling, which binds on the smallest hosts. */
+  spinComfort: 'Spin comfort (2 rpm)',
+} as const;
+
+/**
+ * The nine computational shapes the nineteen habitat types reduce to. Several types share a shape
+ * (the eight rotating geometries differ only by their area coefficients; the two tented types by
+ * how much surface they enclose), which is why the geometry union is keyed on this rather than on
+ * `HabitatType` directly.
+ */
+export type HabitatGeometryKind = HabitatGeometry['kind'];
+
+export type HabitatGeometry =
+  | RotatingDesign
+  | DumbbellDesign
+  | MillennialSphereDesign
+  | CavesDesign
+  | TentedDesign
+  | TerrariumDesign
+  | SolarArrayDesign
+  | MiningDesign
+  | { kind: 'undeveloped' };
+
+/** The eight spin-gravity geometries in ROTATING_GEOMETRY. Masses are complex totals, already multiplied by `hullCount`; per-hull is the total over that count. */
+export interface RotatingDesign {
+  kind: 'rotating';
+  /** 1, or the 2/4/6/8 of an O'Neill complex. Shown only when more than one. */
+  hullCount: number;
+  spinRadiusM: number;
+  /** Present only for the types with a length coefficient — a torus and a disk have no length. */
+  lengthM?: number;
+  spinRateRpm: number;
+  /** Floors including the 1 g surface. Present iff stacking was on the table (a multi-deck type above the minimum radius), so `1` here means "chose not to stack" rather than "couldn't". */
+  levelCount?: number;
+  densityPerKm2: number;
+  shieldingMassKg: number;
+  structuralMassKg: number;
+}
+
+/** Spheres on a spun tether. The spin radius is the tether, not any habitat dimension. */
+export interface DumbbellDesign {
+  kind: 'dumbbell';
+  sphereCount: number;
+  sphereRadiusM: number;
+  /** The sphere's geometric capacity; fewer are fitted out when heat rejection binds first, which is what `habitableAreaM2` reports. */
+  floorsPerSphere: number;
+  spinRadiusM: number;
+  spinRateRpm: number;
+  densityPerKm2: number;
+  shieldingMassKg: number;
+  tetherMassKg: number;
+}
+
+export interface MillennialSphereDesign {
+  kind: 'millennialSphere';
+  radiusM: number;
+  enclosedVolumeM3: number;
+  /** Multiples of what a plain sphere can radiate from its own skin. Shown only when thermally limited. */
+  thermalLoad: number;
+  populationLimitedBy: ZeroGLimit;
+  shieldingMassKg: number;
+  pressureWallMassKg: number;
+}
+
+export interface CavesDesign {
+  kind: 'caves';
+  /** Void fraction of the host rubble pile, 0–1. */
+  macroporosity: number;
+  cavernVolumeM3: number;
+  thermalLoad: number;
+  populationLimitedBy: ZeroGLimit;
+}
+
+/** Whether a weightless habitat's population ran out of sealed volume or of skin to radiate through. */
+export type ZeroGLimit = 'volume' | 'thermal';
+
+export interface TentedDesign {
+  kind: 'tented';
+  /** How much of the host's surface ends up under a membrane, 0–1: a crater field roofs a fraction, a tented asteroid all of it. */
+  enclosedFraction: number;
+  densityPerKm2: number;
+  /** The host body's own surface gravity, m/s² — what residents actually stand in. */
+  surfaceGravityMS2: number;
+}
+
+/** A cylinder hollowed out of a solid monolith and spun up, so its size is the host's and what varies is the gravity inside. */
+export interface TerrariumDesign {
+  kind: 'terrarium';
+  cavityRadiusM: number;
+  cavityLengthM: number;
+  cavityGravityMS2: number;
+  spinRateRpm: number;
+  densityPerKm2: number;
+}
+
+/** Solar datacenters and beamed-energy complexes: the same array, differing in how much of its output stays home as heat. */
+export interface SolarArrayDesign {
+  kind: 'solarArray';
+  panelAreaM2: number;
+  /** At perihelion — the worst case the array has to survive. */
+  panelTemperatureK: number;
+  electricalPowerW: number;
+  radiatorAreaM2: number;
+}
+
+export interface MiningDesign {
+  kind: 'mining';
+  hostMassKg: number;
+  /** Present only when the host actually yields metal; absent rather than zero. */
+  metalYieldKg?: number;
+  waterYieldKg?: number;
+  /** How far through the host the operation has got, 0–1. Always 1 for mining remains. */
+  extractionFraction: number;
+}
+
+/**
+ * Which geometry each type resolves to. Exhaustive over HabitatType by construction, which is what
+ * lets the validator check an authored record's `type` against its `geometry.kind`.
+ */
+export const GEOMETRY_KIND_FOR_TYPE: Record<HabitatType, HabitatGeometryKind> = {
+  dumbbell: 'dumbbell',
+  stanfordTorus: 'rotating',
+  bernalSphere: 'rotating',
+  oneillClassic: 'rotating',
+  kalpana: 'rotating',
+  hempsell: 'rotating',
+  diskworld: 'rotating',
+  robinsonTerrarium: 'terrarium',
+  millennialSphere: 'millennialSphere',
+  tentedCraters: 'tented',
+  tentedAsteroid: 'tented',
+  asteroidCaves: 'caves',
+  solarDatacenter: 'solarArray',
+  beamedEnergyComplex: 'solarArray',
+  miningComplex: 'mining',
+  miningRemains: 'mining',
+  undeveloped: 'undeveloped',
+};
+
+/**
+ * Which limiting factors each geometry can legitimately report. Used by the validator, and worth
+ * having as data rather than scattered through the sizing branches: it is the compact statement of
+ * what can actually bind each design.
+ */
+export const LIMITING_FACTORS_FOR_KIND: Record<HabitatGeometryKind, readonly LimitingFactor[]> = {
+  rotating: ['structuralStrength', 'hostShieldingMass'],
+  dumbbell: ['heatRejection', 'tetherMass', 'hostShieldingMass'],
+  millennialSphere: ['heatRejection', 'roomPerResident', 'pressureWall', 'hostShieldingMass'],
+  caves: ['heatRejection', 'roomPerResident', 'rubblePileVoidVolume'],
+  tented: ['hostSurfaceArea'],
+  terrarium: ['hostDiameterFullG', 'rawRockStrength', 'spinComfort'],
+  solarArray: [],
+  mining: [],
+  undeveloped: [],
+};

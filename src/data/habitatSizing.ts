@@ -6,7 +6,6 @@ import {
   comfortSpinRadiusM,
   DUMBBELL_FLOOR_SPACING_M,
   HABITAT_ATMOSPHERIC_PRESSURE_PA,
-  MILLENNIAL_COMPARTMENT_DEPTH,
   MILLENNIAL_COMPARTMENT_WALL_FACTOR,
   DUMBBELL_TETHER_RADIUS_RATIO,
   DECK_MIN_GRAVITY_FRACTION,
@@ -42,6 +41,7 @@ import {
   type RotatingGeometry,
   type RotatingGeometryType,
 } from './habitatCatalog';
+import type { HabitatDesign, LimitingFactor, ZeroGLimit } from './habitatDesign';
 import { seededRandom } from './proceduralSeed';
 
 /**
@@ -61,37 +61,17 @@ const HABITAT_EMISSIVITY = 0.9;
 /** Reflective-coating absorptance for a habitat shell, per notes/sizing.md's Millennial Sphere section. */
 const HABITAT_ABSORPTANCE = 0.2;
 
-export interface HabitatParameter {
-  label: string;
-  value: string;
-}
-
-export interface HabitatMetrics {
-  /** Residents, for the inhabited types. Undefined for industrial/mining/undeveloped, which have no permanent population. */
-  population?: number;
-  /** Ordered, display-ready rows — the parameter set genuinely differs per type (a cylinder has a length, a datacenter has a panel temperature), so this is assembled per geometry rather than forced into one shared shape. */
-  parameters: HabitatParameter[];
-  /**
-   * Floor area the habitat has to light, m² — set by the types that have a floor at all. The
-   * weightless types (Millennial Sphere, Asteroid Caves) leave it undefined on purpose: there is no
-   * landscape to illuminate, only the packed structure people are actually in, which scales with
-   * the population and so already sits inside POWER_PER_RESIDENT_W.
-   */
-  habitableAreaM2?: number;
-}
-
 /**
- * Every sized type ends its parameter list with this row: which constraint actually decided how
- * big the place is. It's the most interesting single fact about a habitat — a Millennial Sphere
- * past ~450 m is bounded by heat rejection rather than by volume, a metal-tier rotating habitat
- * above ~500 m by `r_max` rather than by its host's mass — and having it in the table, in the same
- * row for every type, makes those populations comparable at a glance.
+ * Every sized type records which constraint actually decided how big the place is. It's the most
+ * interesting single fact about a habitat — a Millennial Sphere past ~450 m is bounded by heat
+ * rejection rather than by volume, a metal-tier rotating habitat above ~500 m by `r_max` rather
+ * than by its host's mass — and having it in the table, in the same row for every type, makes
+ * those populations comparable at a glance.
  *
  * Only the sized types carry one. The industrial and mining types have no size constraint to name:
  * their array area is a construction-practicality assumption (see ARRAY_MASS_FRACTION_OF_HOST),
- * not a limit anything runs into.
+ * not a limit anything runs into. See LimitingFactor in habitatDesign.ts.
  */
-const LIMITING_FACTOR_LABEL = 'Limiting factor';
 
 /**
  * Net radiating capacity of a habitat's own outer surface, W/m² — the `εσT⁴` budget at room
@@ -236,23 +216,6 @@ export function zeroGThermalLoad(identity: string, radiatingAreaM2: number): num
   // The 2x cap is a hard engineering limit, not a preference: past it the external radiator arrays
   // dominate the structure. Only ever reachable now on habitats small enough to sit near occupancy 1.
   return Math.min(load, ZEROG_THERMAL_LOAD_MAX);
-}
-
-/**
- * A plain-language read on a sampled density, so the variety is legible in the inspector rather
- * than being just another number. Absolute bands, not relative to the habitat's size class: what
- * matters is what the place feels like to stand in, and 200/km² is open country whether it got
- * there by being enormous or by being empty. The two bottom bands arrived with the area gradient
- — before that nothing could land below 500/km².
- */
-function densityDescriptor(densityPerKm2: number): string {
-  if (densityPerKm2 < 100) return 'wilderness';
-  if (densityPerKm2 < 400) return 'rural';
-  if (densityPerKm2 < 1200) return 'parkland';
-  if (densityPerKm2 < 3000) return 'garden suburb';
-  if (densityPerKm2 < 8000) return 'town';
-  if (densityPerKm2 < 18000) return 'dense urban';
-  return 'arcology';
 }
 
 /** Spin radius a geometry's shielding budget can afford on this host: `R_mass = √(shielding_mass / (10 t/m² · k_shielded · hulls))`. */
@@ -628,102 +591,9 @@ function terrariumGravityLimits(composition: AsteroidComposition): { material: n
   };
 }
 
-function formatLengthM(metres: number): string {
-  if (metres < 1000) return `${Math.round(metres).toLocaleString()} m`;
-  const km = metres / 1000;
-  return `${km.toFixed(km < 10 ? 2 : km < 100 ? 1 : 0)} km`;
-}
-
-function formatAreaM2(areaM2: number): string {
-  const km2 = areaM2 / 1e6;
-  if (km2 < 0.01) return `${Math.round(areaM2).toLocaleString()} m²`;
-  return `${km2 < 10 ? km2.toFixed(2) : km2 < 1000 ? km2.toFixed(1) : Math.round(km2).toLocaleString()} km²`;
-}
-
-function formatVolumeM3(volumeM3: number): string {
-  const km3 = volumeM3 / 1e9;
-  if (km3 < 0.001) return `${Math.round(volumeM3).toLocaleString()} m³`;
-  return `${km3 < 10 ? km3.toFixed(3) : km3 < 1000 ? km3.toFixed(1) : Math.round(km3).toLocaleString()} km³`;
-}
-
-const SUPERSCRIPT_DIGITS = ['\u2070', '\u00b9', '\u00b2', '\u00b3', '\u2074', '\u2075', '\u2076', '\u2077', '\u2078', '\u2079'];
-
-/**
- * Masses here span ~14 orders of magnitude — a 50 m fragment's shielding budget against a 200 km
- * body's bulk — so the prefixed units run out well before the range does. Anything past a
- * teratonne switches to scientific notation rather than inventing units nobody reads.
- */
-/** Volume per resident, m³ — the zero-g analogue of residents/km², and the number that actually conveys what the interior feels like. */
-function formatZeroGDensity(volumeM3: number, population: number): string {
-  const perResident = volumeM3 / population;
-  // Bands calibrated against the dataset's actual spread (p25 ~1,000, median ~6,800, p95 ~84,000).
-  // The pile-up at 1,000 is the volume-limited case — a habitat small enough to fill to the
-  // nominal allowance before heat rejection ever becomes the binding constraint.
-  const descriptor =
-    perResident <= 1200
-      ? 'nominal'
-      : perResident < 10_000
-        ? 'spacious'
-        : perResident < 50_000
-          ? 'sparse'
-          : perResident < 2_000_000
-            ? 'near-empty'
-            : 'open country';
-  const rounded = perResident >= 1000 ? Math.round(perResident / 100) * 100 : Math.round(perResident / 10) * 10;
-  return `${rounded.toLocaleString()} m\u00b3/resident (${descriptor})`;
-}
-
-/** The thermal-load draw, as displayed: anything above 1× is running on dedicated radiator arrays rather than its own skin. */
-function formatThermalLoad(load: number): string {
-  return `${load.toFixed(2)}\u00d7 plain-sphere limit`;
-}
-
-/** Two significant figures rather than a flat round-to-100: the range now runs down to 25/km\u00b2, where rounding to the nearest hundred would report every sparse habitat as either 0 or 100. */
-function formatDensity(densityPerKm2: number): string {
-  const step = 10 ** Math.max(Math.floor(Math.log10(densityPerKm2)) - 1, 0);
-  return `${(Math.round(densityPerKm2 / step) * step).toLocaleString()}/km\u00b2 (${densityDescriptor(densityPerKm2)})`;
-}
-
-function formatMassKg(massKg: number): string {
-  const tonnes = massKg / 1000;
-  if (tonnes >= 1e12) {
-    const exponent = Math.floor(Math.log10(tonnes));
-    const mantissa = tonnes / 10 ** exponent;
-    const exponentText = String(exponent)
-      .split('')
-      .map((digit) => SUPERSCRIPT_DIGITS[Number(digit)])
-      .join('');
-    return `${mantissa.toFixed(1)} \u00d7 10${exponentText} t`;
-  }
-  if (tonnes >= 1e9) return `${(tonnes / 1e9).toFixed(1)} Gt`;
-  if (tonnes >= 1e6) return `${(tonnes / 1e6).toFixed(1)} Mt`;
-  if (tonnes >= 1e3) return `${(tonnes / 1e3).toFixed(1)} kt`;
-  return `${Math.round(tonnes).toLocaleString()} t`;
-}
-
-function formatPowerW(watts: number): string {
-  if (watts >= 1e12) return `${(watts / 1e12).toFixed(1)} TW`;
-  if (watts >= 1e9) return `${(watts / 1e9).toFixed(1)} GW`;
-  if (watts >= 1e6) return `${(watts / 1e6).toFixed(1)} MW`;
-  return `${Math.round(watts / 1e3).toLocaleString()} kW`;
-}
-
-/** Rounds to three significant figures before localizing — a procedurally-generated population implying seven exact digits would overstate the precision of the whole model. */
-export function formatPopulation(population: number): string {
-  if (population < 1000) return Math.round(population).toLocaleString();
-  const magnitude = 10 ** Math.floor(Math.log10(population) - 2);
-  return (Math.round(population / magnitude) * magnitude).toLocaleString();
-}
-
-/**
- * Builds the display parameters and population for one assigned habitat. `distanceAU` is the
- * host's semi-major axis (used for the thermal terms and array output) and `perihelionAU` its
- * closest approach (used where the *worst* case is what matters — a solar array has to survive
- * perihelion, which is why notes/distribution.md sites the industrial types on `q`, not `a`).
- */
 /**
  * Lighting load for a habitat's floor, W. Zero for a sunlit design — its mirrors are free — and for
- * the weightless types, which have no floor to light (see HabitatMetrics.habitableAreaM2).
+ * the weightless types, which have no floor to light (see HabitatDesign.habitableAreaM2).
  */
 export function habitatLightingW(type: HabitatType, habitableAreaM2: number | undefined): number {
   if (HABITAT_SUNLIT[type] !== false || habitableAreaM2 === undefined) return 0;
@@ -739,42 +609,27 @@ export function habitatPowerW(type: HabitatType, population: number, habitableAr
 }
 
 /**
- * Per-type sizing and population, plus the one row every inhabited type shares: what it runs on.
- * The energy row is appended here rather than in each branch so it can't drift between them, and
- * is spliced in ahead of the Limiting factor, which reads as the block's conclusion.
+ * Per-type sizing and population for one assigned habitat, as a structured record — see
+ * habitatDesign.ts for why the numbers are kept rather than formatted away here.
+ *
+ * `distanceAU` is the host's semi-major axis (used for the thermal terms and array output) and
+ * `perihelionAU` its closest approach (used where the *worst* case is what matters — a solar array
+ * has to survive perihelion, which is why notes/distribution.md sites the industrial types on `q`,
+ * not `a`).
+ *
+ * **The draws below, and the order they come off `random`, are load-bearing.** proceduralHabitat's
+ * eligibility gate independently re-derives this stream's first value (the O'Neill hull count), so
+ * consuming anything ahead of it silently reassigns every object in the catalogue. The golden table
+ * in proceduralHabitat.test.ts exists to catch exactly that.
  */
-export function habitatMetrics(
+export function habitatDesign(
   identity: string,
   type: HabitatType,
   composition: AsteroidComposition,
   distanceAU: number,
   perihelionAU: number,
-): HabitatMetrics {
-  const metrics = habitatMetricsFor(identity, type, composition, distanceAU, perihelionAU);
-  if (metrics.population !== undefined && metrics.population > 0) {
-    const lightingW = habitatLightingW(type, metrics.habitableAreaM2);
-    const totalW = habitatPowerW(type, metrics.population, metrics.habitableAreaM2);
-    const lightingShare = lightingW / totalW;
-    const index = metrics.parameters.findIndex((parameter) => parameter.label === LIMITING_FACTOR_LABEL);
-    metrics.parameters.splice(index >= 0 ? index : metrics.parameters.length, 0, {
-      label: 'Energy use',
-      // The lighting share is worth carrying: it is a rounding error on a dense habitat and a
-      // quarter of the bill on a country-scale one, which is not obvious from the total alone.
-      value: `${formatPowerW(totalW)}${lightingShare >= 0.005 ? ` (${Math.round(lightingShare * 100)}% lighting)` : ''}`,
-    });
-  }
-  return metrics;
-}
-
-function habitatMetricsFor(
-  identity: string,
-  type: HabitatType,
-  composition: AsteroidComposition,
-  distanceAU: number,
-  perihelionAU: number,
-): HabitatMetrics {
+): HabitatDesign {
   const random = seededRandom(identity, 'habitatSizing');
-  const parameters: HabitatParameter[] = [];
 
   if (isRotatingGeometryType(type)) {
     const geometry = ROTATING_GEOMETRY[type];
@@ -789,33 +644,28 @@ function habitatMetricsFor(
     const densityPerKm2 = rotatingPopulationDensity(identity, habitableAreaM2 / 1e6);
     const population = (habitableAreaM2 / 1e6) * densityPerKm2;
 
-    if (hullCount > 1) parameters.push({ label: 'Cylinders', value: `${hullCount}` });
-    parameters.push({ label: 'Spin radius', value: formatLengthM(radiusM) });
-    if (geometry.lengthCoefficient !== undefined) {
-      parameters.push({ label: 'Length', value: formatLengthM(radiusM * geometry.lengthCoefficient) });
-    }
-    parameters.push({ label: 'Spin rate', value: `${spinRateRpm(radiusM).toFixed(2)} rpm` });
-    // Shown whenever stacking was on the table, including when this habitat turned it down: for a
-    // type that could have stacked, one floor is a choice worth seeing (see MULTI_LEVEL_PROBABILITY),
-    // where for a torus it would just be a row reading "1". Below MIN_MULTI_LEVEL_RADIUS_M there was
-    // no choice to make, so it stays hidden there too.
-    if (geometry.multiDeck === true && radiusM >= MIN_MULTI_LEVEL_RADIUS_M) {
-      parameters.push({
-        label: 'Levels',
-        value:
-          levelCount > 1
-            ? `${levelCount} (${(DECK_SPACING_M / 1000).toLocaleString()} km apart, to ${DECK_MIN_GRAVITY_FRACTION} g)`
-            : '1 (single-level design)',
-      });
-    }
-    parameters.push({ label: 'Habitable area', value: formatAreaM2(habitableAreaM2) });
-    parameters.push({ label: 'Density', value: formatDensity(densityPerKm2) });
-    parameters.push({ label: 'Shielding mass', value: formatMassKg(mass.shieldingKg * hullCount) });
-    parameters.push({ label: 'Structural mass', value: formatMassKg(mass.structuralKg * hullCount) });
-    parameters.push({ label: 'Structural material', value: STRUCTURAL_MATERIAL[composition.spectralType] });
-    parameters.push({ label: LIMITING_FACTOR_LABEL, value: rotatingLimitingFactor(radiusM, maxUsefulSpinRadiusM(composition.tier)) });
-
-    return { population, parameters, habitableAreaM2 };
+    return {
+      type,
+      population,
+      habitableAreaM2,
+      structuralMaterial: STRUCTURAL_MATERIAL[composition.spectralType],
+      limitingFactor: rotatingLimitingFactor(radiusM, maxUsefulSpinRadiusM(composition.tier)),
+      geometry: {
+        kind: 'rotating',
+        hullCount,
+        spinRadiusM: radiusM,
+        ...(geometry.lengthCoefficient !== undefined ? { lengthM: radiusM * geometry.lengthCoefficient } : {}),
+        spinRateRpm: spinRateRpm(radiusM),
+        // Set whenever stacking was on the table, including when this habitat turned it down: for a
+        // type that could have stacked, one floor is a choice worth showing (see
+        // MULTI_LEVEL_PROBABILITY). Below MIN_MULTI_LEVEL_RADIUS_M there was no choice to make, so
+        // it stays unset and the row stays hidden.
+        ...(geometry.multiDeck === true && radiusM >= MIN_MULTI_LEVEL_RADIUS_M ? { levelCount } : {}),
+        densityPerKm2,
+        shieldingMassKg: mass.shieldingKg * hullCount,
+        structuralMassKg: mass.structuralKg * hullCount,
+      },
+    };
   }
 
   switch (type) {
@@ -862,28 +712,30 @@ function habitatMetricsFor(
       // What actually gets built and lit, which is the whole sphere only when mass is the binder.
       const builtAreaM2 = (population / densityPerKm2) * 1e6;
 
-      parameters.push({ label: 'Spheres', value: `${sphereCount}` });
-      parameters.push({ label: 'Sphere radius', value: formatLengthM(sphereRadiusM) });
-      // The sphere's geometric capacity. Fewer are fitted out when heat rejection binds first — the
-      // Habitable area row below is what was actually built.
-      parameters.push({ label: 'Floors per sphere', value: `${Math.max(Math.round((2 * sphereRadiusM) / DUMBBELL_FLOOR_SPACING_M), 1).toLocaleString()} (${formatLengthM(DUMBBELL_FLOOR_SPACING_M)} apart)` });
-      parameters.push({ label: 'Spin radius', value: formatLengthM(tetherM) });
-      parameters.push({ label: 'Spin rate', value: `${spinRateRpm(tetherM).toFixed(2)} rpm` });
-      parameters.push({ label: 'Gravity range', value: `${(1 - 2 / DUMBBELL_TETHER_RADIUS_RATIO).toFixed(1)}–1.0 g across a sphere` });
-      parameters.push({ label: 'Habitable area', value: formatAreaM2(builtAreaM2) });
-      parameters.push({ label: 'Density', value: formatDensity(densityPerKm2) });
-      parameters.push({ label: 'Shielding mass', value: formatMassKg(shellMassKg) });
-      parameters.push({ label: 'Tether mass', value: formatMassKg(tetherMassKg) });
-      parameters.push({ label: 'Structural material', value: STRUCTURAL_MATERIAL[composition.spectralType] });
-      // Three things can bind, and which one is the interesting fact: the shells can run out of
-      // skin to radiate through, the tether can eat the budget that would have bought more sphere,
-      // or the host simply has no more mass.
-      parameters.push({
-        label: LIMITING_FACTOR_LABEL,
-        value:
-          byThermal < byFloor ? 'Heat rejection' : tetherMassKg > shellMassKg ? 'Tether mass' : 'Host shielding mass',
-      });
-      return { population, parameters, habitableAreaM2: builtAreaM2 };
+      return {
+        type,
+        population,
+        habitableAreaM2: builtAreaM2,
+        structuralMaterial: STRUCTURAL_MATERIAL[composition.spectralType],
+        // Three things can bind, and which one is the interesting fact: the shells can run out of
+        // skin to radiate through, the tether can eat the budget that would have bought more sphere,
+        // or the host simply has no more mass.
+        limitingFactor:
+          byThermal < byFloor ? 'heatRejection' : tetherMassKg > shellMassKg ? 'tetherMass' : 'hostShieldingMass',
+        geometry: {
+          kind: 'dumbbell',
+          sphereCount,
+          sphereRadiusM,
+          // The sphere's geometric capacity. Fewer are fitted out when heat rejection binds first —
+          // habitableAreaM2 above is what was actually built.
+          floorsPerSphere: Math.max(Math.round((2 * sphereRadiusM) / DUMBBELL_FLOOR_SPACING_M), 1),
+          spinRadiusM: tetherM,
+          spinRateRpm: spinRateRpm(tetherM),
+          densityPerKm2,
+          shieldingMassKg: shellMassKg,
+          tetherMassKg,
+        },
+      };
     }
 
     case 'millennialSphere': {
@@ -895,20 +747,26 @@ function habitatMetricsFor(
       const wallKg = shellAreaM2 * pressureWallKgPerM2(radiusM, maxRadiusM);
       const thermalLoad = zeroGThermalLoad(identity, shellAreaM2);
       const { population, limitedBy } = zeroGPopulation(volumeM3, shellAreaM2, distanceAU, thermalLoad);
-      parameters.push({ label: 'Radius', value: formatLengthM(radiusM) });
-      parameters.push({ label: 'Enclosed volume', value: formatVolumeM3(volumeM3) });
-      parameters.push({ label: 'Compartments', value: `${(13 ** MILLENNIAL_COMPARTMENT_DEPTH).toLocaleString()} cells, ${MILLENNIAL_COMPARTMENT_DEPTH} levels` });
-      parameters.push({ label: 'Density', value: formatZeroGDensity(volumeM3, population) });
-      if (limitedBy === 'thermal') parameters.push({ label: 'Thermal load', value: formatThermalLoad(thermalLoad) });
-      parameters.push({ label: 'Shielding mass', value: formatMassKg(shieldingKg) });
-      parameters.push({ label: 'Pressure wall', value: formatMassKg(wallKg) });
-      parameters.push({ label: 'Structural material', value: STRUCTURAL_MATERIAL[composition.spectralType] });
       // Past r = 1.936*r_max/factor the wall outweighs the shielding it sits inside, and the host is
       // buying pressure vessel rather than habitat — the zero-g echo of the rotating types'
       // structure-vs-shielding crossover.
-      const massLimit = wallKg > shieldingKg ? 'Pressure wall' : 'Host shielding mass';
-      parameters.push({ label: LIMITING_FACTOR_LABEL, value: zeroGLimitingFactor(limitedBy, thermalLoad, massLimit) });
-      return { population, parameters };
+      const massLimit: LimitingFactor = wallKg > shieldingKg ? 'pressureWall' : 'hostShieldingMass';
+
+      return {
+        type,
+        population,
+        structuralMaterial: STRUCTURAL_MATERIAL[composition.spectralType],
+        limitingFactor: zeroGLimitingFactor(limitedBy, thermalLoad, massLimit),
+        geometry: {
+          kind: 'millennialSphere',
+          radiusM,
+          enclosedVolumeM3: volumeM3,
+          thermalLoad,
+          populationLimitedBy: limitedBy,
+          shieldingMassKg: shieldingKg,
+          pressureWallMassKg: wallKg,
+        },
+      };
     }
 
     case 'asteroidCaves': {
@@ -916,13 +774,20 @@ function habitatMetricsFor(
       const surfaceAreaM2 = Math.PI * (composition.diameterKm * 1000) ** 2;
       const thermalLoad = zeroGThermalLoad(identity, surfaceAreaM2);
       const { population, limitedBy } = zeroGPopulation(usableVolumeM3, surfaceAreaM2, distanceAU, thermalLoad);
-      parameters.push({ label: 'Macroporosity', value: `${Math.round(composition.macroporosity * 100)}%` });
-      parameters.push({ label: 'Cavern volume', value: formatVolumeM3(usableVolumeM3) });
-      parameters.push({ label: 'Density', value: formatZeroGDensity(usableVolumeM3, population) });
-      if (limitedBy === 'thermal') parameters.push({ label: 'Thermal load', value: formatThermalLoad(thermalLoad) });
-      // A cave system's volume comes from the rubble pile's own void space, not from a mass budget.
-      parameters.push({ label: LIMITING_FACTOR_LABEL, value: zeroGLimitingFactor(limitedBy, thermalLoad, 'Rubble-pile void volume') });
-      return { population, parameters };
+
+      return {
+        type,
+        population,
+        // A cave system's volume comes from the rubble pile's own void space, not from a mass budget.
+        limitingFactor: zeroGLimitingFactor(limitedBy, thermalLoad, 'rubblePileVoidVolume'),
+        geometry: {
+          kind: 'caves',
+          macroporosity: composition.macroporosity,
+          cavernVolumeM3: usableVolumeM3,
+          thermalLoad,
+          populationLimitedBy: limitedBy,
+        },
+      };
     }
 
     case 'tentedCraters':
@@ -931,13 +796,20 @@ function habitatMetricsFor(
       const enclosedFraction = type === 'tentedCraters' ? TENTED_CRATER_SURFACE_FRACTION : 1;
       const enclosedAreaM2 = surfaceAreaM2 * enclosedFraction;
       const densityPerKm2 = tentedPopulationDensity(identity, enclosedAreaM2 / 1e6);
-      parameters.push({ label: 'Enclosed area', value: formatAreaM2(enclosedAreaM2) });
-      parameters.push({ label: 'Surface enclosed', value: `${Math.round(enclosedFraction * 100)}%` });
-      parameters.push({ label: 'Density', value: formatDensity(densityPerKm2) });
-      parameters.push({ label: 'Surface gravity', value: `${(surfaceGravity(composition) / G0).toExponential(1)} g` });
-      // Nothing structural or thermal binds a tent: it covers the ground there is, and that's that.
-      parameters.push({ label: LIMITING_FACTOR_LABEL, value: 'Host surface area' });
-      return { population: (enclosedAreaM2 / 1e6) * densityPerKm2, parameters, habitableAreaM2: enclosedAreaM2 };
+
+      return {
+        type,
+        population: (enclosedAreaM2 / 1e6) * densityPerKm2,
+        habitableAreaM2: enclosedAreaM2,
+        // Nothing structural or thermal binds a tent: it covers the ground there is, and that's that.
+        limitingFactor: 'hostSurfaceArea',
+        geometry: {
+          kind: 'tented',
+          enclosedFraction,
+          densityPerKm2,
+          surfaceGravityMS2: surfaceGravity(composition),
+        },
+      };
     }
 
     case 'robinsonTerrarium': {
@@ -949,29 +821,37 @@ function habitatMetricsFor(
       const gravity = terrariumGravity(composition);
       const habitableAreaM2 = 2 * Math.PI * cavityRadiusM * cavityLengthM;
       const densityPerKm2 = rotatingPopulationDensity(identity, habitableAreaM2 / 1e6);
-      parameters.push({ label: 'Cavity radius', value: formatLengthM(cavityRadiusM) });
-      parameters.push({ label: 'Cavity length', value: formatLengthM(cavityLengthM) });
-      parameters.push({ label: 'Cavity gravity', value: `${(gravity / G0).toFixed(2)} g` });
-      parameters.push({ label: 'Spin rate', value: `${spinRateRpm(cavityRadiusM, gravity).toFixed(2)} rpm` });
-      parameters.push({ label: 'Habitable area', value: formatAreaM2(habitableAreaM2) });
-      parameters.push({ label: 'Density', value: formatDensity(densityPerKm2) });
-      parameters.push({ label: 'Structural material', value: terrariumMaterial(composition).name });
-      parameters.push({ label: LIMITING_FACTOR_LABEL, value: terrariumLimitingFactor(composition) });
-      return { population: (habitableAreaM2 / 1e6) * densityPerKm2, parameters, habitableAreaM2 };
+
+      return {
+        type,
+        population: (habitableAreaM2 / 1e6) * densityPerKm2,
+        habitableAreaM2,
+        structuralMaterial: terrariumMaterial(composition).name,
+        limitingFactor: terrariumLimitingFactor(composition),
+        geometry: {
+          kind: 'terrarium',
+          cavityRadiusM,
+          cavityLengthM,
+          cavityGravityMS2: gravity,
+          spinRateRpm: spinRateRpm(cavityRadiusM, gravity),
+          densityPerKm2,
+        },
+      };
     }
 
     case 'solarDatacenter':
     case 'beamedEnergyComplex': {
       const array = solarArrayMetrics(composition, distanceAU, perihelionAU, type);
-      parameters.push({ label: 'Array area', value: formatAreaM2(array.panelAreaM2) });
-      parameters.push({ label: 'Array span', value: formatLengthM(Math.sqrt(array.panelAreaM2)) });
-      parameters.push({ label: 'Panel temperature', value: `${Math.round(array.panelTemperatureK)} K at perihelion` });
-      parameters.push({
-        label: type === 'solarDatacenter' ? 'Compute power' : 'Beamed output',
-        value: formatPowerW(array.electricalPowerW),
-      });
-      parameters.push({ label: 'Radiator area', value: formatAreaM2(array.radiatorAreaM2) });
-      return { parameters };
+      return {
+        type,
+        geometry: {
+          kind: 'solarArray',
+          panelAreaM2: array.panelAreaM2,
+          panelTemperatureK: array.panelTemperatureK,
+          electricalPowerW: array.electricalPowerW,
+          radiatorAreaM2: array.radiatorAreaM2,
+        },
+      };
     }
 
     case 'miningComplex':
@@ -979,15 +859,21 @@ function habitatMetricsFor(
       const metalKg = composition.massKg * composition.metalFraction;
       const waterKg = composition.massKg * composition.waterFraction;
       const progress = type === 'miningRemains' ? 1 : 0.05 + random() * 0.9;
-      parameters.push({ label: 'Host mass', value: formatMassKg(composition.massKg) });
-      if (metalKg > 0) parameters.push({ label: 'Fe-Ni yield', value: formatMassKg(metalKg) });
-      if (waterKg > 0) parameters.push({ label: 'Water yield', value: formatMassKg(waterKg) });
-      parameters.push({ label: 'Extracted', value: `${Math.round(progress * 100)}%` });
-      return { parameters };
+      return {
+        type,
+        geometry: {
+          kind: 'mining',
+          hostMassKg: composition.massKg,
+          // Absent rather than zero for a host that yields none — presence is what shows the row.
+          ...(metalKg > 0 ? { metalYieldKg: metalKg } : {}),
+          ...(waterKg > 0 ? { waterYieldKg: waterKg } : {}),
+          extractionFraction: progress,
+        },
+      };
     }
 
     case 'undeveloped':
-      return { parameters: [] };
+      return { type, geometry: { kind: 'undeveloped' } };
   }
 }
 
@@ -997,8 +883,8 @@ function habitatMetricsFor(
  * the rock goes unused. Exact equality rather than a tolerance — `rotatingSpinRadiusM` returns the
  * ceiling constant itself in that case rather than bisecting toward it.
  */
-function rotatingLimitingFactor(spinRadiusM: number, ceilingM: number): string {
-  return spinRadiusM >= ceilingM ? 'Structural strength' : 'Host shielding mass';
+function rotatingLimitingFactor(spinRadiusM: number, ceilingM: number): LimitingFactor {
+  return spinRadiusM >= ceilingM ? 'structuralStrength' : 'hostShieldingMass';
 }
 
 /**
@@ -1008,15 +894,15 @@ function rotatingLimitingFactor(spinRadiusM: number, ceilingM: number): string {
  * on the thermal side of it. `volumeLimit` names whatever set the volume for this type, since
  * "volume" on its own says nothing about what capped it.
  */
-function zeroGLimitingFactor(limitedBy: 'volume' | 'thermal', thermalLoad: number, volumeLimit: string): string {
+function zeroGLimitingFactor(limitedBy: ZeroGLimit, thermalLoad: number, volumeLimit: LimitingFactor): LimitingFactor {
   if (limitedBy !== 'thermal') return volumeLimit;
   // Running at its skin's limit is a constraint; sitting well under it is a decision about how much
   // room each resident gets, and calling that "heat rejection" would name the wrong thing entirely.
-  return thermalLoad >= NEAR_THERMAL_CEILING ? 'Heat rejection' : 'Room per resident';
+  return thermalLoad >= NEAR_THERMAL_CEILING ? 'heatRejection' : 'roomPerResident';
 }
 
 /** How close to the unaided ceiling still counts as being limited by it rather than by choice. */
-const NEAR_THERMAL_CEILING = 0.85;
+export const NEAR_THERMAL_CEILING = 0.85;
 
 /**
  * A terrarium is excavated out of the host, so its *size* is always just the host's — what varies
@@ -1024,10 +910,10 @@ const NEAR_THERMAL_CEILING = 0.85;
  * `terrariumGravity`'s three ceilings won: the rock on large hosts, the 2 rpm comfort limit on the
  * smallest ones, and on everything between, nothing at all — a full 1 g, with spin to spare.
  */
-function terrariumLimitingFactor(composition: AsteroidComposition): string {
+function terrariumLimitingFactor(composition: AsteroidComposition): LimitingFactor {
   const { material, comfort } = terrariumGravityLimits(composition);
-  if (G0 <= material && G0 <= comfort) return 'Host diameter (full 1 g)';
-  return material <= comfort ? 'Raw rock strength' : 'Spin comfort (2 rpm)';
+  if (G0 <= material && G0 <= comfort) return 'hostDiameterFullG';
+  return material <= comfort ? 'rawRockStrength' : 'spinComfort';
 }
 
 /** Surface gravity of the host body itself, m/s² — what a tented type's residents actually stand in, and the reason its population density is "low hundreds per km²" rather than urban. */
@@ -1055,7 +941,7 @@ const ARRAY_MASS_FRACTION_OF_HOST = 0.01;
  * better geometry, or a bigger radiator — which is what makes it a hard floor rather than a
  * preference, and why power per m² saturates instead of rising as you approach the Sun.
  */
-const PANEL_MAX_TEMPERATURE_K = 375;
+export const PANEL_MAX_TEMPERATURE_K = 375;
 
 function solarArrayMetrics(
   composition: AsteroidComposition,

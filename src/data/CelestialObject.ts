@@ -4,7 +4,7 @@ import type { CelestialPole } from '../orbital-mechanics/orientation';
 import type { HabitatAssignment } from './proceduralHabitat';
 import { settledWorldFor, type SettledWorld } from './settledWorlds';
 
-export type CelestialKind = 'planet' | 'moon' | 'minorPlanet';
+export type CelestialKind = 'planet' | 'moon' | 'minorPlanet' | 'synthetic';
 
 /**
  * How a body's shape is approximated in the inspector's 3D viewer (and, for 'irregular', also the
@@ -83,6 +83,17 @@ export interface CelestialObject {
    * for all planets; absent for anything with no published pole, which falls back to `axialTiltDeg`.
    */
   pole?: CelestialPole;
+  /**
+   * The hand-authored habitat for a `kind: 'synthetic'` body (see data-pipeline/build-synthetic-bodies.ts)
+   * — a complete {@link HabitatDesign} stated outright rather than rolled by `proceduralHabitat.ts`'s
+   * asteroid-derived generation, since a synthetic body (an L5 torus, a Dyson swarm collector) has
+   * no host asteroid to derive one from. It is the *same record* a generated habitat carries, which
+   * is what makes the two indistinguishable downstream: `habitatRows` renders either identically,
+   * so an authored body can't end up with a different set of rows. Undefined for every other kind.
+   * Mutually exclusive with `settledWorldFor(id)`, same as `InspectableObject.habitat` vs.
+   * `.settlement` — see `toInspectable`.
+   */
+  authoredHabitat?: HabitatAssignment;
 }
 
 /**
@@ -98,8 +109,10 @@ export interface InspectableObject {
   kind: CelestialKind;
   shapeType: ShapeType;
   physical: PhysicalProperties;
-  /** Present whenever the object's orbit is known. Heliocentric for a planet/minor planet, but relative to a parent planet for a moon (see CelestialObject.parentId) — callers that display this (e.g. the inspector) branch on `kind` to show AU vs. km accordingly. */
+  /** Present whenever the object's orbit is known. Heliocentric for a planet/minor planet, but relative to a parent planet for a moon (see CelestialObject.parentId) — callers that display this (e.g. the inspector) branch on `parentId` to show AU vs. km accordingly. */
   orbit?: OrbitalElements;
+  /** Mirrors `CelestialObject.parentId` — present when `orbit` above is parent-relative rather than heliocentric (a moon, or a `kind: 'synthetic'` body built the same way), so a caller doesn't need to special-case `kind` to tell the two apart. */
+  parentId?: string;
   /**
    * What this object became in the settled solar system, and how big it ended up — a deterministic
    * procedural assignment (see data/proceduralHabitat.ts), generated on demand for the one object
@@ -148,6 +161,8 @@ export function toInspectable(object: CelestialObject): InspectableObject {
     shapeType: object.shapeType,
     physical: object.physical,
     orbit: object.elements,
-    settlement: settledWorldFor(object.id),
+    parentId: object.parentId,
+    habitat: object.authoredHabitat,
+    settlement: object.authoredHabitat ? undefined : settledWorldFor(object.id),
   };
 }

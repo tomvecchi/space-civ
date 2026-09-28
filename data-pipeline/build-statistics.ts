@@ -17,7 +17,7 @@ import { generateSpectralType, normalizeSpectralType } from '../src/data/procedu
 /**
  * Precomputes public/data/statistics.json — the numbers behind the statistics page.
  *
- * Why precompute: the page's figures need `habitatMetrics` for all ~1.56M objects, not just the
+ * Why precompute: the page's figures need `habitatDesign` for all ~1.56M objects, not just the
  * habitat *type* that minor-planets-habitats.bin already caches. That is ~20 s of work, far too
  * much to do in the browser, and the result is a few hundred bytes. The same reasoning as
  * build-habitat-types.ts, with an even better ratio.
@@ -118,6 +118,18 @@ const PLANETARY = {
   typeLabel: 'Planet or major moon',
 } as const;
 
+/**
+ * User-defined, non-catalog bodies (see data-pipeline/build-synthetic-bodies.ts) — L4/L5 habitats,
+ * Dyson swarm elements, freestanding stations. Unlike PLANETARY above, these carry a real
+ * `HabitatType` (authored directly rather than rolled), so they land in the same family/type
+ * buckets everything else does — same treatment as minor moons below — and only need their own
+ * *region* bucket, since "hand-authored by the user" is the one thing that sets them apart.
+ */
+const SYNTHETIC = {
+  regionKey: 'synthetic',
+  regionLabel: 'Synthetic bodies (user-defined)',
+} as const;
+
 function emptyBucket(key: string, label: string): StatisticsBucket {
   return { key, label, objects: 0, population: 0 };
 }
@@ -166,7 +178,7 @@ function main(): void {
     const raw = rawSpectralTypes[index];
     const spectralType = (raw ? normalizeSpectralType(raw) : undefined) ?? generateSpectralType(name, category, a);
     const habitat = generateHabitat(name, spectralType, diameterKm, a, e, iDeg, category);
-    const population = habitat.metrics.population ?? 0;
+    const population = habitat.design.population ?? 0;
 
     totalPopulation += population;
     const region = byRegion.get(category)!;
@@ -218,11 +230,12 @@ function main(): void {
   const planetaryRegion = emptyBucket(PLANETARY.regionKey, PLANETARY.regionLabel);
   const planetaryFamily = emptyBucket(PLANETARY.familyKey, PLANETARY.familyLabel);
   const planetaryType = { ...emptyBucket(PLANETARY.typeKey, PLANETARY.typeLabel), familyKey: PLANETARY.familyKey };
+  const syntheticRegion = emptyBucket(SYNTHETIC.regionKey, SYNTHETIC.regionLabel);
 
-  /** Adds one non-minor-planet body to every total it belongs in. */
-  function addPlanetaryBody(population: number, family: StatisticsBucket, type: StatisticsBucket): void {
-    planetaryRegion.objects++;
-    planetaryRegion.population += population;
+  /** Adds one body to every total it belongs in. */
+  function addBody(population: number, region: StatisticsBucket, family: StatisticsBucket, type: StatisticsBucket): void {
+    region.objects++;
+    region.population += population;
     family.objects++;
     family.population += population;
     type.objects++;
@@ -237,6 +250,11 @@ function main(): void {
     bucket.population += population;
   }
 
+  /** Adds one planet/major-moon body — same as addBody, always into the planetary region. */
+  function addPlanetaryBody(population: number, family: StatisticsBucket, type: StatisticsBucket): void {
+    addBody(population, planetaryRegion, family, type);
+  }
+
   // Hand-authored worlds. Deliberately excluded from `largestHabitat`: Saturn's trillion residents
   // are millions of separate bubble habitats, not one structure, so it would answer a different
   // question than the row is asking.
@@ -249,7 +267,7 @@ function main(): void {
     const parent = planetElementsById.get(moon.parentId);
     if (!parent) continue;
     const habitat = minorMoonHabitat(moon.name, moon.radiusKm, parent);
-    const population = habitat.metrics.population ?? 0;
+    const population = habitat.design.population ?? 0;
     const familyKey = FAMILY_GROUPS.find((group) => group.holds(habitat.type))!.key;
     let type = byType.get(habitat.type);
     if (!type) {
@@ -263,6 +281,48 @@ function main(): void {
   }
 
   const planetaryObjects = planets.length + majorMoons.length + minorMoons.length;
+
+  // --- synthetic (user-defined, non-catalog) bodies --------------------------
+  // Authored directly (see data-pipeline/build-synthetic-bodies.ts), not rolled — but they carry a
+  // real HabitatType, so (unlike planets/major moons) they land in the real family/type buckets,
+  // same treatment as minor moons above.
+  const syntheticBodies: CelestialObject[] = JSON.parse(readFileSync('public/data/synthetic-bodies.json', 'utf8'));
+  for (const body of syntheticBodies) {
+    const habitat = body.authoredHabitat;
+    // Every synthetic body counts as an object, whether or not it has a habitat (e.g. a bare relay
+    // marker) — only the population/family/type totals need a real habitat to attribute to.
+    syntheticRegion.objects++;
+    if (!habitat) continue;
+    const population = habitat.design.population ?? 0;
+    syntheticRegion.population += population;
+    totalPopulation += population;
+
+    const familyKey = FAMILY_GROUPS.find((group) => group.holds(habitat.type))!.key;
+    const family = byFamily.get(familyKey)!;
+    family.objects++;
+    family.population += population;
+
+    let type = byType.get(habitat.type);
+    if (!type) {
+      type = { ...emptyBucket(habitat.type, HABITAT_LABEL[habitat.type]), familyKey };
+      byType.set(habitat.type, type);
+    }
+    type.objects++;
+    type.population += population;
+
+    if (population > 0) {
+      inhabitedObjects++;
+      inhabitedPopulations.push(population);
+      const band = SETTLEMENT_BANDS.filter((candidate) => population >= candidate.min).at(-1)!;
+      const bucket = bySettlementSize.get(band.key)!;
+      bucket.objects++;
+      bucket.population += population;
+      if (population > largest.population) {
+        const diameterKm = 2 * (body.physical.radiusKm ?? Math.max(...(body.physical.dimensionsKm ?? [0])));
+        largest = { name: body.name, typeLabel: HABITAT_LABEL[habitat.type], population, diameterKm };
+      }
+    }
+  }
 
   // --- debias ---------------------------------------------------------------
   const completenessBuckets: CompletenessBucket[] = [];
@@ -327,18 +387,32 @@ function main(): void {
   estimatedObjects += planetaryObjects;
   estimatedPopulation += planetaryRegion.population;
 
+  // Also complete by construction — every synthetic body is whatever's in synthetic-bodies.json,
+  // nothing hidden or unsurveyed.
+  completenessBuckets.splice(1, 0, {
+    key: SYNTHETIC.regionKey,
+    label: SYNTHETIC.regionLabel,
+    catalogued: syntheticBodies.length,
+    estimatedObjects: syntheticBodies.length,
+    populationDebiased: false,
+    source: 'every synthetic body is manually authored, nothing to debias',
+  });
+  estimatedObjects += syntheticBodies.length;
+  estimatedPopulation += syntheticRegion.population;
+
   inhabitedPopulations.sort((left, right) => left - right);
   const statistics: Statistics = {
     generatedAt: new Date().toISOString().slice(0, 10),
     epochLabel,
-    totalObjects: objectCount + planetaryObjects,
+    totalObjects: objectCount + planetaryObjects + syntheticBodies.length,
     inhabitedObjects,
     totalPopulation,
     medianInhabitedPopulation: inhabitedPopulations[Math.floor(inhabitedPopulations.length / 2)] ?? 0,
     largestHabitat: largest,
     // Planetary first: it is the one category that isn't a distance band, and the small-body
-    // classes below it then run inward to outward.
-    byRegion: [planetaryRegion, ...MINOR_PLANET_CATEGORY_ORDER.map((key) => byRegion.get(key)!)],
+    // classes below it then run inward to outward. Synthetic bodies join it up front for the same
+    // reason — neither is a distance band.
+    byRegion: [planetaryRegion, syntheticRegion, ...MINOR_PLANET_CATEGORY_ORDER.map((key) => byRegion.get(key)!)],
     byFamily: [...FAMILY_GROUPS.map((group) => byFamily.get(group.key)!), planetaryFamily],
     bySettlementSize: SETTLEMENT_BANDS.map((band) => bySettlementSize.get(band.key)!),
     byType: [...byType.values(), planetaryType].sort((left, right) => right.population - left.population),

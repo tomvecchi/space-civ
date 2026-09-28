@@ -15,7 +15,7 @@ import {
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_COLOR, MINOR_PLANET_CATEGORY_ORDER } from '../data/minorPlanetClassification';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { HABITAT_TYPE_ORDER } from '../data/habitatCatalog';
-import { habitatMetrics } from '../data/habitatSizing';
+import { habitatDesign } from '../data/habitatSizing';
 import { asteroidComposition } from '../data/asteroidComposition';
 import { generateSpectralType, normalizeSpectralType } from '../data/proceduralSpectralType';
 import type { Vector3AU } from '../orbital-mechanics/coordinates';
@@ -516,7 +516,7 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
       // for this one selected object.
       habitat: {
         type: habitatType,
-        metrics: habitatMetrics(name, habitatType, composition, orbit.a, orbit.a * (1 - orbit.e)),
+        design: habitatDesign(name, habitatType, composition, orbit.a, orbit.a * (1 - orbit.e)),
         composition,
       },
     };

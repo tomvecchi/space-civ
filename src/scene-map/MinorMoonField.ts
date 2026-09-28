@@ -175,10 +175,11 @@ export class MinorMoonField {
       physical: {
         radiusKm: record.radiusKm,
         diameterSource: record.diameterSource,
-        spectralType: habitat?.composition.spectralType,
+        spectralType: habitat?.composition?.spectralType,
         spectralTypeSource: habitat ? 'estimated' : undefined,
       },
       orbit: record.elements,
+      parentId: record.parentId,
       habitat,
     };
   }

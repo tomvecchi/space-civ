@@ -16,7 +16,21 @@ import * as THREE from 'three';
  * via `applyScreenSpaceScale` once those are known (see PlanetMarkers.applyScreenScale and
  * MapScene's resize handling).
  */
-export function makeCircleSprite(color: number, pixelSize: number): THREE.Sprite {
+/**
+ * One material per colour, shared by every sprite drawn in it.
+ *
+ * The material depends on nothing but the colour — `pixelSize` rides on the sprite itself, and the
+ * scale is applied per sprite — so a constellation of 500 identical markers has no reason to hold
+ * 500 canvases and 500 GPU textures. Keyed on colour alone, and never evicted: nothing disposes a
+ * marker material (see MapScene.dispose, which leaves them alone), so a shared one can't be pulled
+ * out from under a sprite still using it, and the set of distinct marker colours is small and fixed.
+ */
+const materialByColor = new Map<number, THREE.SpriteMaterial>();
+
+function circleMaterial(color: number): THREE.SpriteMaterial {
+  const cached = materialByColor.get(color);
+  if (cached) return cached;
+
   const size = 64;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -37,7 +51,12 @@ export function makeCircleSprite(color: number, pixelSize: number): THREE.Sprite
   // — see the class-level comment above and screenSpaceScaleFactor below for how that trades a
   // per-frame cost for a resize-only one.
   const material = new THREE.SpriteMaterial({ map: texture, depthTest: false, sizeAttenuation: false, fog: false });
-  const sprite = new THREE.Sprite(material);
+  materialByColor.set(color, material);
+  return material;
+}
+
+export function makeCircleSprite(color: number, pixelSize: number): THREE.Sprite {
+  const sprite = new THREE.Sprite(circleMaterial(color));
   sprite.userData.pixelSize = pixelSize;
   sprite.renderOrder = 999;
   return sprite;

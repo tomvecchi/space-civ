@@ -76,20 +76,14 @@ Two setting-level decisions that the rest of this list depends on:
   * Internal land area is divided into alternating strips of land and window. Windows have huge angled reflectors on the outside to capture sunlight and direct it into the cylinder.
   * Population density reflects a balance of urban and natural environments, low thousands per square km. Bearing in mind that only half the 1g surface area of each cylinder is land, the rest is window.
 
-* O’Neill subtype: end windows
-  * Unlike the classic ONC, this variant has the windows located in the endcap of the cylinder, rather than in the 1 g surface. It thus has twice the available land for a given size, but requires more shielding.
-
-* O’Neill subtype: ceiling
-  * Same as basic O’Neill cylinder, except that it has a transparent ceiling at approximately 1 km “height” above the 1g surface, or 0.25 r, whichever is smaller. This reduces the mass of atmosphere and endcap material required, making it more mass efficient.
-  * This version lacks the outside windows and reflectors, so the entire 1g surface is available.
-  * **Multi-level** (see the shared note below): the ceiling becomes the floor of the level above it. Earns a second level from a host of about 3.9 km, and reaches 10 floors at the structural ceiling.
+  * *Superseded: there used to be two further subtypes here — **end windows** (windows moved into the endcaps, doubling the land for a given size at the cost of more shielding) and **ceiling** (a transparent ceiling ~1 km above the 1 g surface in place of outside windows, which freed the whole 1 g surface and let it stack levels). Both were folded into the single O’Neill cylinder above, which absorbed their share of the distribution. The generator now builds one O’Neill geometry: land-and-window strips, single floor. Worth knowing what that gave up — the ceiling subtype was the longest-scaling geometry in the catalogue, so the largest hosts no longer have a cylinder that keeps absorbing rock past ~16 km.*
 
 * Kalpana cylinder
   * Source: [https://ascelibrary.org/doi/abs/10.1061/40830(188)127](https://ascelibrary.org/doi/abs/10.1061/40830%28188%29127)
   * Similar to O’Neill cylinder, but this design is built singly rather than in matching pairs. It has a shorter aspect ratio which avoids the instability of a cylinder revolving along its long axis. Length is set as a factor of 1.3x the radius, based on another paper I saw.
   * No windows, the entire 1g surface is available.
   * Population density similar to ONC.
-  * **Multi-level** (see below) — having no windows at all, it's the cleanest case of the three. Earns a second level from a host of about 1.9 km.
+  * **Multi-level** (see below) — having no windows at all, it's the cleanest case. Earns a second level from a host of about 1.9 km.
 
 * Hempsell cylinder
   * Source: Paper by Mark Hempsell
@@ -97,11 +91,11 @@ Two setting-level decisions that the rest of this list depends on:
   * Because of this, it is more stable, length can be set as 1.6 r.
   * **Multi-level** (see below). Earns a second level from a host of about 2.0 km, and is the most common stacking type on the map.
 
-* **Multi-level cylinders — applies to the three types above (Kalpana, Hempsell, O’Neill ceiling)**
-  * Extra habitable floors are hung inward of the 1 g surface, 1 km apart, down to the 0.8 g level (i.e. to 0.8 of the spin radius). The 1 km spacing is deliberately generous — each level is a landscape with a sky, not a deck — and it is the same 1 km ceiling height the Hempsell and ceiling subtypes already specify.
+* **Multi-level cylinders — applies to the two types above (Kalpana, Hempsell)**
+  * Extra habitable floors are hung inward of the 1 g surface, 1 km apart, down to the 0.8 g level (i.e. to 0.8 of the spin radius). The 1 km spacing is deliberately generous — each level is a landscape with a sky, not a deck — and it is the same 1 km ceiling height the Hempsell already specifies.
   * The point of this is mass: shielding is bought once, for the outside of the habitat, so inner floors need none of it. They cost only their own structure and internal load, which is a 3–4× better exchange rate than extending the 1 g surface. See [sizing.md](sizing.md).
   * Each level is separately pressurised — one connected atmosphere through a deep stack would leave the innermost level at roughly a quarter of an atmosphere.
-  * Only these three, because they don’t need a clear radial light path. The Classic and end-windows O’Neills light their interiors through the hull, so a floor hung inward would shade the one below it; they stay single-floor. Distinct from the Diskworld, whose “levels” are radial bands of one surface rather than stacked floors.
+  * Only these two, because they don’t need a clear radial light path. The O’Neill lights its interior through the hull, so a floor hung inward would shade the one below it; it stays single-floor. Distinct from the Diskworld, whose “levels” are radial bands of one surface rather than stacked floors.
   * Nothing below a 5 km spin radius gains a level at all, and metal-tier hosts never reach that — so this is a fiber-tier (C/B/P/T/D and S/Q/V/K) feature in practice.
   * **Not every eligible habitat takes it.** Where a host is big enough for either design, it's a 50/50 roll between stacking and spending the same mass on one much larger single floor — so a 13 km rock might carry a 44.8 km-radius Kalpana stacked 9 levels deep, or a 45.3 km-radius one with a single 1 g surface and material left over. Both should show up on the map. See [sizing.md](sizing.md).
 

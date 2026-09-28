@@ -135,8 +135,8 @@ What does bind is architecture: a mirror 10–30× the habitat's own area become
 
 Practical encoding — tag each type `sunlit` or `artificial` and taper the sunlit weight with distance (say ×1 inside 3 AU, ×0.4 at 5 AU, ×0.05 beyond 10 AU):
 
-* **Sunlit:** O'Neill classic, O'Neill end-windows, Bernal sphere, Stanford torus, Tented craters, Tented asteroid, and any water-shielded (transparent) Millennial Sphere.
-* **Artificial:** Kalpana, Hempsell, O'Neill ceiling, Diskworld, Asteroid caves, opaque Millennial Sphere, Robinson terrarium.
+* **Sunlit:** O'Neill cylinder, Bernal sphere, Stanford torus, Tented craters, Tented asteroid, and any water-shielded (transparent) Millennial Sphere.
+* **Artificial:** Kalpana, Hempsell, Diskworld, Asteroid caves, opaque Millennial Sphere, Robinson terrarium.
 
 ---
 
@@ -163,9 +163,7 @@ Comfort studies put the tolerable ceiling around 2 rpm (up to ~4 with adaptation
 | Bernal sphere | 207 m | 177 m | 220 m | 178 m |
 | Kalpana | 222 m | 190 m | 236 m | 192 m |
 | Hempsell | 233 m | 199 m | 247 m | 201 m |
-| O'Neill classic † | 372 m | 319 m | 395 m | 321 m |
-| O'Neill end-windows † | 444 m | 381 m | 472 m | 383 m |
-| O'Neill ceiling † | 457 m | 391 m | 485 m | 394 m |
+| O'Neill cylinder † | 372 m | 319 m | 395 m | 321 m |
 
 These sit ~5–8% above the shielding-only figures originally tabulated here, because the budget now also carries `sizing.md`'s 4.2 t/m² internal load on every floor. Structure is *not* what moves them — at a 224 m hull it is under a third of a percent of the shielding, which is exactly the regime the old estimate called a rounding error. The M-type column moves least in relative terms despite its far lower `r_max`, for the same reason: 224 m is only a ninth of metal's 1.96 km asymptote.
 
@@ -184,14 +182,12 @@ Population per tonne of shielding, which is what actually decides what a mass-li
 | **Millennial sphere** | — (volumetric) | **0.073** |
 | Bernal sphere | 0.34 | 0.0068 |
 | Stanford torus | 0.32 | 0.0064 |
-| O'Neill end-windows | 1.00 | 0.0030 |
-| O'Neill ceiling | 0.89 → **8.01** ‡ | 0.0027 |
-| O'Neill classic | 0.80 | 0.0024 |
+| O'Neill cylinder | 0.80 | 0.0024 |
 | Hempsell | 0.62 → **5.54** ‡ | 0.0019 |
 | Kalpana | 0.57 → **5.09** ‡ | 0.0017 |
 | Diskworld | 0.50 | 0.0015 |
 
-‡ **The three stacking types no longer have a single area ratio** — it depends on size, *and* on a roll. The first figure is one floor — what every host below a 5 km spin radius gets, and what half of the larger ones get too, since stacking is a 50/50 choice rather than the area-maximising answer (see *the level roll* in [sizing.md](sizing.md)). The second is a stacked habitat at the fiber structural ceiling, 10 floors. See *multi-level cylinders* in [sizing.md](sizing.md). This reorders the ranking outright above ~2 km hosts: the three artificially-lit cylinders go from the bottom of the area table to several times the top of it, which is the intended consequence — shielding is bought once for the outside of a habitat, so floors added inside it are close to free.
+‡ **The stacking types no longer have a single area ratio** — it depends on size, *and* on a roll. The first figure is one floor — what every host below a 5 km spin radius gets, and what half of the larger ones get too, since stacking is a 50/50 choice rather than the area-maximising answer (see *the level roll* in [sizing.md](sizing.md)). The second is a stacked habitat at the fiber structural ceiling, 10 floors. See *multi-level cylinders* in [sizing.md](sizing.md). This reorders the ranking outright above ~2 km hosts: the two artificially-lit stacking cylinders go from the bottom of the area table to several times the top of it, which is the intended consequence — shielding is bought once for the outside of a habitat, so floors added inside it are close to free.
 
 Two results here contradict things assumed elsewhere in the notes:
 
@@ -348,8 +344,8 @@ The volume allowance still caps the result — a small sphere fills up at 1,000 
 | **~50–150 m** | Millennial sphere, Dumbbell, Datacenter, Beamed energy, Mining | Dumbbell is the only spin option |
 | **~150 m–1 km** | + Torus, Diskworld, Bernal, Kalpana, Hempsell; O'Neills from ~350 m | The `<1 km` industrial types live entirely here |
 | **~1–6 km** | Everything. Prime real estate | Below every fiber-tier crossover — bigger rock genuinely means bigger habitat. Stacking types earn their second level from ~2 km |
-| **~6–28 km** | Torus/Diskworld/Bernal plateau; O'Neills and the stacking cylinders still scaling | See the ladder below |
-| **~28–100 km** | Tented craters, Asteroid caves, Mining complex | All geometries past crossover; surplus mass |
+| **~6–16 km** | Torus/Diskworld/Bernal plateau; the O'Neill and the stacking cylinders still scaling | See the ladder below |
+| **~16–100 km** | Tented craters, Asteroid caves, Mining complex | All geometries past crossover; surplus mass |
 | **> 100 km** | Tented craters, Tented asteroid only | Existing rule in types.md, and consistent: these bodies are self-compacted (low porosity, no caves) and far too large to spin |
 
 ### The crossover ladder
@@ -363,18 +359,17 @@ The volume allowance still caps the result — a small sphere fills up at 1,000 
 | Bernal sphere | 9.0 km | — |
 | Kalpana | 9.7 km | **12.7 km** |
 | Hempsell | 10.1 km | **13.5 km** |
-| O'Neill classic † | 16.2 km | — |
-| O'Neill end-windows † | 19.3 km | — |
-| O'Neill ceiling † | 19.8 km | **28.1 km** |
+| O'Neill cylinder † | 16.2 km | — |
 
-‡ The three stacking types have two crossovers, one per design, because the level roll decides how much mass the habitat has to absorb before it plateaus. A stacked build keeps using a bigger rock for longer. Which one a given habitat gets is the 50/50 roll in [sizing.md](sizing.md), so both rungs are occupied on the map.
+‡ The stacking types have two crossovers, one per design, because the level roll decides how much mass the habitat has to absorb before it plateaus. A stacked build keeps using a bigger rock for longer. Which one a given habitat gets is the 50/50 roll in [sizing.md](sizing.md), so both rungs are occupied on the map.
 
-**Rule: bias the choice toward geometries whose crossover exceeds the host's diameter.** Below ~6 km everything is still scaling and the choice is free. Between 6 and 28 km, picking a torus wastes most of the rock while an O'Neill complex still uses it — so the type distribution should climb this ladder as hosts get bigger, which produces the satisfying pattern that the largest habitable asteroids carry the largest and most elaborate structures without that being hardcoded.
+**Rule: bias the choice toward geometries whose crossover exceeds the host's diameter.** Below ~6 km everything is still scaling and the choice is free. Between 6 and 16 km, picking a torus wastes most of the rock while an O'Neill complex still uses it — so the type distribution should climb this ladder as hosts get bigger, which produces the satisfying pattern that the largest habitable asteroids carry the largest and most elaborate structures without that being hardcoded.
 
 Two changes from the version of this table that assumed a plateau at `r_max` and no structural mass:
 
 * **Every rung moved down** (the torus from 7.3 to 6.1 km), because halving the ceiling cuts the mass needed to reach it by 4× while the structural term at the ceiling doubles it back — net ~0.83× on diameter. Charging structure makes habitats plateau on *smaller* hosts, not larger ones.
-* **The ladder stretched at the top, and the three stacking types climbed it — when they stack.** A stacked Kalpana or Hempsell moves up past the Bernal sphere, and a stacked O'Neill ceiling from 22.4 to 28.1 km, the longest-scaling geometry by a clear margin. Their levels are extra mass to absorb, so they keep using a bigger rock for longer, which is the desired outcome: the most elaborate structure is also the one reserved for the largest hosts. A single-level build of the same type plateaus earlier, which is the cost of that design choice and part of what makes the two visibly different.
+* **The ladder stretched at the top, and the stacking types climbed it — when they stack.** A stacked Kalpana or Hempsell moves up past the Bernal sphere. Their levels are extra mass to absorb, so they keep using a bigger rock for longer, which is the desired outcome: the most elaborate structure is also the one reserved for the largest hosts. A single-level build of the same type plateaus earlier, which is the cost of that design choice and part of what makes the two visibly different.
+* **The top of the ladder came down when the O'Neill subtypes were folded in.** A stacked O'Neill ceiling used to reach 28.1 km, the longest-scaling geometry by a clear margin and the reason the ladder ran to 28 km at all. With only the classic O'Neill left, at 16.2 km, nothing keeps absorbing rock past that — so hosts between ~16 and ~30 km now have surplus mass no rotating geometry can spend, and land on tented or cave builds instead.
 
 ### Metal-tier is where this bites hardest
 

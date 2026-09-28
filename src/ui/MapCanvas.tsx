@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadEpoch, loadMoons, loadPlanets } from '../data/loadPlanets';
+import { loadEpoch, loadMoons, loadPlanets, loadSyntheticBodies } from '../data/loadPlanets';
 import { MapScene } from '../scene-map/MapScene';
 import { FilterPanel } from './FilterPanel';
 import { useAppStore } from './store';
@@ -19,10 +19,10 @@ export function MapCanvas() {
     let scene: MapScene | undefined;
     let cancelled = false;
 
-    Promise.all([loadPlanets(), loadMoons(), loadEpoch()])
-      .then(([planets, moons, epoch]) => {
+    Promise.all([loadPlanets(), loadMoons(), loadSyntheticBodies(), loadEpoch()])
+      .then(([planets, moons, synthetic, epoch]) => {
         if (cancelled) return;
-        scene = new MapScene(container, [...planets, ...moons], epoch.epochJD);
+        scene = new MapScene(container, [...planets, ...moons, ...synthetic], epoch.epochJD);
         sceneRef.current = scene;
       })
       .catch((err: unknown) => {

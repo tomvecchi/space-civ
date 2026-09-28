@@ -40,6 +40,33 @@ export function ascendingNodeDirection(ascendingNodeDeg: number): Vector3AU {
 }
 
 /**
+ * Rotates a direction from the J2000 **equatorial** frame into the **ecliptic** frame this app
+ * works in — a single rotation about the shared x-axis (the vernal equinox) by the obliquity.
+ *
+ * Needed by anything defined against a planet's equator rather than against the ecliptic: an IAU
+ * pole (see `poleToEclipticNormal`), or an orbit whose inclination is quoted equatorially, as a
+ * sun-synchronous orbit's is.
+ */
+export function equatorialToEcliptic(v: Vector3AU): Vector3AU {
+  const obliquity = J2000_OBLIQUITY_DEG * DEG2RAD;
+  return {
+    x: v.x,
+    y: v.y * Math.cos(obliquity) + v.z * Math.sin(obliquity),
+    z: -v.y * Math.sin(obliquity) + v.z * Math.cos(obliquity),
+  };
+}
+
+/** The inverse of {@link equatorialToEcliptic} — ecliptic back to J2000 equatorial. */
+export function eclipticToEquatorial(v: Vector3AU): Vector3AU {
+  const obliquity = J2000_OBLIQUITY_DEG * DEG2RAD;
+  return {
+    x: v.x,
+    y: v.y * Math.cos(obliquity) - v.z * Math.sin(obliquity),
+    z: v.y * Math.sin(obliquity) + v.z * Math.cos(obliquity),
+  };
+}
+
+/**
  * Converts an IAU pole (J2000 equatorial right ascension/declination) into a unit normal in the
  * heliocentric ecliptic frame the rest of this module works in — a spherical-to-Cartesian
  * conversion followed by a rotation about the x-axis by the obliquity.
@@ -47,15 +74,11 @@ export function ascendingNodeDirection(ascendingNodeDeg: number): Vector3AU {
 export function poleToEclipticNormal(pole: CelestialPole): Vector3AU {
   const ra = pole.raDeg * DEG2RAD;
   const dec = pole.decDeg * DEG2RAD;
-  const x = Math.cos(dec) * Math.cos(ra);
-  const yEquatorial = Math.cos(dec) * Math.sin(ra);
-  const zEquatorial = Math.sin(dec);
-  const obliquity = J2000_OBLIQUITY_DEG * DEG2RAD;
-  return {
-    x,
-    y: yEquatorial * Math.cos(obliquity) + zEquatorial * Math.sin(obliquity),
-    z: -yEquatorial * Math.sin(obliquity) + zEquatorial * Math.cos(obliquity),
-  };
+  return equatorialToEcliptic({
+    x: Math.cos(dec) * Math.cos(ra),
+    y: Math.cos(dec) * Math.sin(ra),
+    z: Math.sin(dec),
+  });
 }
 
 /** Rotates unit vector `v` by `angleRad` around unit axis `axis`, via Rodrigues' rotation formula. */

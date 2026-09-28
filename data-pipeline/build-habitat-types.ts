@@ -55,7 +55,7 @@ function main(): void {
       category,
     );
     out[index] = HABITAT_TYPE_INDEX[habitat.type];
-    populations[index] = encodePopulationByte(habitat.metrics.population ?? 0);
+    populations[index] = encodePopulationByte(habitat.design.population ?? 0);
     histogram.set(habitat.type, (histogram.get(habitat.type) ?? 0) + 1);
   }
 

@@ -8,147 +8,139 @@ Dataset: **1,557,433 objects**.
 
 | Population | Objects | Undeveloped | Rotating | Zero-g | Industrial | Mining | Residents |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Near-Earth Object | 42,183 | 4.22% | 19.41% | 23.55% | 33.48% | 19.34% | 11.29 B |
-| Main-Belt Object | 1,489,546 | 2.34% | 39.99% | 40.09% | 2.19% | 15.38% | 11.78 T |
-| Jupiter Trojan | 17,383 | 5.45% | 42.08% | 44.57% | 0.00% | 7.90% | 1.40 T |
-| Centaur | 1,038 | 10.98% | 32.95% | 49.71% | 0.00% | 6.36% | 108.23 B |
-| Kuiper Belt Object | 6,322 | 22.70% | 0.06% | 75.94% | 0.00% | 1.30% | 381.37 B |
-| Scattered Disk Object | 961 | 25.39% | 5.10% | 66.81% | 0.00% | 2.71% | 76.65 B |
-| **All** | **1,557,433** | **2.53%** | **39.27%** | **39.86%** | **3.01%** | **15.33%** | **13.75 T** |
+| Near-Earth Object | 42,183 | 4.22% | 19.41% | 23.55% | 33.48% | 19.34% | 11.33 B |
+| Main-Belt Object | 1,489,546 | 2.34% | 39.99% | 40.09% | 2.19% | 15.38% | 12.29 T |
+| Jupiter Trojan | 17,383 | 5.45% | 42.08% | 44.57% | 0.00% | 7.90% | 1.39 T |
+| Centaur | 1,038 | 10.98% | 32.95% | 49.71% | 0.00% | 6.36% | 120.20 B |
+| Kuiper Belt Object | 6,322 | 22.70% | 0.06% | 75.94% | 0.00% | 1.30% | 379.52 B |
+| Scattered Disk Object | 961 | 25.39% | 5.10% | 66.81% | 0.00% | 2.71% | 76.63 B |
+| **All** | **1,557,433** | **2.53%** | **39.27%** | **39.86%** | **3.01%** | **15.33%** | **14.27 T** |
 
 Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 50.4%** — the even family roll, realised. It holds best where the size distribution is concentrated in the band every geometry can reach, and drifts toward zero-g wherever very large or very small hosts dominate.
 
 ## Near-Earth Object
 
-42,183 objects, mean diameter 0.16 km, 11.29 B residents.
+42,183 objects, mean diameter 0.16 km, 11.33 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Millennial sphere | zero-g | 21.85% | 9,219 | 0.17 km | 9.85 B |
-| Solar datacenter | industrial | 17.07% | 7,202 | 0.10 km | — |
-| Beamed energy complex | industrial | 16.40% | 6,919 | 0.11 km | — |
-| Mining remains | mining | 14.26% | 6,015 | 0.11 km | — |
-| Dumbbell | rotating | 12.97% | 5,472 | 0.10 km | 879.87 M |
-| Mining complex | mining | 5.08% | 2,144 | 0.12 km | — |
+| Millennial sphere | zero-g | 21.91% | 9,244 | 0.17 km | 9.72 B |
+| Beamed energy complex | industrial | 17.10% | 7,214 | 0.10 km | — |
+| Solar datacenter | industrial | 16.37% | 6,907 | 0.11 km | — |
+| Mining remains | mining | 14.18% | 5,980 | 0.11 km | — |
+| Dumbbell | rotating | 12.95% | 5,463 | 0.10 km | 1.09 B |
+| Mining complex | mining | 5.17% | 2,179 | 0.12 km | — |
 | Undeveloped | — | 4.22% | 1,782 | 0.29 km | — |
-| Stanford torus | rotating | 2.27% | 956 | 0.33 km | 47.04 M |
-| Asteroid caves | zero-g | 1.62% | 683 | 0.60 km | 42.08 M |
-| Bernal sphere | rotating | 1.17% | 495 | 0.49 km | 92.52 M |
-| Diskworld | rotating | 0.88% | 373 | 0.40 km | 38.68 M |
-| Kalpana cylinder | rotating | 0.70% | 295 | 0.52 km | 35.93 M |
-| Hempsell cylinder | rotating | 0.58% | 246 | 0.63 km | 64.42 M |
-| O'Neill cylinder | rotating | 0.37% | 155 | 0.78 km | 60.71 M |
-| O'Neill cylinder (end windows) | rotating | 0.24% | 100 | 0.95 km | 90.03 M |
-| O'Neill cylinder (ceiling) | rotating | 0.23% | 96 | 1.04 km | 91.17 M |
-| Tented asteroid | zero-g | 0.07% | 30 | 0.89 km | 776,567 |
+| Stanford torus | rotating | 2.24% | 943 | 0.33 km | 50.11 M |
+| Asteroid caves | zero-g | 1.56% | 656 | 0.60 km | 40.90 M |
+| Bernal sphere | rotating | 1.19% | 502 | 0.50 km | 95.24 M |
+| O'Neill cylinder | rotating | 0.87% | 368 | 0.81 km | 193.68 M |
+| Diskworld | rotating | 0.87% | 365 | 0.39 km | 36.55 M |
+| Kalpana cylinder | rotating | 0.69% | 292 | 0.53 km | 30.75 M |
+| Hempsell cylinder | rotating | 0.60% | 254 | 0.64 km | 73.59 M |
+| Tented asteroid | zero-g | 0.08% | 32 | 1.05 km | 843,471 |
 | Tented craters | zero-g | 0.00% | 1 | 38 km | 250,156 |
+| Robinson terrarium | rotating | 0.00% | 1 | 0.49 km | 7,930 |
 
 ## Main-Belt Object
 
-1,489,546 objects, mean diameter 1.53 km, 11.78 T residents.
+1,489,546 objects, mean diameter 1.53 km, 12.29 T residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Millennial sphere | zero-g | 26.13% | 389,263 | 1.41 km | 8.82 T |
-| Asteroid caves | zero-g | 12.88% | 191,839 | 1.61 km | 130.75 B |
-| Mining remains | mining | 11.48% | 170,963 | 1.50 km | — |
-| Stanford torus | rotating | 6.05% | 90,188 | 1.38 km | 43.30 B |
-| Bernal sphere | rotating | 5.92% | 88,109 | 1.41 km | 62.65 B |
-| Dumbbell | rotating | 5.36% | 79,832 | 1.59 km | 1.90 T |
-| O'Neill cylinder | rotating | 4.23% | 63,076 | 1.50 km | 137.49 B |
-| Hempsell cylinder | rotating | 4.15% | 61,876 | 1.52 km | 143.08 B |
-| O'Neill cylinder (ceiling) | rotating | 3.99% | 59,451 | 1.61 km | 237.48 B |
-| Kalpana cylinder | rotating | 3.91% | 58,256 | 1.47 km | 120.51 B |
-| Mining complex | mining | 3.90% | 58,160 | 1.48 km | — |
-| O'Neill cylinder (end windows) | rotating | 3.22% | 47,917 | 1.57 km | 134.73 B |
-| Diskworld | rotating | 3.10% | 46,166 | 1.38 km | 34.65 B |
+| Millennial sphere | zero-g | 26.53% | 395,161 | 1.42 km | 9.06 T |
+| Asteroid caves | zero-g | 12.50% | 186,190 | 1.60 km | 124.05 B |
+| Mining remains | mining | 11.45% | 170,589 | 1.50 km | — |
+| O'Neill cylinder | rotating | 10.49% | 156,296 | 1.53 km | 350.47 B |
+| Dumbbell | rotating | 6.24% | 93,009 | 1.61 km | 2.34 T |
+| Stanford torus | rotating | 5.97% | 88,884 | 1.38 km | 43.16 B |
+| Bernal sphere | rotating | 5.89% | 87,668 | 1.42 km | 62.50 B |
+| Kalpana cylinder | rotating | 4.25% | 63,354 | 1.49 km | 133.33 B |
+| Hempsell cylinder | rotating | 4.01% | 59,753 | 1.49 km | 134.37 B |
+| Mining complex | mining | 3.93% | 58,534 | 1.48 km | — |
+| Diskworld | rotating | 3.08% | 45,936 | 1.39 km | 35.15 B |
 | Undeveloped | — | 2.34% | 34,861 | 1.64 km | — |
-| Solar datacenter | industrial | 1.19% | 17,792 | 0.65 km | — |
-| Tented asteroid | zero-g | 1.02% | 15,261 | 4.22 km | 4.53 B |
-| Beamed energy complex | industrial | 1.00% | 14,896 | 0.65 km | — |
-| Tented craters | zero-g | 0.06% | 842 | 58 km | 1.59 B |
-| Robinson terrarium | rotating | 0.05% | 798 | 1.39 km | 25.69 M |
+| Beamed energy complex | industrial | 1.14% | 16,994 | 0.65 km | — |
+| Solar datacenter | industrial | 1.05% | 15,694 | 0.65 km | — |
+| Tented asteroid | zero-g | 1.01% | 14,982 | 4.21 km | 4.37 B |
+| Tented craters | zero-g | 0.06% | 872 | 58 km | 1.64 B |
+| Robinson terrarium | rotating | 0.05% | 769 | 1.34 km | 23.43 M |
 
 ## Jupiter Trojan
 
-17,383 objects, mean diameter 6.09 km, 1.40 T residents.
+17,383 objects, mean diameter 6.09 km, 1.39 T residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Millennial sphere | zero-g | 23.55% | 4,093 | 4.97 km | 842.66 B |
-| Asteroid caves | zero-g | 18.31% | 3,182 | 7.21 km | 29.57 B |
-| Dumbbell | rotating | 8.01% | 1,392 | 5.67 km | 414.51 B |
-| Mining remains | mining | 6.02% | 1,046 | 6.27 km | — |
-| Kalpana cylinder | rotating | 5.79% | 1,007 | 4.79 km | 14.84 B |
-| O'Neill cylinder (ceiling) | rotating | 5.73% | 996 | 5.62 km | 44.05 B |
+| Millennial sphere | zero-g | 23.86% | 4,147 | 4.95 km | 845.40 B |
+| Asteroid caves | zero-g | 17.98% | 3,125 | 7.31 km | 29.97 B |
+| O'Neill cylinder | rotating | 9.49% | 1,650 | 5.30 km | 35.40 B |
+| Dumbbell | rotating | 8.47% | 1,472 | 5.67 km | 437.24 B |
+| Kalpana cylinder | rotating | 6.17% | 1,073 | 4.83 km | 16.52 B |
+| Mining remains | mining | 6.08% | 1,057 | 6.35 km | — |
+| Hempsell cylinder | rotating | 5.57% | 969 | 4.95 km | 17.72 B |
 | Undeveloped | — | 5.45% | 947 | 5.97 km | — |
-| Hempsell cylinder | rotating | 5.26% | 914 | 4.82 km | 15.81 B |
-| Diskworld | rotating | 4.60% | 799 | 4.48 km | 3.58 B |
-| Stanford torus | rotating | 3.89% | 676 | 4.33 km | 1.73 B |
-| Bernal sphere | rotating | 3.27% | 569 | 4.62 km | 2.40 B |
-| O'Neill cylinder | rotating | 3.11% | 541 | 4.97 km | 9.17 B |
-| O'Neill cylinder (end windows) | rotating | 2.41% | 419 | 5.52 km | 17.40 B |
-| Mining complex | mining | 1.89% | 328 | 6.88 km | — |
-| Tented asteroid | zero-g | 1.83% | 318 | 17 km | 435.25 M |
-| Tented craters | zero-g | 0.89% | 154 | 38 km | 143.50 M |
-| Robinson terrarium | rotating | 0.01% | 2 | 2.17 km | 80,510 |
+| Diskworld | rotating | 4.73% | 823 | 4.51 km | 3.73 B |
+| Stanford torus | rotating | 4.14% | 720 | 4.40 km | 1.88 B |
+| Bernal sphere | rotating | 3.49% | 607 | 4.77 km | 3.00 B |
+| Tented asteroid | zero-g | 1.83% | 318 | 17 km | 428.04 M |
+| Mining complex | mining | 1.82% | 317 | 6.65 km | — |
+| Tented craters | zero-g | 0.90% | 157 | 37 km | 141.99 M |
+| Robinson terrarium | rotating | 0.01% | 1 | 1.71 km | 33,127 |
 
 ## Centaur
 
-1,038 objects, mean diameter 16 km, 108.23 B residents.
+1,038 objects, mean diameter 16 km, 120.20 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Asteroid caves | zero-g | 24.57% | 255 | 26 km | 16.69 B |
-| Millennial sphere | zero-g | 18.79% | 195 | 4.49 km | 52.07 B |
+| Asteroid caves | zero-g | 24.66% | 256 | 26 km | 16.66 B |
+| Millennial sphere | zero-g | 18.69% | 194 | 4.53 km | 54.46 B |
 | Undeveloped | — | 10.98% | 114 | 21 km | — |
-| O'Neill cylinder (ceiling) | rotating | 6.65% | 69 | 5.30 km | 4.36 B |
-| Dumbbell | rotating | 6.45% | 67 | 6.27 km | 31.84 B |
-| Hempsell cylinder | rotating | 5.30% | 55 | 4.92 km | 1.59 B |
-| Mining remains | mining | 5.11% | 53 | 13 km | — |
-| Kalpana cylinder | rotating | 4.62% | 48 | 4.20 km | 654.08 M |
-| Tented craters | zero-g | 4.05% | 42 | 69 km | 147.55 M |
-| Diskworld | rotating | 3.85% | 40 | 4.01 km | 176.93 M |
-| Tented asteroid | zero-g | 2.31% | 24 | 71 km | 245.72 M |
-| Bernal sphere | rotating | 2.12% | 22 | 3.26 km | 96.96 M |
-| Stanford torus | rotating | 1.83% | 19 | 2.17 km | 16.27 M |
-| O'Neill cylinder (end windows) | rotating | 1.35% | 14 | 4.58 km | 334.84 M |
-| Mining complex | mining | 1.25% | 13 | 14 km | — |
-| O'Neill cylinder | rotating | 0.77% | 8 | 1.83 km | 5.98 M |
+| Dumbbell | rotating | 8.57% | 89 | 6.50 km | 44.89 B |
+| Hempsell cylinder | rotating | 5.97% | 62 | 5.98 km | 2.12 B |
+| Kalpana cylinder | rotating | 5.88% | 61 | 3.58 km | 665.22 M |
+| Mining remains | mining | 5.01% | 52 | 12 km | — |
+| Diskworld | rotating | 4.43% | 46 | 3.87 km | 185.33 M |
+| O'Neill cylinder | rotating | 4.34% | 45 | 3.59 km | 698.75 M |
+| Tented craters | zero-g | 4.05% | 42 | 69 km | 149.78 M |
+| Tented asteroid | zero-g | 2.31% | 24 | 71 km | 239.22 M |
+| Stanford torus | rotating | 2.12% | 22 | 2.44 km | 19.09 M |
+| Bernal sphere | rotating | 1.64% | 17 | 2.82 km | 104.28 M |
+| Mining complex | mining | 1.35% | 14 | 19 km | — |
 
 ## Kuiper Belt Object
 
-6,322 objects, mean diameter 130 km, 381.37 B residents.
+6,322 objects, mean diameter 130 km, 379.52 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Tented craters | zero-g | 33.63% | 2,126 | 153 km | 15.63 B |
-| Asteroid caves | zero-g | 23.70% | 1,498 | 71 km | 324.89 B |
+| Tented craters | zero-g | 34.25% | 2,165 | 153 km | 15.91 B |
+| Asteroid caves | zero-g | 23.66% | 1,496 | 71 km | 324.04 B |
 | Undeveloped | — | 22.70% | 1,435 | 138 km | — |
-| Tented asteroid | zero-g | 18.60% | 1,176 | 157 km | 35.31 B |
+| Tented asteroid | zero-g | 18.02% | 1,139 | 158 km | 34.45 B |
 | Mining remains | mining | 0.93% | 59 | 70 km | — |
 | Mining complex | mining | 0.36% | 23 | 70 km | — |
 | Dumbbell | rotating | 0.03% | 2 | 18 km | 2.81 B |
-| O'Neill cylinder (ceiling) | rotating | 0.03% | 2 | 15 km | 812.40 M |
+| Kalpana cylinder | rotating | 0.03% | 2 | 15 km | 384.25 M |
 | Millennial sphere | zero-g | 0.02% | 1 | 18 km | 1.93 B |
 
 ## Scattered Disk Object
 
-961 objects, mean diameter 84 km, 76.65 B residents.
+961 objects, mean diameter 84 km, 76.63 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Asteroid caves | zero-g | 33.09% | 318 | 59 km | 53.46 B |
+| Asteroid caves | zero-g | 32.57% | 313 | 59 km | 52.65 B |
 | Undeveloped | — | 25.39% | 244 | 78 km | — |
-| Tented craters | zero-g | 20.40% | 196 | 145 km | 1.62 B |
-| Tented asteroid | zero-g | 10.82% | 104 | 123 km | 1.72 B |
-| Millennial sphere | zero-g | 2.50% | 24 | 4.74 km | 5.91 B |
+| Tented craters | zero-g | 20.71% | 199 | 146 km | 1.69 B |
+| Tented asteroid | zero-g | 10.72% | 103 | 121 km | 1.50 B |
+| Millennial sphere | zero-g | 2.81% | 27 | 5.00 km | 6.89 B |
 | Mining remains | mining | 1.98% | 19 | 59 km | — |
-| Dumbbell | rotating | 1.66% | 16 | 9.02 km | 13.60 B |
-| Kalpana cylinder | rotating | 1.25% | 12 | 3.62 km | 90.11 M |
-| Hempsell cylinder | rotating | 0.94% | 9 | 8.61 km | 148.40 M |
+| Dumbbell | rotating | 1.98% | 19 | 7.90 km | 13.61 B |
+| Kalpana cylinder | rotating | 1.25% | 12 | 4.35 km | 126.44 M |
+| Hempsell cylinder | rotating | 0.94% | 9 | 7.54 km | 155.20 M |
+| Diskworld | rotating | 0.83% | 8 | 4.95 km | 17.51 M |
 | Mining complex | mining | 0.73% | 7 | 50 km | — |
-| Diskworld | rotating | 0.62% | 6 | 3.83 km | 15.68 M |
-| O'Neill cylinder (ceiling) | rotating | 0.52% | 5 | 4.30 km | 83.87 M |
-| O'Neill cylinder (end windows) | rotating | 0.10% | 1 | 8.14 km | 12.33 M |
+| Bernal sphere | rotating | 0.10% | 1 | 8.14 km | 3.91 M |
 

@@ -86,8 +86,8 @@ function main(): void {
     bucket.diameterTotal += diameterKm;
     add(bucket.counts, habitat.type, 1);
     add(bucket.diameterSum, habitat.type, diameterKm);
-    if (habitat.type !== 'undeveloped' && HABITAT_VOCATION[habitat.type] === 'habitat' && habitat.metrics.population) {
-      add(bucket.population, habitat.type, habitat.metrics.population);
+    if (habitat.type !== 'undeveloped' && HABITAT_VOCATION[habitat.type] === 'habitat' && habitat.design.population) {
+      add(bucket.population, habitat.type, habitat.design.population);
     }
   }
 

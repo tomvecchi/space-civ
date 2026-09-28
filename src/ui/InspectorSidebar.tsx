@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CelestialKind, InspectableObject } from '../data/CelestialObject';
 import { HABITAT_DESCRIPTION, HABITAT_LABEL } from '../data/habitatCatalog';
-import { formatPopulation, isInhabited } from '../data/habitatSizing';
+import { formatPopulation, habitatRows } from '../data/habitatRows';
+import { isInhabited } from '../data/habitatSizing';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_LABEL } from '../data/minorPlanetClassification';
 import type { SimplifiedSpectralType } from '../data/proceduralSpectralType';
 import {
@@ -22,6 +23,7 @@ const KIND_LABELS: Record<CelestialKind, string> = {
   planet: 'Planet',
   moon: 'Moon',
   minorPlanet: 'Minor planet',
+  synthetic: 'Synthetic body',
 };
 
 /** Meters below 10 km, km above — matches the size-range filter's scale (diameter, not radius). */
@@ -35,9 +37,9 @@ function formatAU(au: number): string {
   return `${au.toFixed(3)} AU`;
 }
 
-/** A moon's orbit is around its planet, not the Sun — km reads far more naturally than a tiny fraction of an AU at that scale (e.g. Io's ~0.0028 AU vs. ~422,000 km). */
-function formatOrbitDistance(au: number, kind: CelestialKind): string {
-  if (kind === 'moon') return `${Math.round(au * AU_KM).toLocaleString()} km`;
+/** A parent-relative orbit (a moon, or a synthetic body built the same way) is around its parent, not the Sun — km reads far more naturally than a tiny fraction of an AU at that scale (e.g. Io's ~0.0028 AU vs. ~422,000 km). */
+function formatOrbitDistance(au: number, hasParent: boolean): string {
+  if (hasParent) return `${Math.round(au * AU_KM).toLocaleString()} km`;
   return formatAU(au);
 }
 
@@ -314,9 +316,9 @@ export function InspectorSidebar() {
               <h3>Orbit</h3>
               <dl>
                 <dt>Periapsis</dt>
-                <dd>{formatOrbitDistance(selected.orbit.a * (1 - selected.orbit.e), selected.kind)}</dd>
+                <dd>{formatOrbitDistance(selected.orbit.a * (1 - selected.orbit.e), selected.parentId !== undefined)}</dd>
                 <dt>Apoapsis</dt>
-                <dd>{formatOrbitDistance(selected.orbit.a * (1 + selected.orbit.e), selected.kind)}</dd>
+                <dd>{formatOrbitDistance(selected.orbit.a * (1 + selected.orbit.e), selected.parentId !== undefined)}</dd>
                 <dt>Eccentricity</dt>
                 <dd>{selected.orbit.e.toFixed(3)}</dd>
                 <dt>Inclination</dt>
@@ -350,9 +352,16 @@ export function InspectorSidebar() {
                   <abbr className="inspector-sidebar__habitat-type" title={HABITAT_DESCRIPTION[selected.habitat.type]}>
                     {HABITAT_LABEL[selected.habitat.type]}
                   </abbr>
-                  <EstimatedMarker title="Procedurally assigned from this object's size, composition, and how costly it is to reach — see notes/distribution.md." />
+                  {/* Only a rolled habitat is an estimate. A hand-authored one (no host composition
+                      to roll from — see HabitatAssignment.composition) is a stated fact about a
+                      place someone placed deliberately, so it carries no asterisk. */}
+                  {selected.habitat.composition !== undefined && (
+                    <EstimatedMarker title="Procedurally assigned from this object's size, composition, and how costly it is to reach — see notes/distribution.md." />
+                  )}
                 </dd>
-                {selected.habitat.metrics.parameters.map((parameter) => (
+                {/* Rendered from the habitat's design record by the one shared row builder, so an
+                    authored habitat and a generated one of the same type show the same rows. */}
+                {habitatRows(selected.habitat.design).map((parameter) => (
                   <Fragment key={parameter.label}>
                     <dt>{parameter.label}</dt>
                     <dd>{parameter.value}</dd>
@@ -360,10 +369,10 @@ export function InspectorSidebar() {
                 ))}
                 {/* "Residents", not "Population" — the row above already uses that word for the
                     object's dynamical population (NEO, Main-Belt, …), which is a different thing. */}
-                {isInhabited(selected.habitat.type) && selected.habitat.metrics.population !== undefined && (
+                {isInhabited(selected.habitat.type) && selected.habitat.design.population !== undefined && (
                   <>
                     <dt>Residents</dt>
-                    <dd>{formatPopulation(selected.habitat.metrics.population)}</dd>
+                    <dd>{formatPopulation(selected.habitat.design.population)}</dd>
                   </>
                 )}
               </dl>

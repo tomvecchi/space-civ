@@ -12,7 +12,8 @@ import {
   type HabitatType,
   type HabitatVocation,
 } from './habitatCatalog';
-import { dumbbellClusterMassKg, habitatMetrics, hullCountFor, massBudgetSpinRadiusM, millennialSphereMassKg, rotatingFitsAtRadiusM, terrariumGravity, type HabitatMetrics } from './habitatSizing';
+import type { HabitatDesign } from './habitatDesign';
+import { dumbbellClusterMassKg, habitatDesign, hullCountFor, massBudgetSpinRadiusM, millennialSphereMassKg, rotatingFitsAtRadiusM, terrariumGravity } from './habitatSizing';
 import type { MinorPlanetCategory } from './minorPlanetClassification';
 import { seededRandom, weightedChoice } from './proceduralSeed';
 import type { SimplifiedSpectralType } from './proceduralSpectralType';
@@ -36,8 +37,10 @@ import type { SimplifiedSpectralType } from './proceduralSpectralType';
 
 export interface HabitatAssignment {
   type: HabitatType;
-  metrics: HabitatMetrics;
-  composition: AsteroidComposition;
+  /** What this habitat is, in numbers — the same record a hand-authored body supplies directly. See habitatDesign.ts. */
+  design: HabitatDesign;
+  /** Undefined for a hand-authored synthetic body (see CelestialObject.authoredHabitat) — there's no asteroid to derive a composition from. Always set for a real, procedurally-generated assignment (this function's own return value). */
+  composition?: AsteroidComposition;
 }
 
 // ---------------------------------------------------------------------------
@@ -384,9 +387,10 @@ const BASE_TYPE_WEIGHT: Partial<Record<HabitatType, number>> = {
   diskworld: 0.5,
   kalpana: 0.6,
   hempsell: 0.6,
-  oneillClassic: 0.7,
-  oneillEndWindows: 0.6,
-  oneillCeiling: 0.6,
+  // 1.9 = the old classic's 0.7 plus the 0.6 each that the end-windows and ceiling subtypes carried
+  // before they were folded into it, so the O'Neill *family* keeps the share it always had — it is
+  // now spent on one geometry instead of spread across three.
+  oneillClassic: 1.9,
   dumbbell: 0.8,
   robinsonTerrarium: 0.5,
   millennialSphere: 1.0,
@@ -476,7 +480,7 @@ export function generateHabitat(
   );
   return {
     type,
-    metrics: habitatMetrics(identity, type, composition, semiMajorAxisAU, semiMajorAxisAU * (1 - eccentricity)),
+    design: habitatDesign(identity, type, composition, semiMajorAxisAU, semiMajorAxisAU * (1 - eccentricity)),
     composition,
   };
 }

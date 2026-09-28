@@ -45,6 +45,10 @@ interface Entry {
  * analyticShadows.ts. This is a one-time, per-vertex calculation at construction, not a live
  * shadow map: the app's epoch is fixed (no time animation), so the Sun's direction relative to any
  * body never changes during a session, and there's nothing to keep re-rendering.
+ *
+ * Deliberately excludes `kind: 'synthetic'` bodies: they're rendered like minor planets, not
+ * planets/moons (see PlanetMarkers), so they never get an always-on to-scale sphere here — only
+ * the currently *selected* one does, via SelectedBodySphere, same as a selected minor planet.
  */
 export class PlanetSphereField {
   readonly group = new THREE.Group();

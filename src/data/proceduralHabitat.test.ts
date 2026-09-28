@@ -63,7 +63,9 @@ import {
   ZEROG_THERMAL_LOAD_MAX,
   ZEROG_THERMAL_LOAD_MIN,
 } from './habitatCatalog';
-import { habitatMetrics } from './habitatSizing';
+import { habitatDesign } from './habitatSizing';
+import { habitatRows } from './habitatRows';
+import type { DumbbellDesign } from './habitatDesign';
 import { minorMoonHabitat } from './minorMoonHabitat';
 import { classifyMinorPlanet } from './minorPlanetClassification';
 import { SETTLED_WORLDS, settledWorldFor } from './settledWorlds';
@@ -194,8 +196,8 @@ describe('structural mass', () => {
 });
 
 describe('multi-level cylinders', () => {
-  const LEVELLED = ['kalpana', 'hempsell', 'oneillCeiling'] as const;
-  const SINGLE = ['stanfordTorus', 'bernalSphere', 'diskworld', 'oneillClassic', 'oneillEndWindows'] as const;
+  const LEVELLED = ['kalpana', 'hempsell'] as const;
+  const SINGLE = ['stanfordTorus', 'bernalSphere', 'diskworld', 'oneillClassic'] as const;
 
   it.each(LEVELLED)('%s stacks levels', (type) => expect(ROTATING_GEOMETRY[type].multiDeck).toBe(true));
 
@@ -295,8 +297,6 @@ describe('geometry area ratios', () => {
     ['stanfordTorus', 0.32],
     ['bernalSphere', 0.34],
     ['oneillClassic', 0.8],
-    ['oneillEndWindows', 1.0],
-    ['oneillCeiling', 0.89],
     ['kalpana', 0.57],
     ['hempsell', 0.62],
     ['diskworld', 0.5],
@@ -509,7 +509,7 @@ describe('minor moons and hand-placed worlds', () => {
   it('gives a minor moon a real habitat', () => {
     const habitat = minorMoonHabitat('Pasiphae', 3, jupiter);
     expect(habitat.type).toBeTruthy();
-    expect(habitat.composition.diameterKm).toBeCloseTo(6, 6);
+    expect(habitat.composition!.diameterKm).toBeCloseTo(6, 6);
   });
 
   /**
@@ -531,7 +531,7 @@ describe('minor moons and hand-placed worlds', () => {
     const mix = (parent: typeof jupiter) => {
       const counts = new Map<string, number>();
       for (let n = 0; n < 2_000; n++) {
-        const type = minorMoonHabitat(`moon-${n}`, 5, parent).composition.spectralType;
+        const type = minorMoonHabitat(`moon-${n}`, 5, parent).composition!.spectralType;
         counts.set(type, (counts.get(type) ?? 0) + 1);
       }
       return counts;
@@ -674,10 +674,9 @@ describe('millennial sphere pressure wall', () => {
 
 describe('energy use', () => {
   const composition = asteroidComposition('energy', 'C', 8);
-  const metricsFor = (type: Parameters<typeof habitatMetrics>[1]) =>
-    habitatMetrics('energy', type, composition, 2.7, 2.4);
-  const energyRow = (type: Parameters<typeof habitatMetrics>[1]) =>
-    metricsFor(type).parameters.find((p) => p.label === 'Energy use');
+  const designFor = (type: HabitatType) => habitatDesign('energy', type, composition, 2.7, 2.4);
+  const energyRow = (type: HabitatType) =>
+    habitatRows(designFor(type)).find((row) => row.label === 'Energy use');
 
   it('derives the ambient figure from comfort lighting, not daylight', () => {
     // 500 lux (a bright indoor level) at 160 lm/W, averaged over a 14-hour lit day.
@@ -693,14 +692,14 @@ describe('energy use', () => {
     expect(habitatLightingW('oneillClassic', areaM2)).toBe(0);
     expect(habitatLightingW('tentedAsteroid', areaM2)).toBe(0);
     expect(habitatLightingW('kalpana', areaM2)).toBeCloseTo(areaM2 * AMBIENT_LIGHTING_W_PER_M2, 0);
-    expect(habitatLightingW('oneillCeiling', areaM2)).toBeCloseTo(areaM2 * AMBIENT_LIGHTING_W_PER_M2, 0);
+    expect(habitatLightingW('hempsell', areaM2)).toBeCloseTo(areaM2 * AMBIENT_LIGHTING_W_PER_M2, 0);
   });
 
   /** A weightless habitat has no landscape to illuminate — only the packed structure people are in, which scales with population and so already sits inside POWER_PER_RESIDENT_W. */
   it('charges no floor lighting where there is no floor', () => {
     expect(habitatLightingW('millennialSphere', undefined)).toBe(0);
     expect(habitatLightingW('asteroidCaves', undefined)).toBe(0);
-    expect(metricsFor('millennialSphere').habitableAreaM2).toBeUndefined();
+    expect(designFor('millennialSphere').habitableAreaM2).toBeUndefined();
   });
 
   it('totals per-capita draw plus floor lighting', () => {
@@ -729,17 +728,17 @@ describe('energy use', () => {
   });
 
   it('keeps a dumbbell from lighting floors nobody lives on', () => {
-    const metrics = metricsFor('dumbbell');
-    const builtKm2 = metrics.habitableAreaM2! / 1e6;
-    // The displayed density is rounded to two significant figures, so compare relatively.
-    const density = Number(metrics.parameters.find((p) => p.label === 'Density')!.value.split('/')[0].replace(/,/g, ''));
-    expect(Math.abs((builtKm2 * density) / metrics.population! - 1)).toBeLessThan(0.02);
+    const design = designFor('dumbbell');
+    const geometry = design.geometry as DumbbellDesign;
+    const builtKm2 = design.habitableAreaM2! / 1e6;
+    // Read straight off the design record. This used to parse the rendered 'Density', 'Spheres' and
+    // 'Sphere radius' rows back out of their formatted strings, which forced a 2% tolerance to
+    // absorb formatDensity's two-significant-figure rounding — the numbers are exact now.
+    expect(Math.abs((builtKm2 * geometry.densityPerKm2) / design.population! - 1)).toBeLessThan(1e-9);
     // ...and never more floor than the spheres geometrically hold.
-    const spheres = Number(metrics.parameters.find((p) => p.label === 'Spheres')!.value);
-    const radiusText = metrics.parameters.find((p) => p.label === 'Sphere radius')!.value;
-    const radiusM = Number(radiusText.replace(/[^0-9.]/g, '')) * (radiusText.includes('km') ? 1000 : 1);
-    const capacityM2 = ((4 / 3) * Math.PI * radiusM ** 3 * spheres) / DUMBBELL_FLOOR_SPACING_M;
-    expect(metrics.habitableAreaM2!).toBeLessThanOrEqual(capacityM2 * 1.001);
+    const capacityM2 =
+      ((4 / 3) * Math.PI * geometry.sphereRadiusM ** 3 * geometry.sphereCount) / DUMBBELL_FLOOR_SPACING_M;
+    expect(design.habitableAreaM2!).toBeLessThanOrEqual(capacityM2 * 1.001);
   });
 });
 
@@ -807,8 +806,8 @@ describe('tented population density', () => {
 });
 
 /** One Millennial Sphere on a fixed host, so only the per-object thermal-load draw varies. */
-function habitatMetricsFor(identity: string, composition: ReturnType<typeof asteroidComposition>) {
-  return habitatMetrics(identity, 'millennialSphere', composition, 2.7, 2.4);
+function sphereDesignFor(identity: string, composition: ReturnType<typeof asteroidComposition>) {
+  return habitatDesign(identity, 'millennialSphere', composition, 2.7, 2.4);
 }
 
 /** Radiating area of a sphere of the given radius — what the occupancy term is measured against. */
@@ -871,7 +870,7 @@ describe('zero-g thermal load', () => {
   it('actually moves a sphere\'s population', () => {
     const composition = asteroidComposition('load-test', 'C', 1);
     const populations = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(
-      (id) => habitatMetricsFor(id, composition).population ?? 0,
+      (id) => sphereDesignFor(id, composition).population ?? 0,
     );
     expect(Math.max(...populations) / Math.min(...populations)).toBeGreaterThan(2);
   });
@@ -1040,13 +1039,90 @@ describe('habitat type wire format', () => {
   });
 });
 
+/**
+ * A fixed table of generated habitats, one per type, pinned to the exact values the generator
+ * produced when this table was written.
+ *
+ * This is the ratchet for refactors of the sizing pipeline. Habitat assignment reads four seeded
+ * streams, and the *order* draws come off the shared 'habitatSizing' stream is load-bearing:
+ * proceduralHabitat's eligibility gate independently re-derives that stream's first value (the
+ * O'Neill hull count), so anything that consumes a draw ahead of it silently reassigns all ~1.5M
+ * catalogue objects. That damage is invisible in a unit test of any individual helper and only
+ * shows up as a changed public/data/*.bin — a 20 s pipeline run away. This catches it in a second.
+ *
+ * Cases are chosen to cover every branch of the sizing switch, and specifically to exercise each
+ * stream: oneillClassic takes the 'habitatSizing' draw (it is the only paired type, so the only one
+ * that rolls a hull count); kalpana and hempsell take the 'habitatLevels' draw (stacked decks);
+ * stanfordTorus takes neither; dumbbell and miningComplex each reach the 'habitatSizing' draw by a
+ * different route.
+ *
+ * A failure here means habitat assignment moved. If that was deliberate, regenerate the table and
+ * re-run `npm run data:habitats && npm run data:statistics`.
+ */
+const GOLDEN_HABITATS: {
+  identity: string;
+  spectralType: SimplifiedSpectralType;
+  diameterKm: number;
+  a: number;
+  e: number;
+  iDeg: number;
+  type: HabitatType;
+  population: number | undefined;
+}[] = [
+  { identity: 'golden-4', spectralType: 'S', diameterKm: 18, a: 5.2, e: 0.05, iDeg: 12, type: 'dumbbell', population: 2391787600.554846 },
+  { identity: 'golden-4', spectralType: 'X', diameterKm: 6, a: 1.1, e: 0.1, iDeg: 5, type: 'stanfordTorus', population: 6435.836998497815 },
+  { identity: 'golden-4', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'bernalSphere', population: 4528.78422468607 },
+  { identity: 'golden-3', spectralType: 'C', diameterKm: 6, a: 1.1, e: 0.1, iDeg: 5, type: 'oneillClassic', population: 32048396.02655094 },
+  { identity: 'golden-3', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'kalpana', population: 34221.70604340139 },
+  { identity: 'golden-3', spectralType: 'X', diameterKm: 2, a: 1.1, e: 0.1, iDeg: 5, type: 'hempsell', population: 113562.02911770162 },
+  { identity: 'golden-3', spectralType: 'X', diameterKm: 2, a: 5.2, e: 0.05, iDeg: 12, type: 'diskworld', population: 53416.41827109509 },
+  { identity: 'golden-3', spectralType: 'X', diameterKm: 6, a: 5.2, e: 0.05, iDeg: 12, type: 'robinsonTerrarium', population: 294287.26696426846 },
+  { identity: 'golden-0', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'millennialSphere', population: 100435.01610622136 },
+  { identity: 'golden-2', spectralType: 'C', diameterKm: 150, a: 1.15, e: 0.25, iDeg: 12, type: 'tentedCraters', population: 7115226.749251881 },
+  { identity: 'golden-0', spectralType: 'C', diameterKm: 150, a: 1.1, e: 0.1, iDeg: 5, type: 'tentedAsteroid', population: 16189805.27562654 },
+  { identity: 'golden-0', spectralType: 'C', diameterKm: 60, a: 1.1, e: 0.1, iDeg: 5, type: 'asteroidCaves', population: 96578488.56900138 },
+  { identity: 'golden-3', spectralType: 'S', diameterKm: 0.3, a: 1.15, e: 0.25, iDeg: 12, type: 'solarDatacenter', population: undefined },
+  { identity: 'golden-0', spectralType: 'S', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'beamedEnergyComplex', population: undefined },
+  { identity: 'golden-5', spectralType: 'X', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'miningComplex', population: undefined },
+  { identity: 'golden-0', spectralType: 'M', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'miningRemains', population: undefined },
+  { identity: 'golden-0', spectralType: 'C', diameterKm: 0.3, a: 3.3, e: 0.2, iDeg: 15, type: 'undeveloped', population: undefined },
+];
+
+describe('golden habitats', () => {
+  it('assigns every pinned object the same type and population it always has', () => {
+    for (const golden of GOLDEN_HABITATS) {
+      const habitat = generateHabitat(
+        golden.identity,
+        golden.spectralType,
+        golden.diameterKm,
+        golden.a,
+        golden.e,
+        golden.iDeg,
+        classifyMinorPlanet(golden.a, golden.e),
+      );
+      expect(`${golden.identity}/${golden.diameterKm}km -> ${habitat.type}`).toBe(
+        `${golden.identity}/${golden.diameterKm}km -> ${golden.type}`,
+      );
+      expect(habitat.design.population).toBe(golden.population);
+    }
+  });
+
+  it('covers every habitat type, so no branch of the sizing switch goes unpinned', () => {
+    expect([...new Set(GOLDEN_HABITATS.map((golden) => golden.type))].sort()).toEqual(
+      [...HABITAT_TYPE_ORDER].sort(),
+    );
+  });
+});
+
 describe('determinism', () => {
   it('always resolves the same object to the same habitat', () => {
     const first = generateHabitat('433 Eros', 'S', 16.8, 1.458, 0.223, 10.83, 'neo');
     const second = generateHabitat('433 Eros', 'S', 16.8, 1.458, 0.223, 10.83, 'neo');
     expect(second.type).toBe(first.type);
-    expect(second.metrics.population).toBe(first.metrics.population);
-    expect(second.metrics.parameters).toEqual(first.metrics.parameters);
+    expect(second.design.population).toBe(first.design.population);
+    // Deep equality on the record rather than on the rendered rows, which is strictly stronger:
+    // the formatters round, so a drift smaller than a displayed digit used to pass this.
+    expect(second.design).toEqual(first.design);
   });
 
   it('gives every inhabited type a positive population and every type its parameters', () => {
@@ -1055,17 +1131,23 @@ describe('determinism', () => {
       for (const habitat of samplePopulation(2000, a, e, i)) {
         if (seen.has(habitat.type)) continue;
         seen.add(habitat.type);
+        // Every number on the record is finite — caught at the source, rather than downstream as
+        // the string "NaN" appearing in a rendered row.
+        for (const value of numericLeaves(habitat.design)) {
+          expect(Number.isFinite(value)).toBe(true);
+        }
+        const rows = habitatRows(habitat.design);
         if (habitat.type === 'undeveloped') {
-          expect(habitat.metrics.parameters).toHaveLength(0);
+          expect(rows).toHaveLength(0);
           continue;
         }
-        expect(habitat.metrics.parameters.length).toBeGreaterThan(0);
-        for (const parameter of habitat.metrics.parameters) {
-          expect(parameter.value).not.toMatch(/NaN|Infinity|undefined/);
+        expect(rows.length).toBeGreaterThan(0);
+        for (const row of rows) {
+          expect(row.value).not.toMatch(/NaN|Infinity|undefined/);
         }
         if (HABITAT_VOCATION[habitat.type] === 'habitat') {
-          expect(habitat.metrics.population).toBeGreaterThan(0);
-          expect(Number.isFinite(habitat.metrics.population)).toBe(true);
+          expect(habitat.design.population).toBeGreaterThan(0);
+          expect(Number.isFinite(habitat.design.population)).toBe(true);
         }
       }
     }
@@ -1073,3 +1155,11 @@ describe('determinism', () => {
     expect(seen.size).toBeGreaterThan(10);
   });
 });
+
+/** Every number anywhere in a design record, so a finiteness check can't miss a nested field. */
+function numericLeaves(value: unknown): number[] {
+  if (typeof value === 'number') return [value];
+  if (Array.isArray(value)) return value.flatMap(numericLeaves);
+  if (value !== null && typeof value === 'object') return Object.values(value).flatMap(numericLeaves);
+  return [];
+}

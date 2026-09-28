@@ -1,0 +1,286 @@
+import { G0 } from './asteroidComposition';
+import {
+  DECK_MIN_GRAVITY_FRACTION,
+  DECK_SPACING_M,
+  DUMBBELL_FLOOR_SPACING_M,
+} from './habitatCatalog';
+import {
+  LIMITING_FACTOR_LABEL,
+  type HabitatDesign,
+} from './habitatDesign';
+import { habitatLightingW, habitatPowerW } from './habitatSizing';
+
+/**
+ * Turns a {@link HabitatDesign} into the inspector's rows. **The only place a habitat row is
+ * produced** — which is the point: a hand-authored habitat and a procedurally generated one of the
+ * same type come through here identically, so neither can end up with rows the other lacks.
+ *
+ * Everything here is presentation. No physics decision is re-made: a row is shown when its field is
+ * present (see HabitatDesign's doc comment), and the few values that are reconstructed —
+ * the array's span, the weightless types' volume-per-resident, the energy draw — are derived
+ * rather than stored precisely so an authored record cannot state one that contradicts the
+ * geometry it sits next to.
+ */
+export interface HabitatParameter {
+  label: string;
+  value: string;
+}
+
+export function habitatRows(design: HabitatDesign): HabitatParameter[] {
+  const rows = variantRows(design);
+  if (design.structuralMaterial !== undefined) {
+    rows.push({ label: 'Structural material', value: design.structuralMaterial });
+  }
+  // One row every inhabited type shares: what it runs on. Emitted here rather than by each variant
+  // so it can't drift between them, and ahead of the limiting factor, which reads as the
+  // block's conclusion.
+  if (design.population !== undefined && design.population > 0) {
+    const lightingW = habitatLightingW(design.type, design.habitableAreaM2);
+    const totalW = habitatPowerW(design.type, design.population, design.habitableAreaM2);
+    const lightingShare = lightingW / totalW;
+    rows.push({
+      label: 'Energy use',
+      // The lighting share is worth carrying: it is a rounding error on a dense habitat and a
+      // quarter of the bill on a country-scale one, which is not obvious from the total alone.
+      value: `${formatPowerW(totalW)}${lightingShare >= 0.005 ? ` (${Math.round(lightingShare * 100)}% lighting)` : ''}`,
+    });
+  }
+  if (design.limitingFactor !== undefined) {
+    rows.push({ label: 'Limiting factor', value: LIMITING_FACTOR_LABEL[design.limitingFactor] });
+  }
+  return rows;
+}
+
+function variantRows(design: HabitatDesign): HabitatParameter[] {
+  const geometry = design.geometry;
+  const rows: HabitatParameter[] = [];
+
+  switch (geometry.kind) {
+    case 'rotating': {
+      if (geometry.hullCount > 1) rows.push({ label: 'Cylinders', value: `${geometry.hullCount}` });
+      rows.push({ label: 'Spin radius', value: formatLengthM(geometry.spinRadiusM) });
+      if (geometry.lengthM !== undefined) {
+        rows.push({ label: 'Length', value: formatLengthM(geometry.lengthM) });
+      }
+      rows.push({ label: 'Spin rate', value: `${geometry.spinRateRpm.toFixed(2)} rpm` });
+      // Present whenever stacking was on the table, including when this habitat turned it down: for
+      // a type that could have stacked, one floor is a choice worth seeing.
+      if (geometry.levelCount !== undefined) {
+        rows.push({
+          label: 'Levels',
+          value:
+            geometry.levelCount > 1
+              ? `${geometry.levelCount} (${(DECK_SPACING_M / 1000).toLocaleString()} km apart, to ${DECK_MIN_GRAVITY_FRACTION} g)`
+              : '1 (single-level design)',
+        });
+      }
+      pushHabitableArea(rows, design, 'Habitable area');
+      rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
+      rows.push({ label: 'Shielding mass', value: formatMassKg(geometry.shieldingMassKg) });
+      rows.push({ label: 'Structural mass', value: formatMassKg(geometry.structuralMassKg) });
+      return rows;
+    }
+
+    case 'dumbbell': {
+      rows.push({ label: 'Spheres', value: `${geometry.sphereCount}` });
+      rows.push({ label: 'Sphere radius', value: formatLengthM(geometry.sphereRadiusM) });
+      rows.push({
+        label: 'Floors per sphere',
+        value: `${geometry.floorsPerSphere.toLocaleString()} (${formatLengthM(DUMBBELL_FLOOR_SPACING_M)} apart)`,
+      });
+      rows.push({ label: 'Spin radius', value: formatLengthM(geometry.spinRadiusM) });
+      rows.push({ label: 'Spin rate', value: `${geometry.spinRateRpm.toFixed(2)} rpm` });
+      pushHabitableArea(rows, design, 'Habitable area');
+      rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
+      rows.push({ label: 'Shielding mass', value: formatMassKg(geometry.shieldingMassKg) });
+      rows.push({ label: 'Tether mass', value: formatMassKg(geometry.tetherMassKg) });
+      return rows;
+    }
+
+    case 'millennialSphere': {
+      rows.push({ label: 'Radius', value: formatLengthM(geometry.radiusM) });
+      rows.push({ label: 'Enclosed volume', value: formatVolumeM3(geometry.enclosedVolumeM3) });
+      pushZeroGDensity(rows, geometry.enclosedVolumeM3, design.population);
+      if (geometry.populationLimitedBy === 'thermal') {
+        rows.push({ label: 'Thermal load', value: formatThermalLoad(geometry.thermalLoad) });
+      }
+      rows.push({ label: 'Shielding mass', value: formatMassKg(geometry.shieldingMassKg) });
+      rows.push({ label: 'Pressure wall', value: formatMassKg(geometry.pressureWallMassKg) });
+      return rows;
+    }
+
+    case 'caves': {
+      rows.push({ label: 'Macroporosity', value: `${Math.round(geometry.macroporosity * 100)}%` });
+      rows.push({ label: 'Cavern volume', value: formatVolumeM3(geometry.cavernVolumeM3) });
+      pushZeroGDensity(rows, geometry.cavernVolumeM3, design.population);
+      if (geometry.populationLimitedBy === 'thermal') {
+        rows.push({ label: 'Thermal load', value: formatThermalLoad(geometry.thermalLoad) });
+      }
+      return rows;
+    }
+
+    case 'tented': {
+      pushHabitableArea(rows, design, 'Enclosed area');
+      rows.push({ label: 'Surface enclosed', value: `${Math.round(geometry.enclosedFraction * 100)}%` });
+      rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
+      rows.push({ label: 'Surface gravity', value: `${(geometry.surfaceGravityMS2 / G0).toExponential(1)} g` });
+      return rows;
+    }
+
+    case 'terrarium': {
+      rows.push({ label: 'Cavity radius', value: formatLengthM(geometry.cavityRadiusM) });
+      rows.push({ label: 'Cavity length', value: formatLengthM(geometry.cavityLengthM) });
+      rows.push({ label: 'Cavity gravity', value: `${(geometry.cavityGravityMS2 / G0).toFixed(2)} g` });
+      rows.push({ label: 'Spin rate', value: `${geometry.spinRateRpm.toFixed(2)} rpm` });
+      pushHabitableArea(rows, design, 'Habitable area');
+      rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
+      return rows;
+    }
+
+    case 'solarArray': {
+      rows.push({ label: 'Array area', value: formatAreaM2(geometry.panelAreaM2) });
+      // A square array of that area — a presentation-level reading of panelAreaM2, not a second
+      // stored dimension that could disagree with it.
+      rows.push({ label: 'Array span', value: formatLengthM(Math.sqrt(geometry.panelAreaM2)) });
+      rows.push({ label: 'Panel temperature', value: `${Math.round(geometry.panelTemperatureK)} K at perihelion` });
+      rows.push({
+        label: design.type === 'solarDatacenter' ? 'Compute power' : 'Beamed output',
+        value: formatPowerW(geometry.electricalPowerW),
+      });
+      rows.push({ label: 'Radiator area', value: formatAreaM2(geometry.radiatorAreaM2) });
+      return rows;
+    }
+
+    case 'mining': {
+      rows.push({ label: 'Host mass', value: formatMassKg(geometry.hostMassKg) });
+      if (geometry.metalYieldKg !== undefined) {
+        rows.push({ label: 'Fe-Ni yield', value: formatMassKg(geometry.metalYieldKg) });
+      }
+      if (geometry.waterYieldKg !== undefined) {
+        rows.push({ label: 'Water yield', value: formatMassKg(geometry.waterYieldKg) });
+      }
+      rows.push({ label: 'Extracted', value: `${Math.round(geometry.extractionFraction * 100)}%` });
+      return rows;
+    }
+
+    case 'undeveloped':
+      return rows;
+  }
+}
+
+function pushHabitableArea(rows: HabitatParameter[], design: HabitatDesign, label: string): void {
+  if (design.habitableAreaM2 === undefined) return;
+  rows.push({ label, value: formatAreaM2(design.habitableAreaM2) });
+}
+
+function pushZeroGDensity(rows: HabitatParameter[], volumeM3: number, population: number | undefined): void {
+  if (population === undefined) return;
+  rows.push({ label: 'Density', value: formatZeroGDensity(volumeM3, population) });
+}
+
+// ---------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------
+
+function formatLengthM(metres: number): string {
+  if (metres < 1000) return `${Math.round(metres).toLocaleString()} m`;
+  const km = metres / 1000;
+  return `${km.toFixed(km < 10 ? 2 : km < 100 ? 1 : 0)} km`;
+}
+
+function formatAreaM2(areaM2: number): string {
+  const km2 = areaM2 / 1e6;
+  if (km2 < 0.01) return `${Math.round(areaM2).toLocaleString()} m²`;
+  return `${km2 < 10 ? km2.toFixed(2) : km2 < 1000 ? km2.toFixed(1) : Math.round(km2).toLocaleString()} km²`;
+}
+
+function formatVolumeM3(volumeM3: number): string {
+  const km3 = volumeM3 / 1e9;
+  if (km3 < 0.001) return `${Math.round(volumeM3).toLocaleString()} m³`;
+  return `${km3 < 10 ? km3.toFixed(3) : km3 < 1000 ? km3.toFixed(1) : Math.round(km3).toLocaleString()} km³`;
+}
+
+const SUPERSCRIPT_DIGITS = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+
+/** Volume per resident, m³ — the zero-g analogue of residents/km², and the number that actually conveys what the interior feels like. */
+function formatZeroGDensity(volumeM3: number, population: number): string {
+  const perResident = volumeM3 / population;
+  // Bands calibrated against the dataset's actual spread (p25 ~1,000, median ~6,800, p95 ~84,000).
+  // The pile-up at 1,000 is the volume-limited case — a habitat small enough to fill to the
+  // nominal allowance before heat rejection ever becomes the binding constraint.
+  const descriptor =
+    perResident <= 1200
+      ? 'nominal'
+      : perResident < 10_000
+        ? 'spacious'
+        : perResident < 50_000
+          ? 'sparse'
+          : perResident < 2_000_000
+            ? 'near-empty'
+            : 'open country';
+  const rounded = perResident >= 1000 ? Math.round(perResident / 100) * 100 : Math.round(perResident / 10) * 10;
+  return `${rounded.toLocaleString()} m³/resident (${descriptor})`;
+}
+
+/** The thermal-load draw, as displayed: anything above 1× is running on dedicated radiator arrays rather than its own skin. */
+function formatThermalLoad(load: number): string {
+  return `${load.toFixed(2)}× plain-sphere limit`;
+}
+
+/**
+ * A plain-language read on a sampled density, so the variety is legible in the inspector rather
+ * than being just another number. Absolute bands, not relative to the habitat's size class: what
+ * matters is what the place feels like to stand in, and 200/km² is open country whether it got
+ * there by being enormous or by being empty.
+ */
+function densityDescriptor(densityPerKm2: number): string {
+  if (densityPerKm2 < 100) return 'wilderness';
+  if (densityPerKm2 < 400) return 'rural';
+  if (densityPerKm2 < 1200) return 'parkland';
+  if (densityPerKm2 < 3000) return 'garden suburb';
+  if (densityPerKm2 < 8000) return 'town';
+  if (densityPerKm2 < 18000) return 'dense urban';
+  return 'arcology';
+}
+
+/** Two significant figures rather than a flat round-to-100: the range runs down to 25/km², where rounding to the nearest hundred would report every sparse habitat as either 0 or 100. */
+function formatDensity(densityPerKm2: number): string {
+  const step = 10 ** Math.max(Math.floor(Math.log10(densityPerKm2)) - 1, 0);
+  return `${(Math.round(densityPerKm2 / step) * step).toLocaleString()}/km² (${densityDescriptor(densityPerKm2)})`;
+}
+
+/**
+ * Masses here span ~14 orders of magnitude — a 50 m fragment's shielding budget against a 200 km
+ * body's bulk — so the prefixed units run out well before the range does. Anything past a
+ * teratonne switches to scientific notation rather than inventing units nobody reads.
+ */
+function formatMassKg(massKg: number): string {
+  const tonnes = massKg / 1000;
+  if (tonnes >= 1e12) {
+    const exponent = Math.floor(Math.log10(tonnes));
+    const mantissa = tonnes / 10 ** exponent;
+    const exponentText = String(exponent)
+      .split('')
+      .map((digit) => SUPERSCRIPT_DIGITS[Number(digit)])
+      .join('');
+    return `${mantissa.toFixed(1)} × 10${exponentText} t`;
+  }
+  if (tonnes >= 1e9) return `${(tonnes / 1e9).toFixed(1)} Gt`;
+  if (tonnes >= 1e6) return `${(tonnes / 1e6).toFixed(1)} Mt`;
+  if (tonnes >= 1e3) return `${(tonnes / 1e3).toFixed(1)} kt`;
+  return `${Math.round(tonnes).toLocaleString()} t`;
+}
+
+function formatPowerW(watts: number): string {
+  if (watts >= 1e12) return `${(watts / 1e12).toFixed(1)} TW`;
+  if (watts >= 1e9) return `${(watts / 1e9).toFixed(1)} GW`;
+  if (watts >= 1e6) return `${(watts / 1e6).toFixed(1)} MW`;
+  return `${Math.round(watts / 1e3).toLocaleString()} kW`;
+}
+
+/** Rounds to three significant figures before localizing — a procedurally-generated population implying seven exact digits would overstate the precision of the whole model. */
+export function formatPopulation(population: number): string {
+  if (population < 1000) return Math.round(population).toLocaleString();
+  const magnitude = 10 ** Math.floor(Math.log10(population) - 2);
+  return (Math.round(population / magnitude) * magnitude).toLocaleString();
+}

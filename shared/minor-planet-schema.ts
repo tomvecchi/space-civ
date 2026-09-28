@@ -61,7 +61,7 @@ export function decodeRecord(buffer: Float32Array, offset: number): MinorPlanetR
 /**
  * Per-object population, quantised to one byte for the map's "colour by population" mode.
  *
- * Population needs the full `habitatMetrics` solve, which is ~20 s over the whole dataset — far too
+ * Population needs the full `habitatDesign` solve, which is ~20 s over the whole dataset — far too
  * slow to do at load, and the same reason the habitat *type* ships as a byte per object. Only the
  * *rank* matters for a colour ramp, so a byte is ample: 0 is reserved for "nobody lives here", and
  * 1–255 spans eight decades of log population, about 3% per step.

@@ -11,8 +11,6 @@ export type HabitatType =
   | 'stanfordTorus'
   | 'bernalSphere'
   | 'oneillClassic'
-  | 'oneillEndWindows'
-  | 'oneillCeiling'
   | 'kalpana'
   | 'hempsell'
   | 'diskworld'
@@ -50,8 +48,6 @@ export const HABITAT_FAMILY: Partial<Record<HabitatType, HabitatFamily>> = {
   stanfordTorus: 'rotating',
   bernalSphere: 'rotating',
   oneillClassic: 'rotating',
-  oneillEndWindows: 'rotating',
-  oneillCeiling: 'rotating',
   kalpana: 'rotating',
   hempsell: 'rotating',
   diskworld: 'rotating',
@@ -67,8 +63,6 @@ export const HABITAT_VOCATION: Record<Exclude<HabitatType, 'undeveloped'>, Habit
   stanfordTorus: 'habitat',
   bernalSphere: 'habitat',
   oneillClassic: 'habitat',
-  oneillEndWindows: 'habitat',
-  oneillCeiling: 'habitat',
   kalpana: 'habitat',
   hempsell: 'habitat',
   diskworld: 'habitat',
@@ -89,14 +83,17 @@ export const HABITAT_VOCATION: Record<Exclude<HabitatType, 'undeveloped'>, Habit
  * (see data-pipeline/build-habitat-types.ts), so entries may be appended but never reordered or
  * removed without regenerating that asset. Also the display order in the filter panel, which is
  * why it runs rotating → zero-g → industrial → mining → undeveloped rather than alphabetically.
+ *
+ * Two entries have been removed since that asset first shipped (the O'Neill end-windows and ceiling
+ * subtypes, folded into `oneillClassic`), which shifted every index after it — so anything decoding
+ * a `.bin` built before that change reads the wrong types. `npm run data:habitats` regenerates it,
+ * and `verifyHabitatTypesAreCurrent` in loadMinorPlanets.ts warns in dev if it wasn't.
  */
 export const HABITAT_TYPE_ORDER: HabitatType[] = [
   'dumbbell',
   'stanfordTorus',
   'bernalSphere',
   'oneillClassic',
-  'oneillEndWindows',
-  'oneillCeiling',
   'kalpana',
   'hempsell',
   'diskworld',
@@ -118,8 +115,8 @@ export const HABITAT_TYPE_INDEX: Record<HabitatType, number> = Object.fromEntrie
 ) as Record<HabitatType, number>;
 
 /**
- * How the filter panel groups the 19 types. Nineteen individual checkboxes is too many to scan,
- * and these are the same five groups the census and notes/distribution.md already reason in.
+ * How the filter panel groups the types. One checkbox each is too many to scan, and these are the
+ * same five groups the census and notes/distribution.md already reason in.
  */
 export const HABITAT_GROUPS: { label: string; types: HabitatType[] }[] = [
   { label: 'Rotating', types: HABITAT_TYPE_ORDER.filter((type) => HABITAT_FAMILY[type] === 'rotating') },
@@ -134,8 +131,6 @@ export const HABITAT_LABEL: Record<HabitatType, string> = {
   stanfordTorus: 'Stanford torus',
   bernalSphere: 'Bernal sphere',
   oneillClassic: "O'Neill cylinder",
-  oneillEndWindows: "O'Neill cylinder (end windows)",
-  oneillCeiling: "O'Neill cylinder (ceiling)",
   kalpana: 'Kalpana cylinder',
   hempsell: 'Hempsell cylinder',
   diskworld: 'Diskworld',
@@ -157,8 +152,6 @@ export const HABITAT_DESCRIPTION: Record<HabitatType, string> = {
   stanfordTorus: 'Spinning ring, dense city',
   bernalSphere: 'Spinning sphere, equatorial city',
   oneillClassic: 'Paired cylinders, land and window strips',
-  oneillEndWindows: 'Paired cylinders, windowed endcaps',
-  oneillCeiling: 'Paired cylinders under a transparent ceiling',
   kalpana: 'Single short cylinder, no windows',
   hempsell: 'Single cylinder under a transparent ceiling',
   diskworld: 'Spinning disk of tiered decks',
@@ -183,7 +176,6 @@ export const HABITAT_DESCRIPTION: Record<HabitatType, string> = {
  */
 export const HABITAT_SUNLIT: Partial<Record<HabitatType, boolean>> = {
   oneillClassic: true,
-  oneillEndWindows: true,
   bernalSphere: true,
   stanfordTorus: true,
   tentedCraters: true,
@@ -196,7 +188,6 @@ export const HABITAT_SUNLIT: Partial<Record<HabitatType, boolean>> = {
   millennialSphere: false,
   kalpana: false,
   hempsell: false,
-  oneillCeiling: false,
   diskworld: false,
   asteroidCaves: false,
   robinsonTerrarium: false,
@@ -347,7 +338,7 @@ export const ZEROG_OCCUPANCY_FLOOR = 0.02;
 const PI = Math.PI;
 
 export const ROTATING_GEOMETRY: Record<
-  'stanfordTorus' | 'bernalSphere' | 'oneillClassic' | 'oneillEndWindows' | 'oneillCeiling' | 'kalpana' | 'hempsell' | 'diskworld',
+  'stanfordTorus' | 'bernalSphere' | 'oneillClassic' | 'kalpana' | 'hempsell' | 'diskworld',
   RotatingGeometry
 > = {
   // Torus surface 4π²Rr with r = 0.1R; habitable deck = 2πR × 0.2R.
@@ -359,26 +350,19 @@ export const ROTATING_GEOMETRY: Record<
   },
   // 4:1 cylinder, L = 8R. Half the lateral area is window (unshielded, not habitable); both
   // endcaps are shielded but not counted as land.
+  //
+  // The one O'Neill. The end-windows and ceiling subtypes used to sit alongside this as separate
+  // types (16π/16π and 18π/16π respectively, the latter stacking decks); they were folded into this
+  // one, which took their distribution weight with them. Note what that gave up: the ceiling
+  // subtype was the catalogue's longest-scaling geometry, so the largest hosts no longer have a
+  // cylinder that keeps absorbing rock past ~16 km. Stacking deliberately does *not* transfer here
+  // — a classic O'Neill lights its interior straight through the hull, and a floor hung inward of
+  // that surface would shade the one below it (see HABITAT_SUNLIT, and `multiDeck` above).
   oneillClassic: {
     shieldedCoefficient: 10 * PI,
     habitableCoefficient: 8 * PI,
     lengthCoefficient: 8,
     alwaysPaired: true,
-  },
-  // Windows moved into the endcaps: the whole 1 g surface is land, and the endcaps stop being shielded.
-  oneillEndWindows: {
-    shieldedCoefficient: 16 * PI,
-    habitableCoefficient: 16 * PI,
-    lengthCoefficient: 8,
-    alwaysPaired: true,
-  },
-  // No outside windows/reflectors, so the full 1 g surface is land; hull plus both endcaps shielded.
-  oneillCeiling: {
-    shieldedCoefficient: 18 * PI,
-    habitableCoefficient: 16 * PI,
-    lengthCoefficient: 8,
-    alwaysPaired: true,
-    multiDeck: true,
   },
   // Single hull, L = 1.3R, no windows.
   kalpana: {

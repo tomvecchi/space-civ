@@ -22,18 +22,25 @@ interface OrbitEntry {
  * `CelestialObject.parentId`), so its orbit path is offset by the parent's heliocentric position
  * at `targetEpochJD` before caching — safe to bake in once since nothing here re-simulates time
  * passing (the app's epoch is fixed; only the floating origin moves), so that offset never goes stale.
+ *
+ * Excludes `kind: 'synthetic'` bodies: they're rendered like minor planets (see PlanetMarkers),
+ * which get no persistent line either — at "hundreds" of objects, a permanent line per body reads
+ * as a moon system, not an asteroid field. A selected one still gets a highlighted orbit, the same
+ * as a selected minor planet (see SelectedOrbitHighlight, driven by MapScene.selectHeliocentricOrbit
+ * / selectParentRelativeOrbit).
  */
 export class OrbitPathRenderer {
   readonly group = new THREE.Group();
   private entries: OrbitEntry[] = [];
 
   constructor(objects: CelestialObject[], targetEpochJD: number) {
+    const persistentObjects = objects.filter((object) => object.kind !== 'synthetic');
     const heliocentricPositionById = new Map<string, Vector3AU>();
-    for (const object of objects) {
+    for (const object of persistentObjects) {
       if (!object.parentId) heliocentricPositionById.set(object.id, computePosition(object.elements, targetEpochJD));
     }
 
-    for (const object of objects) {
+    for (const object of persistentObjects) {
       const localPointsAU = sampleOrbitPath(object.elements, 180);
       const parentOffsetAU = object.parentId ? heliocentricPositionById.get(object.parentId) : undefined;
       const rawPointsAU = parentOffsetAU ? localPointsAU.map((p) => addVectorsAU(p, parentOffsetAU)) : localPointsAU;

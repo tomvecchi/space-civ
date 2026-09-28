@@ -372,10 +372,17 @@ export class MapScene {
           spectralType: DEFAULT_ICY_SPECTRAL_TYPE,
         },
       );
+    } else if (selected?.kind === 'synthetic') {
+      // Rendered like a minor planet, not a planet/moon (see PlanetMarkers/PlanetSphereField): no
+      // always-on to-scale sphere, so the selected one needs the same to-scale-on-selection
+      // treatment a minor planet/minor moon gets instead.
+      const truePositionAU =
+        selected.parentId !== undefined ? this.selectParentRelativeOrbit(selected.id) : this.selectHeliocentricOrbit(selected.id);
+      this.selectedBodySphere.setSelection(selected.physical.radiusKm ?? 0, truePositionAU ?? null, this.floatingOrigin.origin);
     } else if (selected?.kind === 'moon') {
-      this.selectMoonOrbit(selected.id);
+      this.selectParentRelativeOrbit(selected.id);
       // Major moons get PlanetSphereField's always-on-zoom sphere instead — this only ever
-      // renders a to-scale mesh for the selected minor planet/minor moon (see its class comment).
+      // renders a to-scale mesh for the selected minor planet/minor moon/synthetic body (see its class comment).
       this.selectedBodySphere.setSelection(0, null, this.floatingOrigin.origin);
     } else {
       this.selectedOrbit.setSelection(null, null);
@@ -385,21 +392,41 @@ export class MapScene {
   }
 
   /**
-   * Planets/minor planets are heliocentric, so their selected-orbit highlight needs only their own
-   * elements — a moon's elements are relative to its parent (see `CelestialObject.parentId`), so
-   * this also resolves the parent's current heliocentric position, both to offset the highlighted
-   * orbit loop into the right place and to get the moon's own absolute position for its marker.
+   * A heliocentric body's (a planet, minor planet, or heliocentric-orbit synthetic body's) own
+   * elements are already what's needed — no parent offset. Returns the resolved position so
+   * callers (synthetic-body selection) can reuse it for `selectedBodySphere` too, or undefined if
+   * `id` isn't a known body (clearing the highlight either way).
    */
-  private selectMoonOrbit(moonId: string): void {
-    const moon = this.celestialBodies.find((body) => body.id === moonId);
-    const parent = moon?.parentId ? this.celestialBodies.find((body) => body.id === moon.parentId) : undefined;
-    if (!moon || !parent) {
+  private selectHeliocentricOrbit(id: string): Vector3AU | undefined {
+    const body = this.celestialBodies.find((candidate) => candidate.id === id);
+    if (!body) {
       this.selectedOrbit.setSelection(null, null);
-      return;
+      return undefined;
+    }
+    const truePositionAU = computePosition(body.elements, this.epochJD);
+    this.selectedOrbit.setSelection(body.elements, truePositionAU);
+    return truePositionAU;
+  }
+
+  /**
+   * A parent-relative body's (a moon's, or a parent-relative synthetic body's) elements are
+   * relative to its parent (see `CelestialObject.parentId`), so this also resolves the parent's
+   * current heliocentric position, both to offset the highlighted orbit loop into the right place
+   * and to get the body's own absolute position. Returns that absolute position so callers
+   * (synthetic-body selection) can reuse it for `selectedBodySphere` too, or undefined if `id`
+   * isn't a known body or has no resolvable parent.
+   */
+  private selectParentRelativeOrbit(id: string): Vector3AU | undefined {
+    const body = this.celestialBodies.find((candidate) => candidate.id === id);
+    const parent = body?.parentId ? this.celestialBodies.find((candidate) => candidate.id === body.parentId) : undefined;
+    if (!body || !parent) {
+      this.selectedOrbit.setSelection(null, null);
+      return undefined;
     }
     const parentPositionAU = computePosition(parent.elements, this.epochJD);
-    const truePositionAU = addVectorsAU(parentPositionAU, computePosition(moon.elements, this.epochJD));
-    this.selectedOrbit.setSelection(moon.elements, truePositionAU, parentPositionAU);
+    const truePositionAU = addVectorsAU(parentPositionAU, computePosition(body.elements, this.epochJD));
+    this.selectedOrbit.setSelection(body.elements, truePositionAU, parentPositionAU);
+    return truePositionAU;
   }
 
   private async loadMinorPlanetsAsync(epochJD: number): Promise<void> {

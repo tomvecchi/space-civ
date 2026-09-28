@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Statistics } from '../../shared/statistics-schema';
-import { MINOR_PLANET_CATEGORY_COLOR, type MinorPlanetCategory } from '../data/minorPlanetClassification';
+import { FAMILY_COLOR, regionColor, SETTLEMENT_COLOR } from './chartPalette';
 import { Donut, type DonutSegment } from './charts/Donut';
 import { OrdinalBar, type OrdinalBand } from './charts/OrdinalBar';
 
@@ -11,31 +11,6 @@ import { OrdinalBar, type OrdinalBand } from './charts/OrdinalBar';
  * Every chart here is part-to-whole, which is the one job a pie form does well, and each is backed
  * by the same numbers in text so nothing depends on reading a colour.
  */
-
-/**
- * Categorical slots of the dataviz reference palette, dark steps, in the order the chart draws
- * them. Validated as a four-hue set against this surface: worst adjacent CVD ΔE 9.4, worst
- * normal-vision ΔE 24.6, all four clear of 3:1 contrast.
- */
-const FAMILY_COLOR: Record<string, string> = {
-  rotating: '#3987e5',
-  zeroG: '#d95926',
-  tented: '#199e70',
-  planetary: '#9085e9',
-  uninhabited: '#5b6170',
-};
-
-/**
- * Region colours. The six dynamical classes reuse the map's own hues so a reader moving between the
- * two views keeps the same associations; "Planets & moons" takes the palette's aqua slot, which is
- * unused there. Validated as a seven-hue set here: the only flag is the pre-existing MBO↔NEO pair
- * at ΔE 6.9, which sits in the band that is legal with secondary encoding — and every slice below
- * is labelled by name and value in the legend.
- */
-const PLANETARY_REGION_COLOR = '#199e70';
-
-/** Blue sequential ramp, dark-surface steps, monotone lightness ascending with settlement size. */
-const SETTLEMENT_COLOR = ['#1c5cab', '#3987e5', '#6da7ec', '#9ec5f4', '#cde2fb'];
 
 function formatPopulation(value: number): string {
   if (value >= 1e12) return `${(value / 1e12).toFixed(2)} T`;
@@ -60,10 +35,6 @@ function formatPercent(value: number): string {
   if (value >= 1) return `${value.toFixed(0)}%`;
   if (value >= 0.01) return `${value.toFixed(2)}%`;
   return `${value.toExponential(1)}%`;
-}
-
-function hex(color: number): string {
-  return `#${color.toString(16).padStart(6, '0')}`;
 }
 
 function Stat({ value, label, note }: { value: string; label: string; note?: string }) {
@@ -100,9 +71,6 @@ export function StatisticsPage() {
 
   if (error) return <div className="statistics statistics--message">Failed to load statistics: {error}</div>;
   if (!statistics) return <div className="statistics statistics--message">Loading census…</div>;
-
-  const regionColor = (key: string) =>
-    key === 'planetary' ? PLANETARY_REGION_COLOR : hex(MINOR_PLANET_CATEGORY_COLOR[key as MinorPlanetCategory]);
 
   const regionSegments: DonutSegment[] = statistics.byRegion.map((bucket) => ({
     key: bucket.key,

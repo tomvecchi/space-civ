@@ -26,6 +26,15 @@ export async function loadMinorMoons(): Promise<MinorMoonRecord[]> {
   return response.json();
 }
 
+/** User-defined, non-catalog bodies (see data-pipeline/build-synthetic-bodies.ts) — hundreds of records at most, so eager-loaded the same way as planets/moons rather than through the point-cloud/binary path minor planets use. */
+export async function loadSyntheticBodies(): Promise<CelestialObject[]> {
+  const response = await fetch('/data/synthetic-bodies.json');
+  if (!response.ok) {
+    throw new Error(`Failed to load synthetic-bodies.json: ${response.status} ${response.statusText}`);
+  }
+  return response.json();
+}
+
 export interface EpochInfo {
   epochJD: number;
   label: string;

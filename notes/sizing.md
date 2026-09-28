@@ -93,25 +93,24 @@
 ### Worked algorithm: multi-level cylinders
 
 * The observation this starts from: in a cylinder, only a small fraction of the host's mass ends up as load-bearing structure — the rest is shielding. Shielding is bought once, for the *outside* of the habitat. So extra floors hung inward of the 1 g surface need no additional shielding at all, only their own structure and internal load.
-* **Applies to the artificially-lit cylinders only: Kalpana, Hempsell, and the O'Neill ceiling subtype.** The Classic and end-windows O'Neills light their interiors through the hull, and a floor hung inward would shade the one below it — they stay single-floor. The torus and Bernal sphere aren't cylinders; the Diskworld is already tiered by its own definition (see below).
-  * This falls out neatly for two of the three: types.md already gives Hempsell and the O'Neill ceiling "a transparent ceiling at approximately 1 km height above the 1 g surface". A level *is* that sealed layer, repeated inward, and a Kalpana gains the ceiling those two already had.
+* **Applies to the artificially-lit cylinders only: Kalpana and Hempsell.** The O'Neill lights its interior through the hull, and a floor hung inward would shade the one below it — it stays single-floor. The torus and Bernal sphere aren't cylinders; the Diskworld is already tiered by its own definition (see below). (The O'Neill ceiling subtype used to stack too, and was the best of them at it — see the note in [types.md](types.md) on why it no longer exists.)
+  * This falls out neatly for one of the two: types.md already gives the Hempsell "a transparent ceiling at approximately 1 km height above the 1 g surface". A level *is* that sealed layer, repeated inward, and a Kalpana gains the ceiling it already had.
 * Geometry:
   * Spin gravity is linear in radius at fixed ω, so a floor at radius `r` feels `g·r/R`. Levels run from `R` inward to **`0.8R`** — the 0.8 g line. Below that the floors stop feeling terrestrial, which is the point of a cylinder, and a structure tiered the whole way to the hub is a Diskworld.
   * Spacing **1 km**, matching the ceiling height above — deliberately generous, so each level is a landscape rather than a deck.
   * Floor area at radius `r` is `2πr·L`, with `L` the cylinder's own length. Level count is `⌊0.2R / 1 km⌋`, so **nothing below `R = 5 km` gains a level at all**, and the fiber ceiling at `R = 45.3 km` gives 9 extra levels (10 floors).
 * Each level must be **its own pressure vessel**. This isn't optional: one connected atmosphere through a deep stack would leave the innermost level at ~0.25 atm (8.4 km scale height), and would also put the full 10.3 t/m² atmospheric column on the outer hull instead of 1.2 t/m² per sealed level. Sealing per level is what makes the air term cheap.
 * Sizing: unchanged in shape — each level is just another ring in the required-mass sum, carrying `4,200 kg/m²` of internal load plus `m_p·r²/(r_max·R − r²)` of structure. Because an inner level sits well inside `√(r_max·R)`, its structural surcharge is much smaller than the hull's, which is exactly why stacking is cheaper than growing.
-* What it buys, per m² of floor: a level costs 4.2 t/m² plus structure, where extending the 1 g surface costs 10 t/m² of shielding × the geometry's shielded-to-habitable ratio — 17.7 t/m² for a Kalpana, 11.3 for an O'Neill ceiling — *plus* the same 4.2 and its own structure. Roughly a 3–4× better exchange rate, and it does not have to be paid before the habitat exists.
+* What it buys, per m² of floor: a level costs 4.2 t/m² plus structure, where extending the 1 g surface costs 10 t/m² of shielding × the geometry's shielded-to-habitable ratio — 17.7 t/m² for a Kalpana, 16.3 for a Hempsell — *plus* the same 4.2 and its own structure. Roughly a 3–4× better exchange rate, and it does not have to be paid before the habitat exists.
 * Habitable area per shielded m², at the fiber ceiling (compare the flat figures in [distribution.md](distribution.md)'s efficiency ranking):
 
   | Type | single floor | at `R_useful`, 10 floors |
   |---|---|---|
   | Kalpana | 0.57 | **5.09** |
   | Hempsell | 0.62 | **5.54** |
-  | O'Neill ceiling | 0.89 | **8.01** |
 
 * **Stacking is a coin flip, not the optimum.** Whether a habitat that *could* stack actually does is rolled per object at 50/50 — see "the level roll" below.
-* Host size that first earns a second floor (C-type density): **Kalpana ~1.9 km, Hempsell ~2.0 km, O'Neill ceiling ~3.9 km.** Metal-tier hosts never qualify — their `R_useful` is 980 m, well under the 5 km a 1 km spacing needs, so the stacking types are a fiber-tier privilege and the metal/fiber gap widens further.
+* Host size that first earns a second floor (C-type density): **Kalpana ~1.9 km, Hempsell ~2.0 km.** Metal-tier hosts never qualify — their `R_useful` is 980 m, well under the 5 km a 1 km spacing needs, so the stacking types are a fiber-tier privilege and the metal/fiber gap widens further.
 * Net effect across the dataset: the structural term alone costs roughly a third of all rotating capacity, and the levels earn most of it back. Total settled population moved 88.98 T → 92.25 T (+3.7%).
 
 #### The level roll

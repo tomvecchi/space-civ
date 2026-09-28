@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+import syntheticBodiesSource from '../../data-pipeline/synthetic-bodies.json';
+import { asteroidComposition } from './asteroidComposition';
+import { HABITAT_LABEL, HABITAT_TYPE_ORDER, type HabitatType } from './habitatCatalog';
+import {
+  GEOMETRY_KIND_FOR_TYPE,
+  LIMITING_FACTORS_FOR_KIND,
+  LIMITING_FACTOR_LABEL,
+  type HabitatDesign,
+  type LimitingFactor,
+} from './habitatDesign';
+import { validateHabitatDesign } from './habitatDesignValidation';
+import { habitatRows } from './habitatRows';
+import { habitatDesign } from './habitatSizing';
+
+/**
+ * These pin the property the design record exists to guarantee: **a hand-authored habitat and a
+ * generated one of the same type are the same kind of thing.** Before the record existed, the sizing
+ * pass formatted its numbers straight into display strings, so an authored body could only supply
+ * strings — and supplied a different, ad-hoc set of them, which is the bug this whole layer fixes.
+ */
+
+/** One generated design per type, sized on a middling C-type host. Type *selection* is not involved: these call the sizing pass directly so every branch is reachable regardless of what the gates would allow. */
+function designForEveryType(): Map<HabitatType, HabitatDesign> {
+  const composition = asteroidComposition('design-fixture', 'C', 8);
+  return new Map(
+    HABITAT_TYPE_ORDER.map((type) => [type, habitatDesign('design-fixture', type, composition, 2.7, 2.4)]),
+  );
+}
+
+/** What an authored entry is: the same record, having been through JSON and back. */
+function asAuthored(design: HabitatDesign): HabitatDesign {
+  return JSON.parse(JSON.stringify(design));
+}
+
+/** The habitats actually shipped in data-pipeline/synthetic-bodies.json, as the build script reads them. */
+function authoredBodies(): { name: string; habitat?: HabitatDesign }[] {
+  return syntheticBodiesSource as unknown as { name: string; habitat?: HabitatDesign }[];
+}
+
+describe('design records survive being authored', () => {
+  it('renders identical rows after a round-trip through JSON', () => {
+    for (const [type, design] of designForEveryType()) {
+      expect(habitatRows(asAuthored(design)), type).toEqual(habitatRows(design));
+    }
+  });
+
+  /**
+   * The heart of it: an authored habitat cannot show a different set of rows than a generated one,
+   * because the rows are derived from the record rather than carried alongside it. This is the
+   * regression that let "Dyson Swarm Collector 01" display a one-off "Collector area" row while
+   * every generated beamed-energy complex showed five entirely different ones.
+   */
+  it('gives an authored and a generated habitat of the same type the same rows', () => {
+    for (const [type, design] of designForEveryType()) {
+      const authored = habitatRows(asAuthored(design)).map((row) => row.label);
+      const generated = habitatRows(design).map((row) => row.label);
+      expect(authored, type).toEqual(generated);
+    }
+  });
+
+  it('gives a beamed energy complex its full row set either way', () => {
+    const design = designForEveryType().get('beamedEnergyComplex')!;
+    const expected = ['Array area', 'Array span', 'Panel temperature', 'Beamed output', 'Radiator area'];
+    expect(habitatRows(design).map((row) => row.label)).toEqual(expected);
+    expect(habitatRows(asAuthored(design)).map((row) => row.label)).toEqual(expected);
+  });
+});
+
+describe('design validation', () => {
+  /**
+   * The validator has to accept everything the generator produces, or it is measuring the wrong
+   * thing — including the warnings, which are "this disagrees with what a roll would have given".
+   */
+  it('accepts every generated design without error or warning', () => {
+    for (const [type, design] of designForEveryType()) {
+      expect(validateHabitatDesign(design), type).toEqual({ errors: [], warnings: [] });
+    }
+  });
+
+  it('accepts every habitat in the shipped synthetic-bodies source', () => {
+    const source = authoredBodies();
+    expect(source.length).toBeGreaterThan(0);
+    for (const body of source) {
+      if (!body.habitat) continue;
+      expect(validateHabitatDesign(body.habitat), body.name).toEqual({ errors: [], warnings: [] });
+    }
+  });
+
+  it('gives every authored habitat in that file the same rows a generated one would have', () => {
+    const source = authoredBodies();
+    const generated = designForEveryType();
+    for (const body of source) {
+      if (!body.habitat) continue;
+      const authoredLabels = habitatRows(body.habitat).map((row) => row.label);
+      const generatedLabels = habitatRows(generated.get(body.habitat.type)!).map((row) => row.label);
+      // Conditioned on the optional fields agreeing — 'Cylinders', 'Length', 'Levels' and the two
+      // mining yields are legitimately conditional, so a like-for-like comparison drops them.
+      const conditional = new Set(['Cylinders', 'Length', 'Levels', 'Thermal load', 'Fe-Ni yield', 'Water yield']);
+      expect(authoredLabels.filter((label) => !conditional.has(label)), body.name).toEqual(
+        generatedLabels.filter((label) => !conditional.has(label)),
+      );
+    }
+  });
+
+  /** One case per identity the validator enforces, so a typo in an authored record can't ship. */
+  const reject = (mutate: (design: HabitatDesign) => HabitatDesign, type: HabitatType = 'stanfordTorus') => {
+    const design = mutate(asAuthored(designForEveryType().get(type)!));
+    return validateHabitatDesign(design).errors;
+  };
+
+  it('rejects a population that is not its own area times its own density', () => {
+    expect(reject((d) => ({ ...d, population: d.population! * 1.5 }))).toHaveLength(1);
+  });
+
+  it('rejects a spin rate that does not match its own radius', () => {
+    expect(
+      reject((d) => ({ ...d, geometry: { ...d.geometry, spinRateRpm: 9 } as HabitatDesign['geometry'] })),
+    ).not.toHaveLength(0);
+  });
+
+  it('rejects a length on a type that has none', () => {
+    expect(
+      reject((d) => ({ ...d, geometry: { ...d.geometry, lengthM: 1000 } as HabitatDesign['geometry'] })),
+    ).not.toHaveLength(0);
+  });
+
+  it('rejects a hull count a single-hull type cannot have', () => {
+    expect(
+      reject((d) => ({ ...d, geometry: { ...d.geometry, hullCount: 4 } as HabitatDesign['geometry'] })),
+    ).not.toHaveLength(0);
+  });
+
+  it('rejects a limiting factor that cannot bind this geometry', () => {
+    expect(reject((d) => ({ ...d, limitingFactor: 'tetherMass' }))).not.toHaveLength(0);
+  });
+
+  it('rejects a geometry that disagrees with the type', () => {
+    expect(reject((d) => ({ ...d, type: 'dumbbell' }))).not.toHaveLength(0);
+  });
+
+  it('rejects mining remains that are not mined out', () => {
+    expect(
+      reject(
+        (d) => ({ ...d, geometry: { ...d.geometry, extractionFraction: 0.4 } as HabitatDesign['geometry'] }),
+        'miningRemains',
+      ),
+    ).not.toHaveLength(0);
+  });
+
+  it('rejects a non-finite number anywhere in the record', () => {
+    expect(
+      reject((d) => ({ ...d, geometry: { ...d.geometry, spinRadiusM: NaN } as HabitatDesign['geometry'] })),
+    ).not.toHaveLength(0);
+  });
+
+  /**
+   * The original bug, head-on: a record that simply leaves a field out. TypeScript can't catch it —
+   * an authored record arrives as parsed JSON — so if this check ever goes missing, a habitat with
+   * a short row list ships again.
+   */
+  it('rejects a record that omits a field its geometry needs', () => {
+    for (const [type, design] of designForEveryType()) {
+      const geometry = { ...asAuthored(design).geometry } as Record<string, unknown>;
+      const fields = Object.keys(geometry).filter((key) => key !== 'kind');
+      for (const field of fields) {
+        const short = { ...asAuthored(design), geometry: { ...geometry } } as HabitatDesign;
+        delete (short.geometry as unknown as Record<string, unknown>)[field];
+        const { errors } = validateHabitatDesign(short);
+        // Optional fields are allowed to be absent — their absence is what hides their row.
+        const optional = ['lengthM', 'levelCount', 'metalYieldKg', 'waterYieldKg'];
+        if (optional.includes(field)) continue;
+        expect(errors, `${type} without geometry.${field}`).not.toHaveLength(0);
+      }
+    }
+  });
+
+  it('rejects a stray field the geometry has no meaning for', () => {
+    expect(
+      reject((d) => ({ ...d, geometry: { ...d.geometry, panelAreaM2: 1000 } as HabitatDesign['geometry'] })),
+    ).not.toHaveLength(0);
+  });
+});
+
+describe('design record coverage', () => {
+  it('maps every habitat type to exactly one geometry', () => {
+    expect(Object.keys(GEOMETRY_KIND_FOR_TYPE).sort()).toEqual([...HABITAT_TYPE_ORDER].sort());
+    for (const type of HABITAT_TYPE_ORDER) {
+      expect(GEOMETRY_KIND_FOR_TYPE[type], type).toBeDefined();
+    }
+  });
+
+  it('lists only real limiting factors against each geometry', () => {
+    for (const codes of Object.values(LIMITING_FACTORS_FOR_KIND)) {
+      for (const code of codes) expect(LIMITING_FACTOR_LABEL[code]).toBeDefined();
+    }
+  });
+
+  /** A code no type can produce is dead weight in the table, and usually means a rule was dropped. */
+  it('leaves no limiting factor unreachable', () => {
+    const reachable = new Set<LimitingFactor>();
+    for (const codes of Object.values(LIMITING_FACTORS_FOR_KIND)) {
+      for (const code of codes) reachable.add(code);
+    }
+    expect([...reachable].sort()).toEqual((Object.keys(LIMITING_FACTOR_LABEL) as LimitingFactor[]).sort());
+  });
+
+  it('labels every habitat type the row builder can be handed', () => {
+    for (const type of HABITAT_TYPE_ORDER) expect(HABITAT_LABEL[type], type).toBeTruthy();
+  });
+});
