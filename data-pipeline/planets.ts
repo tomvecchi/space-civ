@@ -20,48 +20,6 @@ const PLANET_MEAN_ELEMENTS: Record<string, Omit<MeanOrbitalElements, 'epochJD'>>
   neptune: { a: 30.06992276, e: 0.00859048, iDeg: 1.77004347, LDeg: -55.12002969, longPeriapsisDeg: 44.96476227, longNodeDeg: 131.78422574 },
 };
 
-/**
- * Standard gravitational parameter (GM) per planet, km³/s² — planet-only values, not system values
- * including satellites, since these size orbits close in around the planet itself.
- *
- * The app deliberately carries no GM values (see `OrbitalElements.meanMotionRadPerDayOverride`):
- * a real moon's mean motion comes from the ephemeris it was fetched with, so nothing needed them.
- * A *synthetic* body has no ephemeris, and asking an author to hand-convert an altitude into a mean
- * motion is the kind of arithmetic that silently goes wrong — so the build does it, and this is what
- * it needs. Only consulted at build time; none of this ships.
- */
-export const PLANET_GM_KM3_S2: Record<string, number> = {
-  mercury: 22031.8685,
-  venus: 324858.592,
-  earth: 398600.4418,
-  mars: 42828.3752,
-  jupiter: 126686534.9,
-  saturn: 37931207.8,
-  uranus: 5793951.3,
-  neptune: 6835100.0,
-};
-
-/**
- * Each planet's J2 — the oblateness term in its gravity field — with the equatorial radius the
- * value is referenced to. The two always travel together: J2 is dimensionless only relative to a
- * stated radius, so pairing it with the wrong one silently rescales every result.
- *
- * This is the term the rest of the app deliberately ignores (orbits here are pure two-body Kepler,
- * frozen at one epoch). It is needed at build time for exactly one thing: a sun-synchronous orbit
- * is *defined* by J2 precessing its node once per year, and that relation is what fixes the
- * inclination for a given altitude. Build-time only; none of this ships.
- */
-export const PLANET_OBLATENESS: Record<string, { j2: number; referenceRadiusKm: number }> = {
-  mercury: { j2: 5.03e-5, referenceRadiusKm: 2439.7 },
-  venus: { j2: 4.458e-6, referenceRadiusKm: 6051.8 },
-  earth: { j2: 1.08263e-3, referenceRadiusKm: 6378.137 },
-  mars: { j2: 1.96045e-3, referenceRadiusKm: 3396.19 },
-  jupiter: { j2: 1.4736e-2, referenceRadiusKm: 71492 },
-  saturn: { j2: 1.6298e-2, referenceRadiusKm: 60268 },
-  uranus: { j2: 3.343e-3, referenceRadiusKm: 25559 },
-  neptune: { j2: 3.411e-3, referenceRadiusKm: 24764 },
-};
-
 /** Mean equatorial radii, km. */
 const PLANET_RADIUS_KM: Record<string, number> = {
   mercury: 2439.7,

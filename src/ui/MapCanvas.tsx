@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadEpoch, loadMoons, loadPlanets, loadSyntheticBodies } from '../data/loadPlanets';
+import { expandSyntheticBodies } from '../data/syntheticBodies';
 import { MapScene } from '../scene-map/MapScene';
 import { FilterPanel } from './FilterPanel';
 import { useAppStore } from './store';
@@ -20,8 +21,12 @@ export function MapCanvas() {
     let cancelled = false;
 
     Promise.all([loadPlanets(), loadMoons(), loadSyntheticBodies(), loadEpoch()])
-      .then(([planets, moons, synthetic, epoch]) => {
+      .then(([planets, moons, syntheticSources, epoch]) => {
         if (cancelled) return;
+        // Expanded here rather than in the build: the asset holds a handful of parametric entries
+        // and this turns them into the few thousand bodies the map shows. Needs the planets and
+        // moons, since a co-orbital swarm is placed relative to one of them.
+        const synthetic = expandSyntheticBodies(syntheticSources, [...planets, ...moons], epoch.epochJD);
         scene = new MapScene(container, [...planets, ...moons, ...synthetic], epoch.epochJD);
         sceneRef.current = scene;
       })

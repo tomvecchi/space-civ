@@ -9,8 +9,10 @@ import {
   MILLENNIAL_COMPARTMENT_WALL_FACTOR,
   DUMBBELL_TETHER_RADIUS_RATIO,
   DECK_MIN_GRAVITY_FRACTION,
-  DECK_SPACING_M,
-  INTERNAL_LOAD_KG_PER_M2,
+  DECK_SPACING_MAX_M,
+  DECK_SPACING_MIN_M,
+  DEFAULT_CEILING_HEIGHT_M,
+  internalLoadKgPerM2,
   MULTI_LEVEL_PROBABILITY,
   ROTATING_DENSITY_AREA_EXPONENT,
   ROTATING_DENSITY_FLOOR_PER_KM2,
@@ -243,19 +245,43 @@ export function hullCountFor(type: HabitatType, random: () => number): number {
 }
 
 /**
- * Radii of the levels stacked inward of a cylinder's 1 g floor, outermost first — one every
- * DECK_SPACING_M down to DECK_MIN_GRAVITY_FRACTION of the spin radius. Empty for every type that
- * doesn't stack, and empty below R = 5 km, where the 0.8 g line sits less than one spacing in.
+ * How one rotating habitat's interior is divided vertically — the two decisions that were once a
+ * single boolean and a global constant.
+ *
+ * `ceilingHeightM` is both the sealed height above a floor and, when there is a stack, the spacing
+ * between levels; they are the same quantity because a stack is that one sealed layer repeated
+ * inward. Every rotating type has one whether or not it stacks, because the air standing under that
+ * ceiling is a real part of what the floor carries (see `internalLoadKgPerM2`).
  */
-function deckRadiiM(geometry: RotatingGeometry, spinRadiusM: number, multiLevel: boolean): number[] {
-  if (!multiLevel || !geometry.multiDeck || geometry.lengthCoefficient === undefined) return [];
+export interface DeckPlan {
+  ceilingHeightM: number;
+  /** Whether levels are stacked inward of the 1 g floor. False either because the type can't (no `multiDeck`) or because this habitat's roll chose one large floor instead. */
+  stacked: boolean;
+}
+
+/** The plan for a type that can't stack at all — the torus, sphere, disk and classic O'Neill, which keep the catalogue's original 1 km ceiling. */
+export const UNSTACKED_DECK_PLAN: DeckPlan = { ceilingHeightM: DEFAULT_CEILING_HEIGHT_M, stacked: false };
+
+/**
+ * Radii of the levels stacked inward of a cylinder's 1 g floor, outermost first — one every
+ * `plan.ceilingHeightM` down to DECK_MIN_GRAVITY_FRACTION of the spin radius. Empty for every type
+ * that doesn't stack, and empty below `minMultiLevelRadiusM`, where the 0.8 g line sits less than
+ * one spacing in.
+ */
+function deckRadiiM(geometry: RotatingGeometry, spinRadiusM: number, plan: DeckPlan): number[] {
+  if (!plan.stacked || !geometry.multiDeck || geometry.lengthCoefficient === undefined) return [];
+  // Both must be real positive lengths or the loop below never terminates — a NaN radius compares
+  // false against everything, so it would push levels until the array overflowed. Generated designs
+  // can't get here with either missing, but `canStackAtRadiusM` runs over hand-authored records that
+  // are only *asserted* to be well-formed, and validating one is precisely when it isn't yet.
+  if (!(spinRadiusM > 0) || !(plan.ceilingHeightM > 0)) return [];
   // Compared against the innermost radius rather than counted from `1 - DECK_MIN_GRAVITY_FRACTION`:
   // that subtraction is 0.19999999999999996 in binary floating point, which loses the level that
-  // lands exactly on the 0.8 g line (a 5 km hull, the very first one that earns a second floor).
+  // lands exactly on the 0.8 g line (the very first hull that earns a second floor).
   const innermostM = spinRadiusM * DECK_MIN_GRAVITY_FRACTION;
   const radii: number[] = [];
   for (let index = 1; ; index++) {
-    const radiusM = spinRadiusM - index * DECK_SPACING_M;
+    const radiusM = spinRadiusM - index * plan.ceilingHeightM;
     if (radiusM < innermostM) return radii;
     radii.push(radiusM);
   }
@@ -265,12 +291,12 @@ function deckRadiiM(geometry: RotatingGeometry, spinRadiusM: number, multiLevel:
 function floorsOf(
   geometry: RotatingGeometry,
   spinRadiusM: number,
-  multiLevel: boolean,
+  plan: DeckPlan,
 ): { areaM2: number; radiusM: number }[] {
   const lengthM = (geometry.lengthCoefficient ?? 0) * spinRadiusM;
   return [
     { areaM2: geometry.habitableCoefficient * spinRadiusM ** 2, radiusM: spinRadiusM },
-    ...deckRadiiM(geometry, spinRadiusM, multiLevel).map((radiusM) => ({
+    ...deckRadiiM(geometry, spinRadiusM, plan).map((radiusM) => ({
       areaM2: 2 * Math.PI * radiusM * lengthM,
       radiusM,
     })),
@@ -278,24 +304,72 @@ function floorsOf(
 }
 
 /** Total floor area of one hull: the 1 g surface plus every stacked level. */
-export function rotatingFloorAreaM2(geometry: RotatingGeometry, spinRadiusM: number, multiLevel: boolean): number {
-  return floorsOf(geometry, spinRadiusM, multiLevel).reduce((total, floor) => total + floor.areaM2, 0);
+export function rotatingFloorAreaM2(geometry: RotatingGeometry, spinRadiusM: number, plan: DeckPlan): number {
+  return floorsOf(geometry, spinRadiusM, plan).reduce((total, floor) => total + floor.areaM2, 0);
 }
 
-/** Smallest spin radius with room for a level inside the 0.8 g line — 5 km at the current spacing. Below it the two designs are the same habitat and the roll has nothing to decide. */
-export const MIN_MULTI_LEVEL_RADIUS_M = DECK_SPACING_M / (1 - DECK_MIN_GRAVITY_FRACTION);
+/**
+ * Whether a level fits inside the 0.8 g line at this radius — the authoritative answer to "was
+ * stacking on the table for this habitat", used both to gate `levelCount` and by the validator.
+ *
+ * Asked of `deckRadiiM` rather than compared against `minMultiLevelRadiusM`, so the two can never
+ * disagree. They can: `1 - DECK_MIN_GRAVITY_FRACTION` is 0.19999999999999996 in binary floating
+ * point, so the analytic threshold lands a hair *above* the radius at which the first level actually
+ * fits — `minMultiLevelRadiusM(100)` is 500.0000000000001, and a 500 m hull really does fit a level
+ * at 400 m. Comparing against it would have hidden the Levels row on a habitat that has one. Rare at
+ * a fixed 1 km ceiling; not rare at all once the ceiling is drawn from a 900 m range.
+ */
+export function canStackAtRadiusM(
+  geometry: RotatingGeometry,
+  spinRadiusM: number,
+  ceilingHeightM: number,
+): boolean {
+  return deckRadiiM(geometry, spinRadiusM, { ceilingHeightM, stacked: true }).length > 0;
+}
 
 /**
- * Whether this particular habitat stacks levels or spends the same mass on one larger floor — see
- * MULTI_LEVEL_PROBABILITY for why it's a roll rather than the area-maximising answer.
+ * Smallest spin radius with room for a level inside the 0.8 g line, for a given ceiling height —
+ * `5 × ceiling`, so 500 m at DECK_SPACING_MIN_M and 5 km at DECK_SPACING_MAX_M. Below it the stacked
+ * and single-level designs are the same habitat and the roll has nothing to decide.
  *
- * Its own seed stream, like `rotatingPopulationDensity`: the 'habitatSizing' stream's first value
- * is the O'Neill hull count, which the eligibility gate re-derives independently, so a draw
- * inserted ahead of it would silently desync the gate from the sizing.
+ * The analytic form, for documentation, error messages and tests. `canStackAtRadiusM` is what the
+ * code branches on — see there for the exact-arithmetic reason they are not interchangeable.
+ *
+ * It used to be one constant, because the ceiling was. Making it a function of the ceiling is what
+ * turns stacking from a feature of the largest 23% of cylinders into something almost all of them
+ * can reach at the shallow end of the range.
  */
-export function buildsMultiLevel(identity: string, type: HabitatType): boolean {
-  if (!isRotatingGeometryType(type) || !ROTATING_GEOMETRY[type].multiDeck) return false;
-  return seededRandom(identity, 'habitatLevels')() < MULTI_LEVEL_PROBABILITY;
+export function minMultiLevelRadiusM(ceilingHeightM: number): number {
+  return ceilingHeightM / (1 - DECK_MIN_GRAVITY_FRACTION);
+}
+
+/**
+ * How this particular habitat divides its interior: the ceiling height it was built to, and whether
+ * it stacks levels or spends the same mass on one larger floor. See MULTI_LEVEL_PROBABILITY for why
+ * stacking is a roll rather than the area-maximising answer, and DECK_SPACING_MIN_M for why the
+ * height is one too.
+ *
+ * Its own seed stream, like `rotatingPopulationDensity`: the 'habitatSizing' stream's first value is
+ * the O'Neill hull count, which the eligibility gate re-derives independently, so a draw inserted
+ * ahead of it would silently desync the gate from the sizing.
+ *
+ * Draw order inside this stream is load-bearing too. The stacking roll stays first, so which
+ * habitats stack is exactly what it was before the ceiling became a draw, and the height is drawn
+ * second — for stacked and single-level habitats alike, since a cylinder has a ceiling either way.
+ *
+ * Log-uniform over the range rather than uniform, for the same reason `drawDensityPerKm2` is
+ * log-normal: the range spans 10×, and uniform in linear space would put two thirds of all
+ * cylinders above 400 m and make the arcology end of the range rare for no reason. Rounded to 10 m
+ * because a drawn ceiling is a design decision someone wrote down, not a real number.
+ */
+export function deckPlanFor(identity: string, type: HabitatType): DeckPlan {
+  if (!isRotatingGeometryType(type) || !ROTATING_GEOMETRY[type].multiDeck) return UNSTACKED_DECK_PLAN;
+  const random = seededRandom(identity, 'habitatLevels');
+  const stacked = random() < MULTI_LEVEL_PROBABILITY;
+  const logMin = Math.log(DECK_SPACING_MIN_M);
+  const logMax = Math.log(DECK_SPACING_MAX_M);
+  const ceilingHeightM = Math.round(Math.exp(logMin + random() * (logMax - logMin)) / 10) * 10;
+  return { ceilingHeightM, stacked };
 }
 
 /**
@@ -330,7 +404,7 @@ export function ringStructuralMassKgPerM2(
 
 export interface RotatingMassBreakdown {
   shieldingKg: number;
-  /** INTERNAL_LOAD_KG_PER_M2 over every floor — landscape, buildings and air. */
+  /** `internalLoadKgPerM2` over every floor — landscape, buildings and air. */
   internalKg: number;
   structuralKg: number;
   totalKg: number;
@@ -344,17 +418,18 @@ export function rotatingMassBreakdownKg(
   geometry: RotatingGeometry,
   spinRadiusM: number,
   maxRadiusM: number,
-  multiLevel: boolean,
+  plan: DeckPlan,
 ): RotatingMassBreakdown {
   const shieldedAreaM2 = geometry.shieldedCoefficient * spinRadiusM ** 2;
   const shieldingKg = shieldedAreaM2 * SHIELDING_KG_PER_M2;
+  const floorLoadKgPerM2 = internalLoadKgPerM2(plan.ceilingHeightM);
   let internalKg = 0;
   let structuralKg =
     shieldedAreaM2 * ringStructuralMassKgPerM2(SHIELDING_KG_PER_M2, spinRadiusM, spinRadiusM, maxRadiusM);
-  for (const floor of floorsOf(geometry, spinRadiusM, multiLevel)) {
-    internalKg += floor.areaM2 * INTERNAL_LOAD_KG_PER_M2;
+  for (const floor of floorsOf(geometry, spinRadiusM, plan)) {
+    internalKg += floor.areaM2 * floorLoadKgPerM2;
     structuralKg +=
-      floor.areaM2 * ringStructuralMassKgPerM2(INTERNAL_LOAD_KG_PER_M2, floor.radiusM, spinRadiusM, maxRadiusM);
+      floor.areaM2 * ringStructuralMassKgPerM2(floorLoadKgPerM2, floor.radiusM, spinRadiusM, maxRadiusM);
   }
   return { shieldingKg, internalKg, structuralKg, totalKg: shieldingKg + internalKg + structuralKg };
 }
@@ -370,12 +445,18 @@ export function rotatingFitsAtRadiusM(
   composition: AsteroidComposition,
   hullCount: number,
   radiusM: number,
+  plan: DeckPlan,
 ): boolean {
   const maxRadiusM = maxSpinRadiusM(composition.tier);
   if (radiusM >= maxRadiusM) return false;
-  // Single-level accounting, and the multi-level roll cannot change the answer: the gate asks
-  // about a 224 m hull and no level fits below MIN_MULTI_LEVEL_RADIUS_M, 5 km.
-  const required = rotatingMassBreakdownKg(ROTATING_GEOMETRY[type], radiusM, maxRadiusM, false).totalKg;
+  // Single-level accounting, and the stacking roll cannot change the answer: the gate asks about a
+  // 224 m hull, and the smallest radius any level fits inside is `minMultiLevelRadiusM` at the
+  // shallowest ceiling in the range — 500 m, still comfortably above it. The *ceiling* does matter
+  // even here, though, because a single floor still carries the air standing under it.
+  const required = rotatingMassBreakdownKg(ROTATING_GEOMETRY[type], radiusM, maxRadiusM, {
+    ...plan,
+    stacked: false,
+  }).totalKg;
   return required <= composition.shieldingMassKg / hullCount;
 }
 
@@ -412,10 +493,43 @@ export function tetherMassRatio(spinRadiusM: number, maxRadiusM: number): number
   return Number.isFinite(ratio) ? ratio : Number.MAX_VALUE;
 }
 
-/** One dumbbell sphere's shell plus its share of the tether, kg. */
+/** Total floor area inside one dumbbell cluster, m². Level surfaces in a tethered sphere are cylinders about the spin axis, so slicing a sphere at spacing `h` gives floors of area `π(r² − x²)` totalling exactly `V / h`. */
+export function dumbbellFloorAreaM2(sphereRadiusM: number, sphereCount: number): number {
+  return ((4 / 3) * Math.PI * sphereRadiusM ** 3 * sphereCount) / DUMBBELL_FLOOR_SPACING_M;
+}
+
+/** Landscape, buildings and air on every floor inside one dumbbell cluster, kg — the same load a cylinder's decks carry, at the dumbbell's own 100 m ceiling. */
+export function dumbbellDeckMassKg(sphereRadiusM: number, sphereCount: number): number {
+  return dumbbellFloorAreaM2(sphereRadiusM, sphereCount) * internalLoadKgPerM2(DUMBBELL_FLOOR_SPACING_M);
+}
+
+/**
+ * One dumbbell cluster's shells, the decks inside them, and the tether that swings the lot, kg.
+ *
+ * The decks used to be free. The cluster was charged for its shells alone, while every cylinder paid
+ * `internalLoadKgPerM2` on each of its floors — and since a sphere's floor area is `r/300` times its
+ * shell area, a 3 km sphere was getting ten times its shell area in uncosted living space. That one
+ * omission, not the finer floor spacing, was why the type held 77% of the rotating population: it
+ * bought floor at 0.61 m²/t against a Kalpana's 0.08, and the advantage *grew* with radius.
+ *
+ * Charging it changes the type's scaling, which is the point. Shells go as `r²` and decks as `r³`, so
+ * past `r ≈ 960 m` — where `10.4·r` overtakes the 10 t/m² shell — the decks dominate and affordable
+ * radius grows as `budget^(1/3)` rather than `^(1/2)`. Floor area therefore becomes *linear* in host
+ * mass instead of superlinear, and floor per tonne flattens onto `1/internalLoad` ≈ 0.32 m²/t. The
+ * type keeps a real edge over the cylinders — a sphere has no endcaps or windows to shield, and its
+ * tether reaches 1 g from hosts no cylinder can spin — but it no longer runs away with the belt.
+ *
+ * Deliberately no `ringStructuralMassKgPerM2` term on those decks, unlike a cylinder's. A cylinder
+ * deck is a free-standing ring carrying its own hoop tension; a deck inside a sphere is a plate
+ * carried by the shell, which is carried by the tether — and `tetherMassRatio` is what prices that,
+ * now against the whole payload rather than just the shells. Charging the decks hoop tension as well
+ * would also impose a hard wall at `T = r_max` (the formula diverges there), destroying the one
+ * property that makes this type interesting: a tapered tether has no wall, only a bill.
+ */
 export function dumbbellClusterMassKg(sphereRadiusM: number, sphereCount: number, maxRadiusM: number): number {
   const shellKg = sphereCount * 4 * Math.PI * sphereRadiusM ** 2 * SHIELDING_KG_PER_M2;
-  return shellKg * (1 + tetherMassRatio(dumbbellTetherM(sphereRadiusM), maxRadiusM));
+  const payloadKg = shellKg + dumbbellDeckMassKg(sphereRadiusM, sphereCount);
+  return payloadKg * (1 + tetherMassRatio(dumbbellTetherM(sphereRadiusM), maxRadiusM));
 }
 
 /** Spin radius for a given sphere, floored at the 2 rpm comfort radius for the very smallest. */
@@ -429,7 +543,8 @@ export function dumbbellTetherM(sphereRadiusM: number): number {
  * exponential has no useful inverse. Monotonic in the radius, so the bracket never fails.
  */
 export function dumbbellSphereRadiusM(budgetKg: number, sphereCount: number, maxRadiusM: number): number {
-  // Without a tether the budget would buy exactly this, so the answer is always below it.
+  // Shells alone, with neither decks nor tether charged, would buy exactly this — so the answer is
+  // always below it, and the bracket holds however the other two terms grow.
   let high = Math.sqrt(budgetKg / (SHIELDING_KG_PER_M2 * 4 * Math.PI * sphereCount));
   let low = 0;
   for (let step = 0; step < SPIN_RADIUS_SOLVE_STEPS; step++) {
@@ -495,30 +610,31 @@ export function rotatingSpinRadiusM(
   type: RotatingGeometryType,
   composition: AsteroidComposition,
   hullCount: number,
-  multiLevel: boolean,
+  plan: DeckPlan,
 ): number {
   const geometry = ROTATING_GEOMETRY[type];
   const maxRadiusM = maxSpinRadiusM(composition.tier);
   const ceilingM = maxUsefulSpinRadiusM(composition.tier);
   const budgetKg = composition.shieldingMassKg / hullCount;
   const solve = (stacked: boolean): number => {
-    if (rotatingMassBreakdownKg(geometry, ceilingM, maxRadiusM, stacked).totalKg <= budgetKg) return ceilingM;
+    const attempt: DeckPlan = { ...plan, stacked };
+    if (rotatingMassBreakdownKg(geometry, ceilingM, maxRadiusM, attempt).totalKg <= budgetKg) return ceilingM;
     let low = 0;
     let high = ceilingM;
     for (let step = 0; step < SPIN_RADIUS_SOLVE_STEPS; step++) {
       const mid = (low + high) / 2;
-      if (rotatingMassBreakdownKg(geometry, mid, maxRadiusM, stacked).totalKg <= budgetKg) low = mid;
+      if (rotatingMassBreakdownKg(geometry, mid, maxRadiusM, attempt).totalKg <= budgetKg) low = mid;
       else high = mid;
     }
     return low;
   };
 
-  const radiusM = solve(multiLevel);
+  const radiusM = solve(plan.stacked);
   // Required mass steps up discontinuously the moment the first level appears, so a budget landing
-  // inside that step solves to just under MIN_MULTI_LEVEL_RADIUS_M — a habitat that paid the
-  // stacking intent's price and got a single floor anyway, smaller than the single-level design
-  // would have built. An intent that can't be realised falls back rather than underbuilding.
-  if (multiLevel && deckRadiiM(geometry, radiusM, true).length === 0) return solve(false);
+  // inside that step solves to just under `minMultiLevelRadiusM` — a habitat that paid the stacking
+  // intent's price and got a single floor anyway, smaller than the single-level design would have
+  // built. An intent that can't be realised falls back rather than underbuilding.
+  if (plan.stacked && deckRadiiM(geometry, radiusM, plan).length === 0) return solve(false);
   return radiusM;
 }
 
@@ -634,11 +750,11 @@ export function habitatDesign(
   if (isRotatingGeometryType(type)) {
     const geometry = ROTATING_GEOMETRY[type];
     const hullCount = hullCountFor(type, random);
-    const multiLevel = buildsMultiLevel(identity, type);
-    const radiusM = rotatingSpinRadiusM(type, composition, hullCount, multiLevel);
-    const mass = rotatingMassBreakdownKg(geometry, radiusM, maxSpinRadiusM(composition.tier), multiLevel);
-    const levelCount = 1 + deckRadiiM(geometry, radiusM, multiLevel).length;
-    const habitableAreaM2 = rotatingFloorAreaM2(geometry, radiusM, multiLevel) * hullCount;
+    const plan = deckPlanFor(identity, type);
+    const radiusM = rotatingSpinRadiusM(type, composition, hullCount, plan);
+    const mass = rotatingMassBreakdownKg(geometry, radiusM, maxSpinRadiusM(composition.tier), plan);
+    const levelCount = 1 + deckRadiiM(geometry, radiusM, plan).length;
+    const habitableAreaM2 = rotatingFloorAreaM2(geometry, radiusM, plan) * hullCount;
     // Density follows the *finished* floor area, so the same rock stacked into ten levels settles
     // more thinly than the single-floor alternative — it is a bigger place to live.
     const densityPerKm2 = rotatingPopulationDensity(identity, habitableAreaM2 / 1e6);
@@ -656,11 +772,17 @@ export function habitatDesign(
         spinRadiusM: radiusM,
         ...(geometry.lengthCoefficient !== undefined ? { lengthM: radiusM * geometry.lengthCoefficient } : {}),
         spinRateRpm: spinRateRpm(radiusM),
+        // Set only on the types that draw a ceiling (the stacking cylinders). The four that can't
+        // stack all sit at DEFAULT_CEILING_HEIGHT_M, and a row reading "1 km" on every single torus,
+        // sphere, disk and O'Neill is a fact about the catalogue rather than about the habitat.
+        ...(geometry.multiDeck === true ? { ceilingHeightM: plan.ceilingHeightM } : {}),
         // Set whenever stacking was on the table, including when this habitat turned it down: for a
         // type that could have stacked, one floor is a choice worth showing (see
-        // MULTI_LEVEL_PROBABILITY). Below MIN_MULTI_LEVEL_RADIUS_M there was no choice to make, so
-        // it stays unset and the row stays hidden.
-        ...(geometry.multiDeck === true && radiusM >= MIN_MULTI_LEVEL_RADIUS_M ? { levelCount } : {}),
+        // MULTI_LEVEL_PROBABILITY). Too small for any level to fit and there was no choice to make,
+        // so it stays unset and the row stays hidden.
+        ...(geometry.multiDeck === true && canStackAtRadiusM(geometry, radiusM, plan.ceilingHeightM)
+          ? { levelCount }
+          : {}),
         densityPerKm2,
         shieldingMassKg: mass.shieldingKg * hullCount,
         structuralMassKg: mass.structuralKg * hullCount,
@@ -682,14 +804,15 @@ export function habitatDesign(
       // comes out of the same budget as the shells (see tetherMassRatio).
       const tetherM = dumbbellTetherM(sphereRadiusM);
       const shellMassKg = sphereCount * 4 * Math.PI * sphereRadiusM ** 2 * SHIELDING_KG_PER_M2;
-      const tetherMassKg = shellMassKg * tetherMassRatio(tetherM, maxRadiusM);
-      const clusterVolumeM3 = (4 / 3) * Math.PI * sphereRadiusM ** 3 * sphereCount;
+      const deckMassKg = dumbbellDeckMassKg(sphereRadiusM, sphereCount);
+      // The tether swings everything it holds, decks included — see dumbbellClusterMassKg for why
+      // those decks are charged at all, and why the tether is the only structure that carries them.
+      const tetherMassKg = (shellMassKg + deckMassKg) * tetherMassRatio(tetherM, maxRadiusM);
       const clusterAreaM2 = 4 * Math.PI * sphereRadiusM ** 2 * sphereCount;
-      // Floors, not weightless volume: level surfaces in a tethered sphere are cylinders about the
-      // spin axis, so slicing at DUMBBELL_FLOOR_SPACING_M gives a total floor area of exactly V/h.
-      // Density then comes from the same curve the other spin types use, which is what makes a
-      // 200 m sphere an arcology at the 30,000/km² clamp and a 40 km one a garden suburb.
-      const floorAreaM2 = clusterVolumeM3 / DUMBBELL_FLOOR_SPACING_M;
+      // Floors, not weightless volume (see dumbbellFloorAreaM2). Density then comes from the same
+      // curve the other spin types use, which is what makes a 200 m sphere an arcology at the
+      // 30,000/km² clamp and a 40 km one a garden suburb.
+      const floorAreaM2 = dumbbellFloorAreaM2(sphereRadiusM, sphereCount);
       const densityPerKm2 = rotatingPopulationDensity(identity, floorAreaM2 / 1e6);
       const byFloor = (floorAreaM2 / 1e6) * densityPerKm2;
       // Heat rejection is still a hard ceiling over the top of that. No occupancy term here, unlike
@@ -733,6 +856,7 @@ export function habitatDesign(
           spinRateRpm: spinRateRpm(tetherM),
           densityPerKm2,
           shieldingMassKg: shellMassKg,
+          deckMassKg,
           tetherMassKg,
         },
       };

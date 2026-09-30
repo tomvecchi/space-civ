@@ -132,6 +132,10 @@ export class MapScene {
 
     this.planetMarkers = new PlanetMarkers(celestialBodies);
     this.planetMarkers.updatePositions(epochJD, this.floatingOrigin.origin);
+    // Synthetic markers start visible, so this only matters when the scene is rebuilt with filters
+    // already narrowed (a remount) — but leaving it to the subscription below would mean the first
+    // frame ignored them.
+    this.planetMarkers.applySyntheticFilters(useAppStore.getState().minorPlanetFilters);
     this.scene.add(this.planetMarkers.group);
 
     this.planetSphereField = new PlanetSphereField(celestialBodies, epochJD);
@@ -166,6 +170,10 @@ export class MapScene {
       if (state.minorPlanetFilters === prevState.minorPlanetFilters) return;
       const visibleCount = this.minorPlanetField?.applyFilters(state.minorPlanetFilters);
       if (visibleCount !== undefined) useAppStore.getState().setMinorPlanetVisibleCount(visibleCount);
+      // Synthetic bodies are drawn as marker sprites rather than in the point cloud (see
+      // PlanetMarkers' class comment), so they need their own pass over the same filter state — and
+      // only that pass, since the count readout is about the catalog, not these few thousand.
+      this.planetMarkers.applySyntheticFilters(state.minorPlanetFilters);
     });
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());

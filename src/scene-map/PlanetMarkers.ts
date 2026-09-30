@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CelestialObject } from '../data/CelestialObject';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_COLOR } from '../data/minorPlanetClassification';
+import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { addVectorsAU, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { computePosition } from '../orbital-mechanics/kepler';
 import { toSceneVectorRelative } from './coordinateFrame';
@@ -56,10 +57,37 @@ export class PlanetMarkers {
     const objectsById = new Map(objects.map((object) => [object.id, object]));
     for (const object of objects) {
       const { color, pixelSize } = markerStyleFor(object, objectsById);
-      const sprite = makeCircleSprite(color, pixelSize);
+      // Synthetic bodies are scenery, not reference points, so they recede with distance exactly as
+      // the minor-planet point cloud does — see makeCircleSprite.
+      const sprite = makeCircleSprite(color, pixelSize, object.kind === 'synthetic');
       sprite.userData.celestialId = object.id;
       this.group.add(sprite);
       this.spritesById.set(object.id, sprite);
+    }
+  }
+
+  /**
+   * Shows or hides the synthetic bodies per the filter panel.
+   *
+   * Only the filters that *describe* an object apply. The size slider is deliberately not one of
+   * them: its 5 km floor exists to stop a weak machine rendering 1.5M points (see
+   * DEFAULT_MIN_DIAMETER_KM), which is a performance throttle rather than a statement about the
+   * object, and it would hide almost every synthetic body — they run from a 250 m Bernal sphere to
+   * a 16 km O'Neill. The dynamical categories are likewise skipped: these aren't minor planets, so
+   * unchecking "Near-Earth Object" has no business deleting the Venus Lagrange swarm.
+   */
+  applySyntheticFilters(filters: MinorPlanetFilterState): void {
+    const query = filters.nameQuery.trim().toLowerCase();
+    for (const object of this.objects) {
+      if (object.kind !== 'synthetic') continue;
+      const sprite = this.spritesById.get(object.id);
+      if (!sprite) continue;
+
+      const habitatType = object.authoredHabitat?.type;
+      sprite.visible =
+        filters.showSynthetic &&
+        (habitatType === undefined || filters.habitatTypes.has(habitatType)) &&
+        (query === '' || object.name.toLowerCase().includes(query));
     }
   }
 

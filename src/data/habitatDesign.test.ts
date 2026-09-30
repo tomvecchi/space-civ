@@ -33,9 +33,27 @@ function asAuthored(design: HabitatDesign): HabitatDesign {
   return JSON.parse(JSON.stringify(design));
 }
 
-/** The habitats actually shipped in data-pipeline/synthetic-bodies.json, as the build script reads them. */
+/**
+ * Every habitat record actually shipped in the synthetic-bodies source, flattened.
+ *
+ * A constellation states its designs under `constellation.variants` rather than on the entry, so
+ * walking `entry.habitat` alone quietly skips them — which it did, leaving the whole Lagrange and
+ * cycler fleet unchecked. Both shapes are collected here.
+ */
 function authoredBodies(): { name: string; habitat?: HabitatDesign }[] {
-  return syntheticBodiesSource as unknown as { name: string; habitat?: HabitatDesign }[];
+  const entries = syntheticBodiesSource as unknown as {
+    name: string;
+    habitat?: HabitatDesign;
+    constellation?: { variants?: { habitat?: HabitatDesign }[] };
+  }[];
+  return entries.flatMap((entry) => {
+    const variants = entry.constellation?.variants ?? [];
+    if (variants.length === 0) return [{ name: entry.name, habitat: entry.habitat }];
+    return variants.map((variant, index) => ({
+      name: `${entry.name} variant ${index + 1}`,
+      habitat: variant.habitat ?? entry.habitat,
+    }));
+  });
 }
 
 describe('design records survive being authored', () => {

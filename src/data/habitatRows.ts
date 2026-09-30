@@ -1,7 +1,6 @@
 import { G0 } from './asteroidComposition';
 import {
   DECK_MIN_GRAVITY_FRACTION,
-  DECK_SPACING_M,
   DUMBBELL_FLOOR_SPACING_M,
 } from './habitatCatalog';
 import {
@@ -63,14 +62,20 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
         rows.push({ label: 'Length', value: formatLengthM(geometry.lengthM) });
       }
       rows.push({ label: 'Spin rate', value: `${geometry.spinRateRpm.toFixed(2)} rpm` });
+      // Only for the types that draw a ceiling; on the four that can't stack it would read "1 km"
+      // every time, which is a fact about the catalogue rather than about the habitat.
+      if (geometry.ceilingHeightM !== undefined) {
+        rows.push({ label: 'Ceiling', value: formatLengthM(geometry.ceilingHeightM) });
+      }
       // Present whenever stacking was on the table, including when this habitat turned it down: for
-      // a type that could have stacked, one floor is a choice worth seeing.
+      // a type that could have stacked, one floor is a choice worth seeing. The spacing isn't
+      // repeated here — it's the Ceiling row above, by construction.
       if (geometry.levelCount !== undefined) {
         rows.push({
           label: 'Levels',
           value:
             geometry.levelCount > 1
-              ? `${geometry.levelCount} (${(DECK_SPACING_M / 1000).toLocaleString()} km apart, to ${DECK_MIN_GRAVITY_FRACTION} g)`
+              ? `${geometry.levelCount} (to ${DECK_MIN_GRAVITY_FRACTION} g)`
               : '1 (single-level design)',
         });
       }
@@ -93,6 +98,7 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
       pushHabitableArea(rows, design, 'Habitable area');
       rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
       rows.push({ label: 'Shielding mass', value: formatMassKg(geometry.shieldingMassKg) });
+      rows.push({ label: 'Deck mass', value: formatMassKg(geometry.deckMassKg) });
       rows.push({ label: 'Tether mass', value: formatMassKg(geometry.tetherMassKg) });
       return rows;
     }

@@ -30,10 +30,12 @@
     * Consequently `r_max` is *not* a size anything is built to. It's the radius at which a hull can only just hold **itself** together — no shielding, no soil, nobody — and the structural mass diverges there. An asymptote, not a wall.
   * The cap has to be written down explicitly rather than left to emerge from the economics, because spare host mass has no competing use in this model: "build the largest hull the budget affords" would otherwise spend without limit creeping toward the asymptote. Found the hard way — a 13 km metallic body was buying a 4.8 km² torus with 1.6×10¹² t of structure, ten thousand times its own shielding, to gain a few metres of radius.
   * Below about a quarter of `r_max` the whole term is a rounding error (11% of the shielding at `0.1·r_max`, 33% at `0.25·r_max`), which is why the old shielding-only estimate was fine for small habitats and only ever wrong for big ones. It reaches 1× at `0.5·r_max`, 4× at `0.8`, 19× at `0.95`.
-* We also assume that all rotating ones have a further load from internal buildings, equipment, etc. Taken as **4.2 t/m², on every floor including the outer 1 g surface** — built from its parts rather than left as a round number (and note the original "10 t per m3" here was a slip; an areal load is per m²):
+* We also assume that all rotating ones have a further load from internal buildings, equipment, etc. Taken as **3.0 t/m² plus the air standing on the floor, on every floor including the outer 1 g surface** — built from its parts rather than left as a round number (and note the original "10 t per m3" here was a slip; an areal load is per m²):
   * 2.0 t/m² landscape — ~1.3 m of soil at 1,500 kg/m³.
   * 1.0 t/m² buildings and infrastructure, averaged over the whole floor rather than the built-up part of it.
-  * 1.2 t/m² air — the mass equivalent of the ~0.12 atm pressure drop across a 1 km level. This is the *sealed-level* figure; an open cylinder carrying a full atmospheric column would be 10.3 t/m² instead.
+  * air: `ρ·h` at 1.2 kg/m³, so **1.2 t/m² under a 1 km ceiling and 0.12 t/m² under a 100 m one** — the mass equivalent of the pressure drop across a sealed level, ~0.12 atm and ~0.012 atm respectively. This is the *sealed-level* figure; an open cylinder carrying a full atmospheric column would be 10.3 t/m² instead.
+  * Total is therefore **4.2 t/m² at a 1 km ceiling and 3.12 at 100 m**. It was a flat 4.2 while every cylinder's ceiling was 1 km; it has to track the height now that the height is drawn per habitat (see [types.md](types.md)), or a shallow cylinder pays for air it doesn't contain.
+  * The dumbbell's sphere floors carry this too, at their own 100 m spacing — 3.12 t/m². They used to carry nothing, which is the single biggest correction this model has had: see the Dumbbell entry in [types.md](types.md).
   * It carries structure like any other payload, by the same relation above. Charging it on inner levels but not on the 1 g surface would have made multi-level habitats look worse than they are, and would have costed the two floors of a Hempsell differently for no physical reason.
 * The balance between structural and shielding mass will differ depending on the asteroid type, as that affects what materials the habitat can be built out of.
   * E.g. for types K, C, B, P, T, D, carbon can be used as the structural material in the form of carbon fiber, since this is way stronger than necessary, the limiting factor will be how much silicate or ice is available to make up the shielding mass.
@@ -64,7 +66,7 @@
      * Metal-tier types (M, X): just the Fe-Ni metal fraction (≥40% of mass) — this is both the shielding and structural material; the silicate/sulfide gangue is a separate byproduct, not used here.
   3. Required mass at a trial radius `R` — three terms now, not one:
      * shielding: `10,000 kg/m² × 0.4π²·R²`
-     * internal load: `4,200 kg/m² × 0.4π·R²` (the habitable floor, not the shielded skin)
+     * internal load: `4,200 kg/m² × 0.4π·R²` (the habitable floor, not the shielded skin; 4,200 because a torus doesn't stack and so sits at the default 1 km ceiling)
      * structure holding each of those up, per the load relation above — at the hull both sit at `r = R`, so both are multiplied by `R/(r_max − R)`.
   4. Material ceiling: `r_max = σ_allow / (ρ_material · g)` — a property of the structural material and spin gravity alone, independent of the asteroid entirely.
      * Fiber-tier (carbon or basalt fiber, ρ ~1600–2700 kg/m³, σ_allow ~1.5–2.4 GPa): `r_max ≈ 90.6 km`, so `R_useful ≈ 45.3 km`.
@@ -97,10 +99,10 @@
   * This falls out neatly for one of the two: types.md already gives the Hempsell "a transparent ceiling at approximately 1 km height above the 1 g surface". A level *is* that sealed layer, repeated inward, and a Kalpana gains the ceiling it already had.
 * Geometry:
   * Spin gravity is linear in radius at fixed ω, so a floor at radius `r` feels `g·r/R`. Levels run from `R` inward to **`0.8R`** — the 0.8 g line. Below that the floors stop feeling terrestrial, which is the point of a cylinder, and a structure tiered the whole way to the hub is a Diskworld.
-  * Spacing **1 km**, matching the ceiling height above — deliberately generous, so each level is a landscape rather than a deck.
-  * Floor area at radius `r` is `2πr·L`, with `L` the cylinder's own length. Level count is `⌊0.2R / 1 km⌋`, so **nothing below `R = 5 km` gains a level at all**, and the fiber ceiling at `R = 45.3 km` gives 9 extra levels (10 floors).
+  * Spacing equals the ceiling height, which is **drawn log-uniformly over 100 m – 1 km** per habitat (see [types.md](types.md)). 1 km is the generous landscape reading; 100 m is an arcology's storeys.
+  * Floor area at radius `r` is `2πr·L`, with `L` the cylinder's own length. Level count is `⌊0.2R / h⌋`, so the smallest radius that gains a level is `5h` — **5 km at a 1 km ceiling, 500 m at 100 m**. The fiber ceiling at `R = 45.3 km` gives 9 extra levels at 1 km spacing and 90 at 100 m.
 * Each level must be **its own pressure vessel**. This isn't optional: one connected atmosphere through a deep stack would leave the innermost level at ~0.25 atm (8.4 km scale height), and would also put the full 10.3 t/m² atmospheric column on the outer hull instead of 1.2 t/m² per sealed level. Sealing per level is what makes the air term cheap.
-* Sizing: unchanged in shape — each level is just another ring in the required-mass sum, carrying `4,200 kg/m²` of internal load plus `m_p·r²/(r_max·R − r²)` of structure. Because an inner level sits well inside `√(r_max·R)`, its structural surcharge is much smaller than the hull's, which is exactly why stacking is cheaper than growing.
+* Sizing: unchanged in shape — each level is just another ring in the required-mass sum, carrying its ceiling's internal load (`3,000 + 1.2h` kg/m²) plus `m_p·r²/(r_max·R − r²)` of structure. Because an inner level sits well inside `√(r_max·R)`, its structural surcharge is much smaller than the hull's, which is exactly why stacking is cheaper than growing.
 * What it buys, per m² of floor: a level costs 4.2 t/m² plus structure, where extending the 1 g surface costs 10 t/m² of shielding × the geometry's shielded-to-habitable ratio — 17.7 t/m² for a Kalpana, 16.3 for a Hempsell — *plus* the same 4.2 and its own structure. Roughly a 3–4× better exchange rate, and it does not have to be paid before the habitat exists.
 * Habitable area per shielded m², at the fiber ceiling (compare the flat figures in [distribution.md](distribution.md)'s efficiency ranking):
 
@@ -181,9 +183,28 @@
 
   the same relation the multi-level cylinders have, which is what makes the two types comparable at
   all.
-* **Spacing is 100 m**, against the cylinders' 1 km, and the difference is the point: a cylinder
-  level is an open landscape with a sky, a dumbbell sphere is a tall arcology with real storeys. A
-  39 km sphere comes out with 786 floors.
+* **Spacing is 100 m**, the bottom of the range the cylinders now draw across, and that is the
+  point: a cylinder level can be an open landscape with a sky, a dumbbell sphere is always a tall
+  arcology with real storeys. A 39 km sphere comes out with 786 floors.
+* **Those floors carry mass** — the same `3,000 + 1.2h` internal load a cylinder deck pays, so
+  3.12 t/m² at 100 m. This is the correction that matters most in the whole model, and it was missing:
+  * The cluster was charged for its *shells alone*. Floor area is `V/h`, i.e. `r/300` times the shell
+    area, so a 3 km sphere was getting ten times its shell area in uncosted living space — and the
+    advantage grew linearly with radius while a cylinder's structural surcharge grew *against* it.
+  * Measured: the type bought floor at **0.61 m²/t** against a Kalpana's 0.08, needed **1,422 t of
+    structure per resident** against 6,019, and held **77.2% of all rotating residents**.
+  * Charging the decks changes the type's scaling, which is the real fix. Shells go as `r²` and decks
+    as `r³`, so past `r ≈ 960 m` (where `10.4·r` overtakes the 10 t/m² shell) the decks dominate,
+    affordable radius grows as `budget^⅓` rather than `^½`, and floor area becomes **linear** in host
+    mass instead of superlinear. Floor per tonne is then bounded by `1/internal load`.
+  * After: **0.13 m²/t**, 5,270 t per resident, **34.7%** of rotating residents, mean sphere radius
+    1.30 km rather than 2.13. Still the largest single rotating type, which is right for the only one
+    that reaches 1 g on a host no cylinder can spin.
+  * **No hoop-tension term on those decks**, unlike a cylinder's rings. A deck inside a sphere is a
+    plate carried by the shell, which is carried by the tether — so `tetherMassRatio` is what prices
+    it, now against shells *plus* decks rather than shells alone. Charging the decks hoop tension as
+    well would also put a hard wall at `T = r_max`, where `ringStructuralMassKgPerM2` diverges,
+    destroying the "no wall, only a bill" property above.
 * **Density is the same curve every other spin type uses** — which is the whole reason for the
   change. Applied to cluster floor area it produces exactly the gradient the type needed: a 200 m
   sphere pins against the 30,000/km² arcology clamp, a 40 km one settles at ~1,100/km², garden
@@ -197,7 +218,7 @@
   had been suppressing dumbbells through a mechanism built for weightless habitats; removing that
   and pricing them like the spin-gravity habitats they are puts them at 30.4 M residents per object
   against a Millennial Sphere's 26.0 M — two comparable designs now costed comparably.
-* What binds, across the map: host shielding mass 73.1%, tether mass 24.2%, heat rejection 2.7%.
+* What binds, across the map: host shielding mass **67%**, tether mass **31%**, heat rejection **1%** (was 73.1 / 24.2 / 2.7 before the decks were charged — heavier clusters reach 1 g on shorter tethers relative to their mass, so the tether binds more often and the thermal ceiling almost never).
 
 ### Worked algorithm: Robinson Terrarium
 

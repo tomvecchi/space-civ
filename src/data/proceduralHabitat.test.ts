@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import type { DeckPlan } from './habitatSizing';
 import { asteroidComposition, G0, maxSpinRadiusM, maxUsefulSpinRadiusM } from './asteroidComposition';
 import {
   comfortSpinRadiusM,
   DECK_MIN_GRAVITY_FRACTION,
-  DECK_SPACING_M,
+  DECK_SPACING_MAX_M,
+  DECK_SPACING_MIN_M,
+  DEFAULT_CEILING_HEIGHT_M,
   DUMBBELL_FLOOR_SPACING_M,
   DUMBBELL_TETHER_RADIUS_RATIO,
-  INTERNAL_LOAD_KG_PER_M2,
+  internalLoadKgPerM2,
   MULTI_LEVEL_PROBABILITY,
   AMBIENT_LIGHTING_W_PER_M2,
   MILLENNIAL_COMPARTMENT_WALL_FACTOR,
@@ -25,7 +28,9 @@ import {
   TENTED_DENSITY_REFERENCE_PER_KM2,
 } from './habitatCatalog';
 import {
-  buildsMultiLevel,
+  deckPlanFor,
+  dumbbellDeckMassKg,
+  dumbbellFloorAreaM2,
   habitatLightingW,
   habitatPowerW,
   millennialSphereMassKg,
@@ -35,7 +40,7 @@ import {
   dumbbellSphereRadiusM,
   dumbbellTetherM,
   habitatRadiatingCapacityWPerM2,
-  MIN_MULTI_LEVEL_RADIUS_M,
+  minMultiLevelRadiusM,
   massBudgetSpinRadiusM,
   ringStructuralMassKgPerM2,
   rotatingFloorAreaM2,
@@ -77,6 +82,7 @@ import {
   undevelopedFraction,
 } from './proceduralHabitat';
 import { HABITAT_FAMILY, HABITAT_VOCATION } from './habitatCatalog';
+import { seededRandom } from './proceduralSeed';
 import type { SimplifiedSpectralType } from './proceduralSpectralType';
 
 /**
@@ -85,6 +91,15 @@ import type { SimplifiedSpectralType } from './proceduralSpectralType';
  * failure here means the code and the design notes have drifted apart — worth resolving in the
  * notes first, then the code.
  */
+
+/**
+ * The 1 km ceiling every rotating type had before the height became a per-habitat draw, stacked and
+ * not. The tests below that pin notes/sizing.md's worked numbers are all written against it, because
+ * that is the ceiling those numbers were computed at — the draw is exercised separately, in
+ * "multi-level cylinders".
+ */
+const FLAT_1KM: DeckPlan = { ceilingHeightM: DEFAULT_CEILING_HEIGHT_M, stacked: false };
+const STACKED_1KM: DeckPlan = { ceilingHeightM: DEFAULT_CEILING_HEIGHT_M, stacked: true };
 
 describe('material ceilings', () => {
   it('reproduces the two tier r_max values from sizing.md', () => {
@@ -106,7 +121,7 @@ describe('spin-comfort floor', () => {
    * this checks the shared formula rather than the generator's exact per-object numbers.
    *
    * These sit ~5-8% above the shielding-only figures the table was originally built from, because
-   * the budget now also carries INTERNAL_LOAD_KG_PER_M2 on every floor. Structure is *not* what
+   * the budget now also carries `internalLoadKgPerM2` on every floor. Structure is *not* what
    * moves them — at a 224 m hull it is under a third of a percent of the shielding (asserted
    * below), which is exactly the regime notes/sizing.md called a rounding error.
    */
@@ -120,7 +135,7 @@ describe('spin-comfort floor', () => {
     ['bernalSphere', 2480, 177],
   ] as const)('puts %s on a %d kg/m³ host at ~%d m', (type, bulkDensity, expectedDiameterM) => {
     const geometry = ROTATING_GEOMETRY[type];
-    const budget = rotatingMassBreakdownKg(geometry, comfortSpinRadiusM(G0), maxSpinRadiusM('fiber'), false);
+    const budget = rotatingMassBreakdownKg(geometry, comfortSpinRadiusM(G0), maxSpinRadiusM('fiber'), FLAT_1KM);
     const diameterM = 2 * ((3 * budget.totalKg) / (4 * Math.PI * bulkDensity)) ** (1 / 3);
     expect(diameterM).toBeCloseTo(expectedDiameterM, -0.5);
     // Structure is negligible this small — the floor is still a shielding-and-soil budget.
@@ -131,7 +146,7 @@ describe('spin-comfort floor', () => {
 
   it('pushes O\'Neills up by 2^(1/3) because they are built in matched pairs', () => {
     const geometry = ROTATING_GEOMETRY.oneillClassic;
-    const perHull = rotatingMassBreakdownKg(geometry, comfortSpinRadiusM(G0), maxSpinRadiusM('fiber'), false).totalKg;
+    const perHull = rotatingMassBreakdownKg(geometry, comfortSpinRadiusM(G0), maxSpinRadiusM('fiber'), FLAT_1KM).totalKg;
     const diameterM = 2 * ((3 * perHull * 2) / (4 * Math.PI * 1560)) ** (1 / 3);
     expect(diameterM).toBeCloseTo(372, -0.5);
   });
@@ -175,9 +190,9 @@ describe('structural mass', () => {
     const ceilingM = maxUsefulSpinRadiusM(tier);
     expect(ceilingM).toBeCloseTo(maxSpinRadiusM(tier) / 2, 6);
     const composition = asteroidComposition('rich', tier === 'metal' ? 'M' : 'C', 180);
-    const radiusM = rotatingSpinRadiusM('stanfordTorus', composition, 1, false);
+    const radiusM = rotatingSpinRadiusM('stanfordTorus', composition, 1, FLAT_1KM);
     expect(radiusM).toBe(ceilingM);
-    const mass = rotatingMassBreakdownKg(ROTATING_GEOMETRY.stanfordTorus, radiusM, maxSpinRadiusM(tier), false);
+    const mass = rotatingMassBreakdownKg(ROTATING_GEOMETRY.stanfordTorus, radiusM, maxSpinRadiusM(tier), FLAT_1KM);
     // Hull structure is one shielding's worth; the rest of the structural term holds up the soil.
     expect(mass.structuralKg / mass.shieldingKg).toBeGreaterThan(1);
     expect(mass.structuralKg / mass.shieldingKg).toBeLessThan(1.5);
@@ -188,7 +203,7 @@ describe('structural mass', () => {
     const maxRadiusM = maxSpinRadiusM('fiber');
     let previous = 0;
     for (let radiusM = 500; radiusM < maxRadiusM * 0.95; radiusM += 500) {  // past the useful cap too
-      const total = rotatingMassBreakdownKg(geometry, radiusM, maxRadiusM, true).totalKg;
+      const total = rotatingMassBreakdownKg(geometry, radiusM, maxRadiusM, STACKED_1KM).totalKg;
       expect(total).toBeGreaterThan(previous);
       previous = total;
     }
@@ -213,19 +228,19 @@ describe('multi-level cylinders', () => {
   ])('fits %d m of spin radius with %d extra levels', (spinRadiusM, expectedLevels) => {
     const geometry = ROTATING_GEOMETRY.kalpana;
     const outerOnly = geometry.habitableCoefficient * spinRadiusM ** 2;
-    const stacked = rotatingFloorAreaM2(geometry, spinRadiusM, true);
+    const stacked = rotatingFloorAreaM2(geometry, spinRadiusM, STACKED_1KM);
     const lengthM = geometry.lengthCoefficient! * spinRadiusM;
     let expectedArea = outerOnly;
     for (let level = 1; level <= expectedLevels; level++) {
-      expectedArea += 2 * Math.PI * (spinRadiusM - level * DECK_SPACING_M) * lengthM;
+      expectedArea += 2 * Math.PI * (spinRadiusM - level * DEFAULT_CEILING_HEIGHT_M) * lengthM;
     }
     expect(stacked).toBeCloseTo(expectedArea, 0);
   });
 
   it('never puts a level below the 0.8 g line', () => {
     for (const spinRadiusM of [6_000, 23_400, 47_000, maxSpinRadiusM('fiber')]) {
-      const levels = Math.floor(((1 - DECK_MIN_GRAVITY_FRACTION) * spinRadiusM) / DECK_SPACING_M);
-      const innermostM = spinRadiusM - levels * DECK_SPACING_M;
+      const levels = Math.floor(((1 - DECK_MIN_GRAVITY_FRACTION) * spinRadiusM) / DEFAULT_CEILING_HEIGHT_M);
+      const innermostM = spinRadiusM - levels * DEFAULT_CEILING_HEIGHT_M;
       expect(innermostM / spinRadiusM).toBeGreaterThanOrEqual(DECK_MIN_GRAVITY_FRACTION);
     }
   });
@@ -236,11 +251,11 @@ describe('multi-level cylinders', () => {
    */
   it('trades spin radius for floors — stacking is smaller but roomier', () => {
     const composition = asteroidComposition('trade', 'C', 6);
-    const single = rotatingSpinRadiusM('kalpana', composition, 1, false);
-    const stacked = rotatingSpinRadiusM('kalpana', composition, 1, true);
+    const single = rotatingSpinRadiusM('kalpana', composition, 1, FLAT_1KM);
+    const stacked = rotatingSpinRadiusM('kalpana', composition, 1, STACKED_1KM);
     expect(stacked).toBeLessThan(single);
-    expect(rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, stacked, true)).toBeGreaterThan(
-      rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, single, false),
+    expect(rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, stacked, STACKED_1KM)).toBeGreaterThan(
+      rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, single, FLAT_1KM),
     );
   });
 
@@ -252,40 +267,121 @@ describe('multi-level cylinders', () => {
   it('never builds smaller than the single-level design when no level fits', () => {
     for (let hostKm = 1.5; hostKm <= 2.6; hostKm += 0.02) {
       const composition = asteroidComposition('edge', 'C', hostKm);
-      const single = rotatingSpinRadiusM('kalpana', composition, 1, false);
-      const stacked = rotatingSpinRadiusM('kalpana', composition, 1, true);
-      const levels = stacked >= MIN_MULTI_LEVEL_RADIUS_M ? 1 : 0;
+      const single = rotatingSpinRadiusM('kalpana', composition, 1, FLAT_1KM);
+      const stacked = rotatingSpinRadiusM('kalpana', composition, 1, STACKED_1KM);
+      const levels = stacked >= minMultiLevelRadiusM(DEFAULT_CEILING_HEIGHT_M) ? 1 : 0;
       if (levels === 0) expect(stacked).toBeCloseTo(single, 6);
-      expect(rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, stacked, true)).toBeGreaterThanOrEqual(
-        rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, single, false) - 1,
+      expect(rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, stacked, STACKED_1KM)).toBeGreaterThanOrEqual(
+        rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, single, FLAT_1KM) - 1,
       );
     }
   });
 
-  it('only offers the choice to types that can stack, and only above 5 km', () => {
-    expect(MIN_MULTI_LEVEL_RADIUS_M).toBeCloseTo(5000, 6);
-    expect(buildsMultiLevel('anything', 'stanfordTorus')).toBe(false);
-    expect(buildsMultiLevel('anything', 'oneillClassic')).toBe(false);
-    expect(buildsMultiLevel('anything', 'millennialSphere')).toBe(false);
+  it('only offers the choice to types that can stack', () => {
+    for (const type of SINGLE) {
+      expect(deckPlanFor('anything', type).stacked).toBe(false);
+      // ...and they keep the catalogue's fixed ceiling rather than drawing one.
+      expect(deckPlanFor('anything', type).ceilingHeightM).toBe(DEFAULT_CEILING_HEIGHT_M);
+    }
+    expect(deckPlanFor('anything', 'millennialSphere').stacked).toBe(false);
+  });
+
+  /**
+   * The threshold moves with the ceiling — `5 × spacing` — which is the whole reason the range
+   * matters more than the population numbers suggest. At the sourced 1 km it takes a 5 km hull to
+   * earn a second floor; at 100 m a 500 m hull does.
+   */
+  it.each([
+    [DECK_SPACING_MIN_M, 500],
+    [200, 1_000],
+    [DECK_SPACING_MAX_M, 5_000],
+  ])('needs %d m of radius per 5 for a %d m ceiling', (ceilingHeightM, expectedMinRadiusM) => {
+    expect(minMultiLevelRadiusM(ceilingHeightM)).toBeCloseTo(expectedMinRadiusM, 6);
+    const geometry = ROTATING_GEOMETRY.kalpana;
+    const plan: DeckPlan = { ceilingHeightM, stacked: true };
+    const justUnder = rotatingFloorAreaM2(geometry, expectedMinRadiusM - 1, plan);
+    const justOver = rotatingFloorAreaM2(geometry, expectedMinRadiusM, plan);
+    // One level appears exactly at the threshold and not a metre below it.
+    expect(justUnder).toBeCloseTo(geometry.habitableCoefficient * (expectedMinRadiusM - 1) ** 2, 0);
+    expect(justOver).toBeGreaterThan(geometry.habitableCoefficient * expectedMinRadiusM ** 2);
+  });
+
+  /**
+   * The gate in proceduralHabitat asks whether a host can pay for a 224 m hull using single-level
+   * accounting, and that shortcut is only sound while no level can fit at 224 m. The shallowest
+   * ceiling in the range is what makes it tightest, so this is the invariant that keeps the gate
+   * honest if the range is ever widened downward.
+   */
+  it('keeps the eligibility gate above the smallest radius that can stack', () => {
+    expect(minMultiLevelRadiusM(DECK_SPACING_MIN_M)).toBeGreaterThan(comfortSpinRadiusM(G0));
   });
 
   it('splits the stacking types near the configured probability, deterministically', () => {
     const sample = 4000;
     for (const type of LEVELLED) {
       let stacked = 0;
-      for (let index = 0; index < sample; index++) if (buildsMultiLevel(`host-${index}`, type)) stacked++;
+      for (let index = 0; index < sample; index++) if (deckPlanFor(`host-${index}`, type).stacked) stacked++;
       expect(stacked / sample).toBeCloseTo(MULTI_LEVEL_PROBABILITY, 1);
     }
     // Deterministic per object, and independent per type.
-    expect(buildsMultiLevel('host-7', 'kalpana')).toBe(buildsMultiLevel('host-7', 'kalpana'));
+    expect(deckPlanFor('host-7', 'kalpana')).toEqual(deckPlanFor('host-7', 'kalpana'));
+  });
+
+  /**
+   * The ceiling draw: inside the range, log-uniform, and rounded to a figure someone could have
+   * written down. Log-uniform is what keeps the arcology end populated — uniform in linear space
+   * would put two thirds of all cylinders above 400 m and make a 100 m ceiling vanishingly rare.
+   */
+  it('draws the ceiling log-uniformly across the range', () => {
+    const sample = 6000;
+    const heights: number[] = [];
+    for (let index = 0; index < sample; index++) {
+      heights.push(deckPlanFor(`ceiling-${index}`, 'kalpana').ceilingHeightM);
+    }
+    for (const height of heights) {
+      expect(height).toBeGreaterThanOrEqual(DECK_SPACING_MIN_M);
+      expect(height).toBeLessThanOrEqual(DECK_SPACING_MAX_M);
+      expect(height % 10).toBe(0);
+    }
+    // Log-uniform: the geometric mean sits at √(100 × 1000) ≈ 316 m, and each decade-half gets half
+    // the draws. A linear-uniform draw would put the mean at 550 and only ~24% below 316.
+    const geometricMean = Math.exp(heights.reduce((s, h) => s + Math.log(h), 0) / sample);
+    expect(geometricMean).toBeGreaterThan(290);
+    expect(geometricMean).toBeLessThan(345);
+    expect(heights.filter((h) => h < 316).length / sample).toBeCloseTo(0.5, 1);
+  });
+
+  /** Both halves of the plan come off one stream, and the stacking roll stays first so which habitats stack is unchanged by the ceiling draw existing. */
+  it('leaves the stacking roll as the first draw of its own stream', () => {
+    for (let index = 0; index < 200; index++) {
+      const identity = `order-${index}`;
+      expect(deckPlanFor(identity, 'kalpana').stacked).toBe(
+        seededRandom(identity, 'habitatLevels')() < MULTI_LEVEL_PROBABILITY,
+      );
+    }
+  });
+
+  /** A shallower ceiling is a lighter floor, because the only part of the load that moves is the air standing on it. */
+  it('charges a shallow ceiling less air than a deep one', () => {
+    expect(internalLoadKgPerM2(DECK_SPACING_MAX_M)).toBeCloseTo(4_200, 6);
+    expect(internalLoadKgPerM2(DECK_SPACING_MIN_M)).toBeCloseTo(3_120, 6);
+    const maxRadiusM = maxSpinRadiusM('fiber');
+    const shallow = rotatingMassBreakdownKg(ROTATING_GEOMETRY.kalpana, 20_000, maxRadiusM, {
+      ceilingHeightM: DECK_SPACING_MIN_M,
+      stacked: true,
+    });
+    const deep = rotatingMassBreakdownKg(ROTATING_GEOMETRY.kalpana, 20_000, maxRadiusM, STACKED_1KM);
+    // Far more floor (a level every 100 m rather than every 1 km) at a lower load per m².
+    expect(shallow.internalKg).toBeGreaterThan(deep.internalKg);
+    expect(shallow.internalKg / rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, 20_000, { ceilingHeightM: DECK_SPACING_MIN_M, stacked: true })).toBeCloseTo(3_120, 6);
   });
 
   it('charges every floor the same internal load, the 1 g surface included', () => {
     const maxRadiusM = maxSpinRadiusM('fiber');
     const spinRadiusM = 20_000;
-    const breakdown = rotatingMassBreakdownKg(ROTATING_GEOMETRY.kalpana, spinRadiusM, maxRadiusM, true);
+    const breakdown = rotatingMassBreakdownKg(ROTATING_GEOMETRY.kalpana, spinRadiusM, maxRadiusM, STACKED_1KM);
     expect(breakdown.internalKg).toBeCloseTo(
-      rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, spinRadiusM, true) * INTERNAL_LOAD_KG_PER_M2,
+      rotatingFloorAreaM2(ROTATING_GEOMETRY.kalpana, spinRadiusM, STACKED_1KM) * internalLoadKgPerM2(DEFAULT_CEILING_HEIGHT_M),
       0,
     );
   });
@@ -472,6 +568,74 @@ describe('dumbbell tether', () => {
         expect(dumbbellClusterMassKg(radiusM, spheres, rMax)).toBeLessThanOrEqual(budgetKg * 1.000001);
       }
     }
+  });
+
+  /**
+   * The decks are charged the same internal load a cylinder's floors are, at the dumbbell's own
+   * 100 m ceiling. They used to be free, which is what let the type buy floor at 0.61 m²/t against a
+   * Kalpana's 0.08 and hold 77% of the rotating population.
+   */
+  it('charges its decks the same internal load a cylinder floor pays', () => {
+    for (const [radiusM, spheres] of [[250, 2], [1_000, 4], [5_000, 10]] as const) {
+      const floorAreaM2 = dumbbellFloorAreaM2(radiusM, spheres);
+      expect(floorAreaM2).toBeCloseTo(((4 / 3) * Math.PI * radiusM ** 3 * spheres) / DUMBBELL_FLOOR_SPACING_M, -3);
+      expect(dumbbellDeckMassKg(radiusM, spheres)).toBeCloseTo(
+        floorAreaM2 * internalLoadKgPerM2(DUMBBELL_FLOOR_SPACING_M),
+        -3,
+      );
+    }
+  });
+
+  /** Shells go as r², decks as r³, so the decks overtake the shells at a sphere just under a kilometre — the crossover past which the type stops getting cheaper per resident as it grows. */
+  it('lets the decks overtake the shells at about 960 m', () => {
+    const shellKg = (radiusM: number, spheres: number) => spheres * 4 * Math.PI * radiusM ** 2 * SHIELDING_KG_PER_M2;
+    const ratio = (radiusM: number) => dumbbellDeckMassKg(radiusM, 4) / shellKg(radiusM, 4);
+    expect(ratio(500)).toBeLessThan(1);
+    expect(ratio(2_000)).toBeGreaterThan(1);
+    // The crossover is SHIELDING / (internalLoad / (3 × spacing)) — independent of sphere count.
+    const crossoverM = SHIELDING_KG_PER_M2 / (internalLoadKgPerM2(DUMBBELL_FLOOR_SPACING_M) / (3 * DUMBBELL_FLOOR_SPACING_M));
+    expect(crossoverM).toBeCloseTo(961.5, 0);
+    expect(ratio(crossoverM)).toBeCloseTo(1, 6);
+  });
+
+  /**
+   * What charging the decks actually fixes: the type's scaling. Floor area per tonne is now *bounded*
+   * by `1/internalLoad`, because past the ~960 m crossover the decks are most of the mass and a tonne
+   * of deck is a fixed amount of floor however large the cluster is. With the decks free it was
+   * unbounded — a tonne bought `r/300` times as much floor as its shell area, so it grew without
+   * limit with radius, which is how the type came to hold 77% of the rotating population.
+   */
+  it('holds floor-per-tonne under the deck-load bound that free decks broke', () => {
+    const bound = 1000 / internalLoadKgPerM2(DUMBBELL_FLOOR_SPACING_M);
+    const shellKg = (radiusM: number) => 4 * 4 * Math.PI * radiusM ** 2 * SHIELDING_KG_PER_M2;
+
+    let charged = 0;
+    let free = 0;
+    for (let exponent = 10; exponent <= 20; exponent += 0.5) {
+      const budgetKg = 10 ** exponent;
+      const radiusM = dumbbellSphereRadiusM(budgetKg, 4, rMax);
+      const floorAreaM2 = dumbbellFloorAreaM2(radiusM, 4);
+      charged = Math.max(charged, floorAreaM2 / (dumbbellClusterMassKg(radiusM, 4, rMax) / 1000));
+      // The old accounting, for contrast: shells and tether only, no deck term anywhere.
+      const freeKg = shellKg(radiusM) * (1 + tetherMassRatio(dumbbellTetherM(radiusM), rMax));
+      free = Math.max(free, floorAreaM2 / (freeKg / 1000));
+    }
+    // Charged, a tonne of cluster never buys more floor than a tonne of pure deck load would; free,
+    // it bought four times that at the radii where the shell was a rounding error against the decks.
+    expect(charged).toBeLessThan(bound);
+    expect(free).toBeGreaterThan(bound * 3);
+  });
+
+  /**
+   * The decks carry no hoop-tension term, unlike a cylinder's rings — a deck inside a sphere is a
+   * plate carried by the shell, and the tether is what prices it. That matters because
+   * `ringStructuralMassKgPerM2` diverges at `T = r_max`: charging it here would put a hard wall
+   * exactly where the type's tapered tether is supposed to have only a bill.
+   */
+  it('still lets a tether pass r_max, which is the whole point of the type', () => {
+    const radiusM = dumbbellSphereRadiusM(1e19, 2, rMax);
+    expect(dumbbellTetherM(radiusM)).toBeGreaterThan(rMax);
+    expect(Number.isFinite(dumbbellClusterMassKg(radiusM, 2, rMax))).toBe(true);
   });
 
   /** V/h is exact for a sphere sliced into level floors — the same relation the cylinders have, which is what makes the two types comparable at all. */
@@ -1058,6 +1222,12 @@ describe('habitat type wire format', () => {
  *
  * A failure here means habitat assignment moved. If that was deliberate, regenerate the table and
  * re-run `npm run data:habitats && npm run data:statistics`.
+ *
+ * Last regenerated when dumbbell decks started carrying their internal load and the cylinders' deck
+ * spacing became a draw. Worth noting what that showed: **no `type` moved**, and only two
+ * populations did — the dumbbell (9.6x down, now that its floors cost mass) and the kalpana (its
+ * ceiling is drawn). A change to either quantity that moved a *third* row would have meant a draw
+ * had shifted, which is the failure this table exists to catch.
  */
 const GOLDEN_HABITATS: {
   identity: string;
@@ -1069,11 +1239,11 @@ const GOLDEN_HABITATS: {
   type: HabitatType;
   population: number | undefined;
 }[] = [
-  { identity: 'golden-4', spectralType: 'S', diameterKm: 18, a: 5.2, e: 0.05, iDeg: 12, type: 'dumbbell', population: 2391787600.554846 },
+  { identity: 'golden-4', spectralType: 'S', diameterKm: 18, a: 5.2, e: 0.05, iDeg: 12, type: 'dumbbell', population: 248819053.04927716 },
   { identity: 'golden-4', spectralType: 'X', diameterKm: 6, a: 1.1, e: 0.1, iDeg: 5, type: 'stanfordTorus', population: 6435.836998497815 },
   { identity: 'golden-4', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'bernalSphere', population: 4528.78422468607 },
   { identity: 'golden-3', spectralType: 'C', diameterKm: 6, a: 1.1, e: 0.1, iDeg: 5, type: 'oneillClassic', population: 32048396.02655094 },
-  { identity: 'golden-3', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'kalpana', population: 34221.70604340139 },
+  { identity: 'golden-3', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'kalpana', population: 35112.12212022426 },
   { identity: 'golden-3', spectralType: 'X', diameterKm: 2, a: 1.1, e: 0.1, iDeg: 5, type: 'hempsell', population: 113562.02911770162 },
   { identity: 'golden-3', spectralType: 'X', diameterKm: 2, a: 5.2, e: 0.05, iDeg: 12, type: 'diskworld', population: 53416.41827109509 },
   { identity: 'golden-3', spectralType: 'X', diameterKm: 6, a: 5.2, e: 0.05, iDeg: 12, type: 'robinsonTerrarium', population: 294287.26696426846 },

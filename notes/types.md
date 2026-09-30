@@ -39,7 +39,19 @@ Two setting-level decisions that the rest of this list depends on:
   * 2-10 spheres, rotating in a “bolo” or “asterisk” configuration. This configuration minimises the total shielding mass required per unit of volume (since a sphere is the most surface-area-efficient shape).
   * Each sphere is divided up into floors.
   * There may be a “ring road” passageway connecting the spheres, along the 1 g centrifugal-gravity level. This allows people to move between spheres without having to go through the zero-gravity hub.
-  * Mass is dominated by the radiation shielding. Larger ones are more mass-efficient.
+  * ~~Mass is dominated by the radiation shielding. Larger ones are more mass-efficient.~~
+    **Amended**: shielding dominates only up to a ~960 m sphere. The floors carry the same internal
+    load a cylinder's decks do, and floor area goes as `r³` against the shell's `r²`, so past that
+    crossover the *decks* are most of the mass and "larger is more efficient" stops being true.
+    * This was the type's one real distortion. The decks were uncosted, so a 3 km sphere got ten
+      times its shell area in free living space; it bought floor at 0.61 m²/t against a Kalpana's
+      0.08, the advantage *grew* with radius, and it ended up holding 77% of all rotating residents.
+      Charging them puts it at 0.13 m²/t and about a third of the family — still the largest single
+      rotating type, which is right for the only one that works on a small host.
+    * The decks are charged no hoop-tension term, unlike a cylinder's rings: a deck inside a sphere
+      is a plate carried by the shell, and the tether is what prices it (now against the whole
+      payload rather than just the shells). Charging them hoop tension as well would put a hard wall
+      at `T = r_max`, destroying the "cost, not a cap" property below.
   * Overall size limited by the material strength of the tether and the need for 1 g spin radius.
     * Implemented as a **cost, not a cap**. A tether can be tapered past `r_max` — that's the
       space-elevator trick — so its mass is charged against the same host budget as the shells and
@@ -92,11 +104,13 @@ Two setting-level decisions that the rest of this list depends on:
   * **Multi-level** (see below). Earns a second level from a host of about 2.0 km, and is the most common stacking type on the map.
 
 * **Multi-level cylinders — applies to the two types above (Kalpana, Hempsell)**
-  * Extra habitable floors are hung inward of the 1 g surface, 1 km apart, down to the 0.8 g level (i.e. to 0.8 of the spin radius). The 1 km spacing is deliberately generous — each level is a landscape with a sky, not a deck — and it is the same 1 km ceiling height the Hempsell already specifies.
+  * Extra habitable floors are hung inward of the 1 g surface, down to the 0.8 g level (i.e. to 0.8 of the spin radius).
+  * ~~1 km apart. The 1 km spacing is deliberately generous — each level is a landscape with a sky, not a deck — and it is the same 1 km ceiling height the Hempsell already specifies.~~ **Amended**: the ceiling height is now **drawn per habitat, log-uniform over 100 m – 1 km**, rounded to 10 m. The 1 km end is still the Hempsell's sourced figure and still produces the generous landscape-with-a-sky reading; the 100 m end is the dumbbell's floor spacing, and it lets a cylinder be an arcology with real storeys instead. Both are legitimate builds of the same rock — the same argument the 50/50 stacking roll makes — so which one got built is a draw.
+    * The ceiling is drawn whether or not the habitat stacks, because a single floor still carries the air standing under it. That air is the only part of the internal load that moves with the height: 4,200 kg/m² at 1 km, 3,120 at 100 m.
   * The point of this is mass: shielding is bought once, for the outside of the habitat, so inner floors need none of it. They cost only their own structure and internal load, which is a 3–4× better exchange rate than extending the 1 g surface. See [sizing.md](sizing.md).
   * Each level is separately pressurised — one connected atmosphere through a deep stack would leave the innermost level at roughly a quarter of an atmosphere.
   * Only these two, because they don’t need a clear radial light path. The O’Neill lights its interior through the hull, so a floor hung inward would shade the one below it; it stays single-floor. Distinct from the Diskworld, whose “levels” are radial bands of one surface rather than stacked floors.
-  * Nothing below a 5 km spin radius gains a level at all, and metal-tier hosts never reach that — so this is a fiber-tier (C/B/P/T/D and S/Q/V/K) feature in practice.
+  * The smallest radius that gains a level is `5 × the ceiling height` — 5 km at a 1 km ceiling, but only 500 m at 100 m. ~~Nothing below a 5 km spin radius gains a level at all, and metal-tier hosts never reach that — so this is a fiber-tier (C/B/P/T/D and S/Q/V/K) feature in practice.~~ **Amended**: this is the larger consequence of drawing the height. At a flat 1 km only the largest 23% of cylinders could stack at all, and of those the average managed 1.9 floors; across the drawn range 63–65% stack, averaging 2.8, and the deepest reach 80 levels.
   * **Not every eligible habitat takes it.** Where a host is big enough for either design, it's a 50/50 roll between stacking and spending the same mass on one much larger single floor — so a 13 km rock might carry a 44.8 km-radius Kalpana stacked 9 levels deep, or a 45.3 km-radius one with a single 1 g surface and material left over. Both should show up on the map. See [sizing.md](sizing.md).
 
 * “Diskworld”

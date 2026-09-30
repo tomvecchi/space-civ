@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-09-28",
+  "generatedAt": "2026-09-30",
   "epochLabel": "2900-01-01",
-  "totalObjects": 1558998,
-  "inhabitedObjects": 1233415,
-  "totalPopulation": 15676558055398.49,
-  "medianInhabitedPopulation": 469837.3376351255,
+  "totalObjects": 1560306,
+  "inhabitedObjects": 1234323,
+  "totalPopulation": 13544426183100.06,
+  "medianInhabitedPopulation": 452187.75668295956,
   "largestHabitat": {
     "name": "2677 Joan (1935 FF)",
     "typeLabel": "Millennial sphere",
@@ -16,63 +16,63 @@
       "key": "planetary",
       "label": "Planets & moons",
       "objects": 462,
-      "population": 1407577604120.0605
+      "population": 1400911609616.0647
     },
     {
       "key": "synthetic",
       "label": "Synthetic bodies (user-defined)",
-      "objects": 1103,
-      "population": 204290000
+      "objects": 2411,
+      "population": 3717175366.0909934
     },
     {
       "key": "neo",
       "label": "Near-Earth Object",
       "objects": 42183,
-      "population": 11331302864.412199
+      "population": 10515562181.735605
     },
     {
       "key": "mbo",
       "label": "Main-Belt Object",
       "objects": 1489546,
-      "population": 12289641904759.19
+      "population": 10550352681891.275
     },
     {
       "key": "trojan",
       "label": "Jupiter Trojan",
       "objects": 17383,
-      "population": 1391450491098.4236
+      "population": 1050965537736.933
     },
     {
       "key": "centaur",
       "label": "Centaur",
       "objects": 1038,
-      "population": 120200481027.03351
+      "population": 84694943125.69269
     },
     {
       "key": "kbo",
       "label": "Kuiper Belt Object",
       "objects": 6322,
-      "population": 379520252252.43604
+      "population": 377683979385.6333
     },
     {
       "key": "sdo",
       "label": "Scattered Disk Object",
       "objects": 961,
-      "population": 76631729276.9053
+      "population": 65584693796.417046
     }
   ],
   "byFamily": [
     {
       "key": "rotating",
       "label": "Rotating (spin gravity)",
-      "objects": 612347,
-      "population": 3697555023025.444
+      "objects": 613145,
+      "population": 1565379491446.9531
     },
     {
       "key": "zeroG",
       "label": "Zero-g (enclosed volume)",
-      "objects": 600991,
-      "population": 10542343124956.617
+      "objects": 601101,
+      "population": 10542386784236.633
     },
     {
       "key": "tented",
@@ -83,7 +83,7 @@
     {
       "key": "uninhabited",
       "label": "Uninhabited (industry, mining, bare rock)",
-      "objects": 325582,
+      "objects": 325982,
       "population": 0
     },
     {
@@ -97,48 +97,41 @@
     {
       "key": "small",
       "label": "Under 1 M",
-      "objects": 738519,
-      "population": 166341175053.95087
+      "objects": 747774,
+      "population": 169188870980.31934
     },
     {
       "key": "million",
       "label": "1 M – 10 M",
-      "objects": 347047,
-      "population": 1266718162513.3928
+      "objects": 345082,
+      "population": 1253479759928.584
     },
     {
       "key": "tenMillion",
       "label": "10 M – 100 M",
-      "objects": 122200,
-      "population": 3539218473434.5854
+      "objects": 119093,
+      "population": 3418551453891.5015
     },
     {
       "key": "hundredMillion",
       "label": "100 M – 1 B",
-      "objects": 23914,
-      "population": 6282891860394.982
+      "objects": 21244,
+      "population": 5326442075226.757
     },
     {
       "key": "billion",
       "label": "1 B and up",
-      "objects": 1735,
-      "population": 4421388384001.992
+      "objects": 1130,
+      "population": 3376764023073.1025
     }
   ],
   "byType": [
     {
       "key": "millennialSphere",
       "label": "Millennial sphere",
-      "objects": 408869,
-      "population": 9993485490250.117,
+      "objects": 408979,
+      "population": 9993529149530.133,
       "familyKey": "zeroG"
-    },
-    {
-      "key": "dumbbell",
-      "label": "Dumbbell",
-      "objects": 100093,
-      "population": 2852966021561.616,
-      "familyKey": "rotating"
     },
     {
       "key": "planetary",
@@ -155,38 +148,45 @@
       "familyKey": "zeroG"
     },
     {
+      "key": "dumbbell",
+      "label": "Dumbbell",
+      "objects": 100077,
+      "population": 542183692420.67334,
+      "familyKey": "rotating"
+    },
+    {
       "key": "oneillClassic",
       "label": "O'Neill cylinder",
-      "objects": 158589,
-      "population": 387356906121.91327,
+      "objects": 158789,
+      "population": 390768886999.34247,
       "familyKey": "rotating"
     },
     {
       "key": "hempsell",
       "label": "Hempsell cylinder",
-      "objects": 61082,
-      "population": 155242217980.8142,
+      "objects": 61102,
+      "population": 244165087811.1376,
       "familyKey": "rotating"
     },
     {
       "key": "kalpana",
       "label": "Kalpana cylinder",
-      "objects": 64828,
-      "population": 151682421615.6859,
+      "objects": 64843,
+      "population": 237897303220.52536,
       "familyKey": "rotating"
     },
     {
       "key": "bernalSphere",
       "label": "Bernal sphere",
-      "objects": 89002,
-      "population": 65741231686.75027,
+      "objects": 89292,
+      "population": 65775835990.73882,
       "familyKey": "rotating"
     },
     {
       "key": "stanfordTorus",
       "label": "Stanford torus",
-      "objects": 90773,
-      "population": 45123587348.88135,
+      "objects": 91063,
+      "population": 45146055141.4654,
       "familyKey": "rotating"
     },
     {
@@ -199,8 +199,8 @@
     {
       "key": "diskworld",
       "label": "Diskworld",
-      "objects": 47209,
-      "population": 39419162628.82738,
+      "objects": 47208,
+      "population": 39419155782.02516,
       "familyKey": "rotating"
     },
     {
@@ -241,7 +241,7 @@
     {
       "key": "solarDatacenter",
       "label": "Solar datacenter",
-      "objects": 23101,
+      "objects": 23501,
       "population": 0,
       "familyKey": "uninhabited"
     },
@@ -266,8 +266,8 @@
       {
         "key": "synthetic",
         "label": "Synthetic bodies (user-defined)",
-        "catalogued": 1103,
-        "estimatedObjects": 1103,
+        "catalogued": 2411,
+        "estimatedObjects": 2411,
         "populationDebiased": false,
         "source": "every synthetic body is manually authored, nothing to debias"
       },
@@ -320,7 +320,7 @@
         "source": "scaled from the Kuiper belt by the catalogued ratio above 100 km"
       }
     ],
-    "estimatedObjects": 108000174825.52367,
-    "estimatedPopulation": 29416365660738.055
+    "estimatedObjects": 108000176133.52367,
+    "estimatedPopulation": 26936012865173.047
   }
 }

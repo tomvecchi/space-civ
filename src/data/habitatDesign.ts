@@ -109,7 +109,13 @@ export interface RotatingDesign {
   /** Present only for the types with a length coefficient — a torus and a disk have no length. */
   lengthM?: number;
   spinRateRpm: number;
-  /** Floors including the 1 g surface. Present iff stacking was on the table (a multi-deck type above the minimum radius), so `1` here means "chose not to stack" rather than "couldn't". */
+  /**
+   * Sealed height above a floor, m — equally the level spacing when there is a stack, since a stack
+   * is that one layer repeated inward. Present only for the types that draw it (the stacking
+   * cylinders); absent means DEFAULT_CEILING_HEIGHT_M, which is what every non-stacking type has.
+   */
+  ceilingHeightM?: number;
+  /** Floors including the 1 g surface. Present iff stacking was on the table (a multi-deck type above `minMultiLevelRadiusM` for its own ceiling), so `1` here means "chose not to stack" rather than "couldn't". */
   levelCount?: number;
   densityPerKm2: number;
   shieldingMassKg: number;
@@ -127,6 +133,8 @@ export interface DumbbellDesign {
   spinRateRpm: number;
   densityPerKm2: number;
   shieldingMassKg: number;
+  /** Landscape, buildings and air on every floor inside the spheres — the same load a cylinder's decks carry. Past a ~960 m sphere it outweighs the shells, which is what stops the type's floor area outrunning its host. */
+  deckMassKg: number;
   tetherMassKg: number;
 }
 

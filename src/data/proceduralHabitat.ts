@@ -13,7 +13,7 @@ import {
   type HabitatVocation,
 } from './habitatCatalog';
 import type { HabitatDesign } from './habitatDesign';
-import { dumbbellClusterMassKg, habitatDesign, hullCountFor, massBudgetSpinRadiusM, millennialSphereMassKg, rotatingFitsAtRadiusM, terrariumGravity } from './habitatSizing';
+import { deckPlanFor, dumbbellClusterMassKg, habitatDesign, hullCountFor, massBudgetSpinRadiusM, millennialSphereMassKg, rotatingFitsAtRadiusM, terrariumGravity } from './habitatSizing';
 import type { MinorPlanetCategory } from './minorPlanetClassification';
 import { seededRandom, weightedChoice } from './proceduralSeed';
 import type { SimplifiedSpectralType } from './proceduralSpectralType';
@@ -194,7 +194,18 @@ function isEligible(type: HabitatType, context: GateContext): boolean {
     // comparing: required mass is monotonic in the radius, so the two are equivalent, and this
     // way the gate stays one evaluation rather than a bisection — it runs for every rotating
     // type on all ~1.5M objects.
-    return rotatingFitsAtRadiusM(type, composition, hullCount, comfortSpinRadiusM(G0));
+    //
+    // The deck plan is re-derived here rather than threaded in because the gate runs before anything
+    // is sized. It reads its own stream ('habitatLevels'), so this costs the sizing pass nothing and
+    // cannot desync from it — and the plan's *ceiling* genuinely moves the answer, since even a
+    // single 224 m floor carries the air standing under it.
+    return rotatingFitsAtRadiusM(
+      type,
+      composition,
+      hullCount,
+      comfortSpinRadiusM(G0),
+      deckPlanFor(context.identity, type),
+    );
   }
 
   switch (type) {

@@ -1,5 +1,8 @@
 import { G0 } from './asteroidComposition';
 import {
+  DECK_SPACING_MAX_M,
+  DECK_SPACING_MIN_M,
+  DEFAULT_CEILING_HEIGHT_M,
   DUMBBELL_FLOOR_SPACING_M,
   ROTATING_DENSITY_MAX_PER_KM2,
   ROTATING_DENSITY_MIN_PER_KM2,
@@ -17,7 +20,8 @@ import {
   type HabitatDesign,
 } from './habitatDesign';
 import {
-  MIN_MULTI_LEVEL_RADIUS_M,
+  canStackAtRadiusM,
+  dumbbellDeckMassKg,
   NEAR_THERMAL_CEILING,
   PANEL_MAX_TEMPERATURE_K,
   rotatingFloorAreaM2,
@@ -60,12 +64,12 @@ function isClose(actual: number, expected: number, tolerance = 1e-9): boolean {
 const GEOMETRY_FIELDS: Record<string, { required: string[]; optional: string[] }> = {
   rotating: {
     required: ['hullCount', 'spinRadiusM', 'spinRateRpm', 'densityPerKm2', 'shieldingMassKg', 'structuralMassKg'],
-    optional: ['lengthM', 'levelCount'],
+    optional: ['lengthM', 'ceilingHeightM', 'levelCount'],
   },
   dumbbell: {
     required: [
       'sphereCount', 'sphereRadiusM', 'floorsPerSphere', 'spinRadiusM',
-      'spinRateRpm', 'densityPerKm2', 'shieldingMassKg', 'tetherMassKg',
+      'spinRateRpm', 'densityPerKm2', 'shieldingMassKg', 'deckMassKg', 'tetherMassKg',
     ],
     optional: [],
   },
@@ -211,11 +215,24 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
         fail(`lengthM ${geometry.lengthM} should be ${geometry.spinRadiusM * catalogue.lengthCoefficient} (spinRadiusM × ${catalogue.lengthCoefficient})`);
       }
 
-      const stacks = catalogue.multiDeck === true && geometry.spinRadiusM >= MIN_MULTI_LEVEL_RADIUS_M;
+      // A drawn ceiling belongs to the types that can stack, and only they may state one; the rest
+      // sit at DEFAULT_CEILING_HEIGHT_M implicitly (see RotatingDesign.ceilingHeightM).
+      if (catalogue.multiDeck === true) {
+        if (geometry.ceilingHeightM === undefined) {
+          fail(`a ${design.type} must state a ceilingHeightM`);
+        } else if (geometry.ceilingHeightM < DECK_SPACING_MIN_M || geometry.ceilingHeightM > DECK_SPACING_MAX_M) {
+          warn(`ceilingHeightM ${geometry.ceilingHeightM} is outside the ${DECK_SPACING_MIN_M}–${DECK_SPACING_MAX_M} m the generator draws from`);
+        }
+      } else if (geometry.ceilingHeightM !== undefined) {
+        fail(`a ${design.type} does not stack, so its ceiling is fixed — drop ceilingHeightM`);
+      }
+
+      const ceilingHeightM = geometry.ceilingHeightM ?? DEFAULT_CEILING_HEIGHT_M;
+      const stacks = catalogue.multiDeck === true && canStackAtRadiusM(catalogue, geometry.spinRadiusM, ceilingHeightM);
       if (stacks && geometry.levelCount === undefined) {
         fail(`a ${design.type} at ${geometry.spinRadiusM} m must state a levelCount (1 if it chose not to stack)`);
       } else if (!stacks && geometry.levelCount !== undefined) {
-        fail(`a ${design.type} at ${geometry.spinRadiusM} m cannot stack levels — drop levelCount`);
+        fail(`a ${design.type} at ${geometry.spinRadiusM} m cannot fit a level inside a ${ceilingHeightM} m ceiling — drop levelCount`);
       }
 
       if (catalogue.alwaysPaired === true) {
@@ -224,7 +241,11 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
         fail(`a ${design.type} is a single hull: hullCount must be 1`);
       }
 
-      const geometricArea = rotatingFloorAreaM2(catalogue, geometry.spinRadiusM, (geometry.levelCount ?? 1) > 1) * geometry.hullCount;
+      const geometricArea =
+        rotatingFloorAreaM2(catalogue, geometry.spinRadiusM, {
+          ceilingHeightM,
+          stacked: (geometry.levelCount ?? 1) > 1,
+        }) * geometry.hullCount;
       if (design.habitableAreaM2 !== undefined && !isClose(design.habitableAreaM2, geometricArea, 1e-6)) {
         warn(`habitableAreaM2 ${Math.round(design.habitableAreaM2).toLocaleString()} is not the ${Math.round(geometricArea).toLocaleString()} this geometry gives at ${geometry.spinRadiusM} m`);
       }
@@ -241,6 +262,10 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
         fail(`floorsPerSphere ${geometry.floorsPerSphere} should be ${expectedFloors} for a ${geometry.sphereRadiusM} m sphere`);
       }
       if (geometry.sphereCount < 2) fail('a dumbbell needs at least two spheres');
+      const expectedDeckMass = dumbbellDeckMassKg(geometry.sphereRadiusM, geometry.sphereCount);
+      if (!isClose(geometry.deckMassKg, expectedDeckMass, 1e-6)) {
+        fail(`deckMassKg ${Math.round(geometry.deckMassKg).toLocaleString()} should be ${Math.round(expectedDeckMass).toLocaleString()} — the internal load over ${geometry.sphereCount} spheres of ${geometry.sphereRadiusM} m`);
+      }
       break;
     }
 

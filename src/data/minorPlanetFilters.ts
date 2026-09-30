@@ -19,6 +19,14 @@ export interface MinorPlanetFilterState {
   maxDiameterKm: number;
   /** Case-insensitive substring match against designation; empty string = no restriction. */
   nameQuery: string;
+  /**
+   * Whether the synthetic (non-catalog) bodies are drawn at all — the Lagrange swarms, the
+   * sun-synchronous datacenter ring, the cyclers. Their own switch rather than a seventh dynamical
+   * category, because they aren't minor planets: they're drawn in the same style and obey the
+   * habitat-type and name filters alongside them (see PlanetMarkers.applySyntheticFilters), but
+   * they have no dynamical class of their own and no meaningful place on the size slider.
+   */
+  showSynthetic: boolean;
 }
 
 /** Default lower bound for the size filter — hides the smallest (and most numerous) minor
@@ -32,5 +40,6 @@ export function createDefaultMinorPlanetFilters(): MinorPlanetFilterState {
     minDiameterKm: DEFAULT_MIN_DIAMETER_KM,
     maxDiameterKm: Infinity,
     nameQuery: '',
+    showSynthetic: true,
   };
 }

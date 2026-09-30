@@ -1,4 +1,5 @@
 import type { CelestialObject, MinorMoonRecord } from './CelestialObject';
+import type { SyntheticBodySource } from './syntheticBodies';
 
 export async function loadPlanets(): Promise<CelestialObject[]> {
   const response = await fetch('/data/planets.json');
@@ -26,8 +27,13 @@ export async function loadMinorMoons(): Promise<MinorMoonRecord[]> {
   return response.json();
 }
 
-/** User-defined, non-catalog bodies (see data-pipeline/build-synthetic-bodies.ts) — hundreds of records at most, so eager-loaded the same way as planets/moons rather than through the point-cloud/binary path minor planets use. */
-export async function loadSyntheticBodies(): Promise<CelestialObject[]> {
+/**
+ * The *parametric* descriptions of the user-defined, non-catalog bodies — a handful of entries that
+ * expand into a few thousand objects. Hand them to `expandSyntheticBodies` along with the planets,
+ * moons and epoch to get the bodies themselves; the expansion needs those, which is why this
+ * returns the source rather than doing it here.
+ */
+export async function loadSyntheticBodies(): Promise<SyntheticBodySource[]> {
   const response = await fetch('/data/synthetic-bodies.json');
   if (!response.ok) {
     throw new Error(`Failed to load synthetic-bodies.json: ${response.status} ${response.statusText}`);

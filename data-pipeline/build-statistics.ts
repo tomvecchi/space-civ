@@ -13,6 +13,7 @@ import { minorMoonHabitat } from '../src/data/minorMoonHabitat';
 import { generateHabitat } from '../src/data/proceduralHabitat';
 import { SETTLED_WORLDS } from '../src/data/settledWorlds';
 import { generateSpectralType, normalizeSpectralType } from '../src/data/proceduralSpectralType';
+import { expandSyntheticBodies, type SyntheticBodySource } from '../src/data/syntheticBodies';
 
 /**
  * Precomputes public/data/statistics.json — the numbers behind the statistics page.
@@ -143,7 +144,9 @@ function main(): void {
   );
   const objectCount = floats.length / MINOR_PLANET_STRIDE_FLOATS;
   // The narrative date, taken from the same file the map reads so the two can't disagree.
-  const epochLabel: string = JSON.parse(readFileSync('public/data/epoch.json', 'utf8')).label;
+  const epoch = JSON.parse(readFileSync('public/data/epoch.json', 'utf8'));
+  const epochLabel: string = epoch.label;
+  const epochJD: number = epoch.epochJD;
 
   const byRegion = new Map<MinorPlanetCategory, StatisticsBucket>(
     MINOR_PLANET_CATEGORY_ORDER.map((key) => [key, emptyBucket(key, MINOR_PLANET_CATEGORY_LABEL[key])]),
@@ -286,7 +289,10 @@ function main(): void {
   // Authored directly (see data-pipeline/build-synthetic-bodies.ts), not rolled — but they carry a
   // real HabitatType, so (unlike planets/major moons) they land in the real family/type buckets,
   // same treatment as minor moons above.
-  const syntheticBodies: CelestialObject[] = JSON.parse(readFileSync('public/data/synthetic-bodies.json', 'utf8'));
+  // Expanded from the same parametric source the client expands, through the same function, so the
+  // census counts exactly the bodies the map draws rather than a second interpretation of them.
+  const syntheticSources: SyntheticBodySource[] = JSON.parse(readFileSync('public/data/synthetic-bodies.json', 'utf8'));
+  const syntheticBodies = expandSyntheticBodies(syntheticSources, [...planets, ...majorMoons], epochJD);
   for (const body of syntheticBodies) {
     const habitat = body.authoredHabitat;
     // Every synthetic body counts as an object, whether or not it has a habitat (e.g. a bare relay

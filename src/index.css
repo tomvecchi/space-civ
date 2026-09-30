@@ -324,6 +324,19 @@ body {
   flex-shrink: 0;
 }
 
+/* Hollow: the row it marks has no colour of its own — see the comment on the synthetic row in
+   FilterPanel. */
+.map-canvas__legend-swatch--outline {
+  border: 1px solid #8890a0;
+}
+
+/* Rules the synthetic row off from the dynamical categories it sits under. */
+.map-canvas__filters-category-extra {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
 .map-canvas__filters-hint {
   margin: 0;
   font-size: 12px;

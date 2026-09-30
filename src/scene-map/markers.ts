@@ -25,10 +25,11 @@ import * as THREE from 'three';
  * marker material (see MapScene.dispose, which leaves them alone), so a shared one can't be pulled
  * out from under a sprite still using it, and the set of distinct marker colours is small and fixed.
  */
-const materialByColor = new Map<number, THREE.SpriteMaterial>();
+const materialByColor = new Map<string, THREE.SpriteMaterial>();
 
-function circleMaterial(color: number): THREE.SpriteMaterial {
-  const cached = materialByColor.get(color);
+function circleMaterial(color: number, fogged: boolean): THREE.SpriteMaterial {
+  const key = `${color}:${fogged}`;
+  const cached = materialByColor.get(key);
   if (cached) return cached;
 
   const size = 64;
@@ -45,20 +46,39 @@ function circleMaterial(color: number): THREE.SpriteMaterial {
   ctx.fillRect(0, 0, size, size);
 
   const texture = new THREE.CanvasTexture(canvas);
-  // Reference markers (Sun, planets, the selection highlight) stay crisp at any zoom level —
-  // only the minor-planet point cloud gets the depth-fog treatment, see MapScene's scene.fog.
-  // sizeAttenuation: false is what makes these constant-pixel-size instead of growing on zoom-in
-  // — see the class-level comment above and screenSpaceScaleFactor below for how that trades a
-  // per-frame cost for a resize-only one.
-  const material = new THREE.SpriteMaterial({ map: texture, depthTest: false, sizeAttenuation: false, fog: false });
-  materialByColor.set(color, material);
+  // Two treatments, and which one a marker gets says what it is.
+  //
+  // A *reference* marker (Sun, planets, moons, the selection highlight) stays crisp at any zoom:
+  // `fog: false` and `depthTest: false`, so it is legible wherever the camera is. That is the point
+  // of a reference point — you navigate by it.
+  //
+  // A *populated* marker is scenery, and scenery has to recede. `fogged` mirrors the minor-planet
+  // point cloud exactly (see MinorPlanetField's PointsMaterial): fog on, depth tested, no depth
+  // write. Without it a few thousand synthetic bodies stay at full brightness on top of everything
+  // while the asteroids around them fade, so zooming into one corner of the system leaves the rest
+  // of it shouting.
+  //
+  // sizeAttenuation: false is what makes both constant-pixel-size instead of growing on zoom-in —
+  // see the class-level comment above and screenSpaceScaleFactor below.
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    sizeAttenuation: false,
+    fog: fogged,
+    depthTest: fogged,
+    depthWrite: false,
+    transparent: true,
+  });
+  materialByColor.set(key, material);
   return material;
 }
 
-export function makeCircleSprite(color: number, pixelSize: number): THREE.Sprite {
-  const sprite = new THREE.Sprite(circleMaterial(color));
+/** `fogged` markers recede with distance like the minor-planet point cloud; the default stays crisp as a reference point. See `circleMaterial`. */
+export function makeCircleSprite(color: number, pixelSize: number, fogged = false): THREE.Sprite {
+  const sprite = new THREE.Sprite(circleMaterial(color, fogged));
   sprite.userData.pixelSize = pixelSize;
-  sprite.renderOrder = 999;
+  // Reference markers force themselves above everything; fogged scenery sorts normally, so it can
+  // sit behind a planet's sphere the way an asteroid does.
+  if (!fogged) sprite.renderOrder = 999;
   return sprite;
 }
 

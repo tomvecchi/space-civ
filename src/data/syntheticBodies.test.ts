@@ -6,25 +6,34 @@ import epochAsset from '../../public/data/epoch.json';
 import type { CelestialObject } from './CelestialObject';
 import { AU_KM, sunDirectionFrom, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { computePosition } from '../orbital-mechanics/kepler';
+import { orbitalPeriodDays } from '../orbital-mechanics/elements';
 import { eclipticToEquatorial, orbitNormal } from '../orbital-mechanics/orientation';
+import { expandSyntheticBodies, type SyntheticBodySource } from './syntheticBodies';
+import { HABITAT_FAMILY } from './habitatCatalog';
 
 /**
- * The shipped synthetic-bodies asset, and specifically the sun-synchronous constellation in it.
+ * The synthetic bodies, expanded from the shipped parametric asset exactly as the client expands
+ * them on load — so these test the objects the map actually draws, not a description of them.
  *
- * Worth pinning because the resolver solves each member's inclination from the J2 precession
- * relation in the parent's **equatorial** frame and then rotates it into the **ecliptic** frame the
- * app stores elements in. A sign slip, a swapped argument or a missed obliquity rotation anywhere in
- * that chain still produces 500 bodies that load, render and validate perfectly — just in orbits
- * that aren't sun-synchronous, aren't lit, or aren't where they claim to be. Nothing else notices.
+ * Worth pinning because the resolver solves each sun-synchronous member's inclination from the J2
+ * precession relation in the parent's **equatorial** frame and then rotates it into the **ecliptic**
+ * frame the app stores elements in, and places each Lagrange swarm by rotating an orbit rather than
+ * advancing along it. A sign slip, a swapped argument or a missed obliquity rotation anywhere in
+ * that chain still produces bodies that load, render and validate perfectly — just in orbits that
+ * aren't sun-synchronous, aren't lit, or aren't where they claim to be. Nothing else notices.
  *
- * The physical constants are restated here rather than imported from the pipeline on purpose: a
- * test that reads the same table the code did would confirm the arithmetic and miss a wrong number.
+ * The physical constants are restated here rather than imported on purpose: a test that reads the
+ * same table the code did would confirm the arithmetic and miss a wrong number.
  */
 
 const planets = planetsAsset as unknown as CelestialObject[];
 const moons = moonsAsset as unknown as CelestialObject[];
-const bodies = syntheticAsset as unknown as CelestialObject[];
 const epochJD = (epochAsset as { epochJD: number }).epochJD;
+const bodies = expandSyntheticBodies(
+  syntheticAsset as unknown as SyntheticBodySource[],
+  [...planets, ...moons],
+  epochJD,
+);
 
 const DATACENTER_ID_PREFIX = 'synthetic-earth-sso-datacenter';
 /** Earth's 6371 km radius plus the 700–2800 km altitude band the source asks for. */
@@ -201,6 +210,60 @@ function separationDeg(a: Vector3AU, b: Vector3AU): number {
   return (Math.acos(dot(a, b) / (length(a) * length(b))) * 180) / Math.PI;
 }
 
+describe('Earth–Mars cyclers', () => {
+  const cyclers = bodies.filter((body) => body.id.startsWith('synthetic-aldrin-'));
+  const earth = planets.find((planet) => planet.id === 'earth')!;
+  const mars = planets.find((planet) => planet.id === 'mars')!;
+  const perihelion = (body: CelestialObject) => body.elements.a * (1 - body.elements.e);
+  const aphelion = (body: CelestialObject) => body.elements.a * (1 + body.elements.e);
+
+  it('is a small fleet, heliocentric and named per cycler', () => {
+    expect(cyclers).toHaveLength(8);
+    expect(new Set(cyclers.map((cycler) => cycler.id)).size).toBe(cyclers.length);
+    for (const cycler of cyclers) expect(cycler.parentId).toBeUndefined();
+    expect(cyclers.filter((cycler) => cycler.name.startsWith('Aldrin Outbound'))).toHaveLength(4);
+    expect(cyclers.filter((cycler) => cycler.name.startsWith('Aldrin Inbound'))).toHaveLength(4);
+  });
+
+  /**
+   * What makes a cycler a cycler, rather than just another transfer ellipse: its period is the
+   * Earth–Mars *synodic* period, so it comes back round to Earth once per orbit.
+   *
+   * Derived here from the app's own planet elements rather than hard-coded, so the relationship is
+   * stated rather than asserted — and if Earth's or Mars's elements are ever rebuilt from a
+   * different ephemeris, this notices that the cycler no longer resonates with them.
+   */
+  it('orbits in one Earth–Mars synodic period', () => {
+    const years = (body: CelestialObject) => orbitalPeriodDays(body.elements) / 365.25;
+    const synodicYears = 1 / (1 / years(earth) - 1 / years(mars));
+    expect(synodicYears).toBeCloseTo(2.135, 2);
+
+    for (const cycler of cyclers) {
+      expect(years(cycler), cycler.name).toBeCloseTo(synodicYears, 3);
+    }
+  });
+
+  /** It has to actually reach both planets, or it cycles between nothing. */
+  it('reaches Earth at perihelion and past Mars at aphelion', () => {
+    for (const cycler of cyclers) {
+      expect(perihelion(cycler), cycler.name).toBeLessThanOrEqual(aphelion(earth));
+      expect(aphelion(cycler), cycler.name).toBeGreaterThanOrEqual(aphelion(mars));
+    }
+  });
+
+  /** Staggered around the orbit, so the fleet isn't all at the same point of the cycle at once. */
+  it('staggers the fleet around each cycler orbit', () => {
+    for (const prefix of ['Aldrin Outbound', 'Aldrin Inbound']) {
+      const fleet = cyclers.filter((cycler) => cycler.name.startsWith(prefix));
+      const anomalies = fleet.map((cycler) => cycler.elements.ma0Deg).sort((a, b) => a - b);
+      expect(anomalies).toEqual([0, 90, 180, 270]);
+      // Which puts them at genuinely different distances from the Sun at any one moment.
+      const radii = fleet.map((cycler) => length(computePosition(cycler.elements, epochJD)));
+      expect(Math.max(...radii) - Math.min(...radii)).toBeGreaterThan(1);
+    }
+  });
+});
+
 describe('co-orbital Lagrange bodies', () => {
   /**
    * The equilateral property, on the one entry with no spread to blur it.
@@ -223,38 +286,61 @@ describe('co-orbital Lagrange bodies', () => {
     expect(length(stationPosition)).toBeCloseTo(length(earthPosition), 12);
   });
 
+  /**
+   * All four swarms, across both branches of the resolver: the Earth–Moon pair share a *moon's*
+   * orbit and so come out Earth-relative, while the Sun–Earth pair share a *planet's* and come out
+   * heliocentric with no parent at all.
+   */
+  const ROTATING_TRIO = { stanfordTorus: 100, oneillClassic: 100, bernalSphere: 100 };
+  const MARS_MIX = { stanfordTorus: 50, bernalSphere: 50, millennialSphere: 50 };
+
   describe.each([
-    ['EML4', 'synthetic-eml4-swarm', -60],
-    ['EML5', 'synthetic-eml5-swarm', 60],
-  ])('%s swarm', (label, idPrefix) => {
+    ['EML4', 'synthetic-eml4-swarm', 'moon-luna', 'earth', 300, ROTATING_TRIO],
+    ['EML5', 'synthetic-eml5-swarm', 'moon-luna', 'earth', 300, ROTATING_TRIO],
+    ['SEL4', 'synthetic-sel4-swarm', 'earth', undefined, 300, ROTATING_TRIO],
+    ['SEL5', 'synthetic-sel5-swarm', 'earth', undefined, 300, ROTATING_TRIO],
+    ['SVL4', 'synthetic-svl4-swarm', 'venus', undefined, 200, { solarDatacenter: 200 }],
+    ['SVL5', 'synthetic-svl5-swarm', 'venus', undefined, 200, { solarDatacenter: 200 }],
+    ['SML4', 'synthetic-sml4-swarm', 'mars', undefined, 150, MARS_MIX],
+    ['SML5', 'synthetic-sml5-swarm', 'mars', undefined, 150, MARS_MIX],
+  ])('%s swarm', (label, idPrefix, referenceId, expectedParentId, count, expectedMix) => {
     const members = bodies.filter((body) => body.id.startsWith(idPrefix));
-    const moon = moons.find((body) => body.id === 'moon-luna')!;
+    const moon = [...planets, ...moons].find((body) => body.id === referenceId)!;
+    const width = String(count).length;
 
     it('expands to a swarm of uniquely named members', () => {
-      expect(members).toHaveLength(300);
+      expect(members).toHaveLength(count);
       expect(new Set(members.map((member) => member.id)).size).toBe(members.length);
-      expect(members[0].name).toBe(`${label} Swarm 001`);
-      expect(members[members.length - 1].name).toBe(`${label} Swarm 300`);
-      // Earth-relative, since it shares the Moon's orbit rather than a planet's.
-      for (const member of members) expect(member.parentId).toBe('earth');
+      expect(members[0].name).toBe(`${label} Swarm ${String(1).padStart(width, '0')}`);
+      expect(members[members.length - 1].name).toBe(`${label} Swarm ${count}`);
+      // Inherits the reference's parent — Earth for a Moon co-orbital, none for an Earth one.
+      for (const member of members) expect(member.parentId).toBe(expectedParentId);
     });
 
-    it('mixes the three habitat types evenly, interleaved rather than in blocks', () => {
+    it('holds the habitat types it should, evenly and interleaved rather than in blocks', () => {
       const counts = new Map<string, number>();
       for (const member of members) {
         const type = member.authoredHabitat!.type;
         counts.set(type, (counts.get(type) ?? 0) + 1);
       }
-      expect(Object.fromEntries(counts)).toEqual({ stanfordTorus: 100, oneillClassic: 100, bernalSphere: 100 });
+      expect(Object.fromEntries(counts)).toEqual(expectedMix);
+
       // Interleaved: position follows the member index, so dealing types in runs would sort the
-      // swarm by type and put all the O'Neills on one side of it.
-      expect(members.slice(0, 6).map((member) => member.authoredHabitat!.type)).toEqual([
-        'stanfordTorus', 'oneillClassic', 'bernalSphere', 'stanfordTorus', 'oneillClassic', 'bernalSphere',
-      ]);
+      // swarm by type and leave, say, every O'Neill on one side of it. The first cycle through the
+      // variants should therefore hit each type exactly once.
+      const variants = Object.keys(expectedMix);
+      const firstCycle = members.slice(0, variants.length).map((member) => member.authoredHabitat!.type);
+      expect(new Set(firstCycle).size).toBe(variants.length);
+    });
+
+    /** The Mars swarm is the one asked to span both families, so its mix is checked as such. */
+    it('spans the families its mix implies', () => {
+      const families = new Set(members.map((member) => HABITAT_FAMILY[member.authoredHabitat!.type]));
+      if (label.startsWith('SML')) expect([...families].sort()).toEqual(['rotating', 'zeroG']);
     });
 
     /** The swarm as a whole should sit on the Lagrange point, even though individual members scatter around it. */
-    it('centres on the Lagrange point, 60° from the Moon at the Moon\'s distance', () => {
+    it('centres on the Lagrange point, 60° from its reference at the same distance', () => {
       const moonPosition = computePosition(moon.elements, epochJD);
       const positions = members.map((member) => computePosition(member.elements, epochJD));
       const centroid = positions.reduce(

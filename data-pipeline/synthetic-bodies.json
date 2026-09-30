@@ -50,9 +50,10 @@
         "spinRadiusM": 500,
         "lengthM": 650,
         "spinRateRpm": 1.3375834406706748,
+        "ceilingHeightM": 400,
         "densityPerKm2": 19588.300688233274,
         "shieldingMassKg": 36128315516.282616,
-        "structuralMassKg": 248055827.7479197
+        "structuralMassKg": 239897702.141031
       }
     }
   },
@@ -247,6 +248,484 @@
       "referenceId": "moon-luna",
       "phaseOffsetDeg": 60,
       "spread": { "phaseDeg": 1.5, "radialFraction": 0.01, "inclinationDeg": 0.6 }
+    }
+  },
+  {
+    "id": "sel4-swarm",
+    "name": "SEL4 Swarm {n}",
+    "constellation": {
+      "count": 300,
+      "variants": [
+        {
+          "share": 1,
+          "shapeType": "torus",
+          "physical": { "radiusKm": 4 },
+          "habitat": {
+            "type": "stanfordTorus",
+            "population": 106943.66350593686,
+            "habitableAreaM2": 20106192.982974675,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 4000,
+              "spinRateRpm": 0.4729071606505341,
+              "densityPerKm2": 5318.941462289433,
+              "shieldingMassKg": 631654681669.7189,
+              "structuralMassKg": 33072239049.95014
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "cylinder",
+          "physical": { "radiusKm": 16 },
+          "habitat": {
+            "type": "oneillClassic",
+            "population": 17059904.38714456,
+            "habitableAreaM2": 12867963509.103792,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 2,
+              "spinRadiusM": 16000,
+              "lengthM": 128000,
+              "spinRateRpm": 0.23645358032526706,
+              "densityPerKm2": 1325.7656796333831,
+              "shieldingMassKg": 160849543863797.4,
+              "structuralMassKg": 46083599427396.766
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "sphere",
+          "physical": { "radiusKm": 3 },
+          "habitat": {
+            "type": "bernalSphere",
+            "population": 167272.8978357344,
+            "habitableAreaM2": 38681566.90745936,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 3000,
+              "spinRateRpm": 0.5460661530065749,
+              "densityPerKm2": 4324.356824425265,
+              "shieldingMassKg": 1130973355292.3254,
+              "structuralMassKg": 44290448440.91167
+            }
+          }
+        }
+      ]
+    },
+    "orbit": {
+      "kind": "coOrbital",
+      "referenceId": "earth",
+      "phaseOffsetDeg": -60,
+      "spread": { "phaseDeg": 3, "radialFraction": 0.01, "inclinationDeg": 2 }
+    }
+  },
+  {
+    "id": "sel5-swarm",
+    "name": "SEL5 Swarm {n}",
+    "constellation": {
+      "count": 300,
+      "variants": [
+        {
+          "share": 1,
+          "shapeType": "torus",
+          "physical": { "radiusKm": 4 },
+          "habitat": {
+            "type": "stanfordTorus",
+            "population": 106943.66350593686,
+            "habitableAreaM2": 20106192.982974675,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 4000,
+              "spinRateRpm": 0.4729071606505341,
+              "densityPerKm2": 5318.941462289433,
+              "shieldingMassKg": 631654681669.7189,
+              "structuralMassKg": 33072239049.95014
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "cylinder",
+          "physical": { "radiusKm": 16 },
+          "habitat": {
+            "type": "oneillClassic",
+            "population": 17059904.38714456,
+            "habitableAreaM2": 12867963509.103792,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 2,
+              "spinRadiusM": 16000,
+              "lengthM": 128000,
+              "spinRateRpm": 0.23645358032526706,
+              "densityPerKm2": 1325.7656796333831,
+              "shieldingMassKg": 160849543863797.4,
+              "structuralMassKg": 46083599427396.766
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "sphere",
+          "physical": { "radiusKm": 3 },
+          "habitat": {
+            "type": "bernalSphere",
+            "population": 167272.8978357344,
+            "habitableAreaM2": 38681566.90745936,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 3000,
+              "spinRateRpm": 0.5460661530065749,
+              "densityPerKm2": 4324.356824425265,
+              "shieldingMassKg": 1130973355292.3254,
+              "structuralMassKg": 44290448440.91167
+            }
+          }
+        }
+      ]
+    },
+    "orbit": {
+      "kind": "coOrbital",
+      "referenceId": "earth",
+      "phaseOffsetDeg": 60,
+      "spread": { "phaseDeg": 3, "radialFraction": 0.01, "inclinationDeg": 2 }
+    }
+  },
+  {
+    "id": "aldrin-cycler-outbound",
+    "name": "Aldrin Outbound {n}",
+    "constellation": {
+      "count": 4,
+      "variants": [
+        {
+          "share": 1,
+          "shapeType": "torus",
+          "physical": { "radiusKm": 0.45 },
+          "habitat": {
+            "type": "stanfordTorus",
+            "population": 6565.352916180113,
+            "habitableAreaM2": 254469.00494077324,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 450,
+              "spinRateRpm": 1.4099367443480106,
+              "densityPerKm2": 25800.206660564323,
+              "shieldingMassKg": 7994379564.88238,
+              "structuralMassKg": 45235083.64458224
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "sphere",
+          "physical": { "radiusKm": 0.25 },
+          "habitat": {
+            "type": "bernalSphere",
+            "population": 6787.820360192201,
+            "habitableAreaM2": 268621.99241291225,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 250,
+              "spinRateRpm": 1.8916286426021365,
+              "densityPerKm2": 25269.041820515966,
+              "shieldingMassKg": 7853981633.974483,
+              "structuralMassKg": 24851000.101410374
+            }
+          }
+        }
+      ]
+    },
+    "orbit": {
+      "kind": "heliocentric",
+      "a": 1.6582341679011234,
+      "e": 0.3969489384673923,
+      "iDeg": 2.0,
+      "omDeg": 0,
+      "wDeg": 0,
+      "ma0Deg": 0
+    }
+  },
+  {
+    "id": "aldrin-cycler-inbound",
+    "name": "Aldrin Inbound {n}",
+    "constellation": {
+      "count": 4,
+      "variants": [
+        {
+          "share": 1,
+          "shapeType": "torus",
+          "physical": { "radiusKm": 0.45 },
+          "habitat": {
+            "type": "stanfordTorus",
+            "population": 6565.352916180113,
+            "habitableAreaM2": 254469.00494077324,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 450,
+              "spinRateRpm": 1.4099367443480106,
+              "densityPerKm2": 25800.206660564323,
+              "shieldingMassKg": 7994379564.88238,
+              "structuralMassKg": 45235083.64458224
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "sphere",
+          "physical": { "radiusKm": 0.25 },
+          "habitat": {
+            "type": "bernalSphere",
+            "population": 6787.820360192201,
+            "habitableAreaM2": 268621.99241291225,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 250,
+              "spinRateRpm": 1.8916286426021365,
+              "densityPerKm2": 25269.041820515966,
+              "shieldingMassKg": 7853981633.974483,
+              "structuralMassKg": 24851000.101410374
+            }
+          }
+        }
+      ]
+    },
+    "orbit": {
+      "kind": "heliocentric",
+      "a": 1.6582341679011234,
+      "e": 0.3969489384673923,
+      "iDeg": 2.0,
+      "omDeg": 0,
+      "wDeg": 180,
+      "ma0Deg": 0
+    }
+  },
+  {
+    "id": "svl4-swarm",
+    "name": "SVL4 Swarm {n}",
+    "constellation": { "count": 200 },
+    "shapeType": "sphere",
+    "physical": { "radiusKm": 1 },
+    "orbit": {
+      "kind": "coOrbital",
+      "referenceId": "venus",
+      "phaseOffsetDeg": -60,
+      "spread": { "phaseDeg": 3, "radialFraction": 0.01, "inclinationDeg": 2 }
+    },
+    "habitat": {
+      "type": "solarDatacenter",
+      "geometry": {
+        "kind": "solarArray",
+        "panelAreaM2": 4000000,
+        "panelTemperatureK": 352.84819509077107,
+        "electricalPowerW": 3121473261.363401,
+        "radiatorAreaM2": 1257215.2361083366
+      }
+    }
+  },
+  {
+    "id": "svl5-swarm",
+    "name": "SVL5 Swarm {n}",
+    "constellation": { "count": 200 },
+    "shapeType": "sphere",
+    "physical": { "radiusKm": 1 },
+    "orbit": {
+      "kind": "coOrbital",
+      "referenceId": "venus",
+      "phaseOffsetDeg": 60,
+      "spread": { "phaseDeg": 3, "radialFraction": 0.01, "inclinationDeg": 2 }
+    },
+    "habitat": {
+      "type": "solarDatacenter",
+      "geometry": {
+        "kind": "solarArray",
+        "panelAreaM2": 4000000,
+        "panelTemperatureK": 352.84819509077107,
+        "electricalPowerW": 3121473261.363401,
+        "radiatorAreaM2": 1257215.2361083366
+      }
+    }
+  },
+  {
+    "id": "sml4-swarm",
+    "name": "SML4 Swarm {n}",
+    "constellation": {
+      "count": 150,
+      "variants": [
+        {
+          "share": 1,
+          "shapeType": "torus",
+          "physical": { "radiusKm": 0.7 },
+          "habitat": {
+            "type": "stanfordTorus",
+            "population": 11339.653822807715,
+            "habitableAreaM2": 615752.1601035994,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 700,
+              "spinRateRpm": 1.130464335937229,
+              "densityPerKm2": 18415.938355619954,
+              "shieldingMassKg": 19344424626.135143,
+              "structuralMassKg": 170741021.458996
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "sphere",
+          "physical": { "radiusKm": 0.4 },
+          "habitat": {
+            "type": "bernalSphere",
+            "population": 12146.446861901812,
+            "habitableAreaM2": 687672.3005770553,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 400,
+              "spinRateRpm": 1.4954637494588428,
+              "densityPerKm2": 17663.13235491557,
+              "shieldingMassKg": 20106192982.974678,
+              "structuralMassKg": 101958950.066178
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "sphere",
+          "physical": { "radiusKm": 0.6 },
+          "habitat": {
+            "type": "millennialSphere",
+            "population": 436591.53632156964,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "heatRejection",
+            "geometry": {
+              "kind": "millennialSphere",
+              "radiusM": 599.9999999998472,
+              "enclosedVolumeM3": 904778684.2331691,
+              "thermalLoad": 1.391373784161583,
+              "populationLimitedBy": "thermal",
+              "shieldingMassKg": 45238934211.66998,
+              "pressureWallMassKg": 59226844.25255518
+            }
+          }
+        }
+      ]
+    },
+    "orbit": {
+      "kind": "coOrbital",
+      "referenceId": "mars",
+      "phaseOffsetDeg": -60,
+      "spread": { "phaseDeg": 3, "radialFraction": 0.01, "inclinationDeg": 2 }
+    }
+  },
+  {
+    "id": "sml5-swarm",
+    "name": "SML5 Swarm {n}",
+    "constellation": {
+      "count": 150,
+      "variants": [
+        {
+          "share": 1,
+          "shapeType": "torus",
+          "physical": { "radiusKm": 0.7 },
+          "habitat": {
+            "type": "stanfordTorus",
+            "population": 11339.653822807715,
+            "habitableAreaM2": 615752.1601035994,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 700,
+              "spinRateRpm": 1.130464335937229,
+              "densityPerKm2": 18415.938355619954,
+              "shieldingMassKg": 19344424626.135143,
+              "structuralMassKg": 170741021.458996
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "sphere",
+          "physical": { "radiusKm": 0.4 },
+          "habitat": {
+            "type": "bernalSphere",
+            "population": 12146.446861901812,
+            "habitableAreaM2": 687672.3005770553,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "hostShieldingMass",
+            "geometry": {
+              "kind": "rotating",
+              "hullCount": 1,
+              "spinRadiusM": 400,
+              "spinRateRpm": 1.4954637494588428,
+              "densityPerKm2": 17663.13235491557,
+              "shieldingMassKg": 20106192982.974678,
+              "structuralMassKg": 101958950.066178
+            }
+          }
+        },
+        {
+          "share": 1,
+          "shapeType": "sphere",
+          "physical": { "radiusKm": 0.6 },
+          "habitat": {
+            "type": "millennialSphere",
+            "population": 436591.53632156964,
+            "structuralMaterial": "Carbon fiber",
+            "limitingFactor": "heatRejection",
+            "geometry": {
+              "kind": "millennialSphere",
+              "radiusM": 599.9999999998472,
+              "enclosedVolumeM3": 904778684.2331691,
+              "thermalLoad": 1.391373784161583,
+              "populationLimitedBy": "thermal",
+              "shieldingMassKg": 45238934211.66998,
+              "pressureWallMassKg": 59226844.25255518
+            }
+          }
+        }
+      ]
+    },
+    "orbit": {
+      "kind": "coOrbital",
+      "referenceId": "mars",
+      "phaseOffsetDeg": 60,
+      "spread": { "phaseDeg": 3, "radialFraction": 0.01, "inclinationDeg": 2 }
     }
   }
 ]

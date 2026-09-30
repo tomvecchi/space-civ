@@ -215,7 +215,7 @@ export interface RotatingGeometry {
   lengthCoefficient?: number;
   alwaysPaired?: boolean;
   /**
-   * Whether this type stacks habitable levels inward of its 1 g floor (see DECK_SPACING_M). Set
+   * Whether this type stacks habitable levels inward of its 1 g floor (see DECK_SPACING_MIN_M). Set
    * only on the cylinders that don't need a clear radial light path: a Classic or end-windows
    * O'Neill lights its interior straight through the hull, and a floor hanging inward of that
    * surface would shade the one below it. HABITAT_SUNLIT is the existing record of which types
@@ -457,11 +457,11 @@ export const DUMBBELL_TETHER_RADIUS_RATIO = 10;
  * spin axis, near-flat at a 10:1 tether, so slicing at spacing `h` gives floors of area
  * `π(r² − x²)` and a total of exactly **`V / h`** — the same relation the cylinders have.
  *
- * 100 m rather than the cylinders' DECK_SPACING_M of 1 km, and the difference is the point: a
- * cylinder level is an open landscape with a sky, while a dumbbell sphere is a tall arcology with
- * real storeys. It also keeps the type's character — at 1 km spacing the biggest spheres would hand
- * each resident a million m³ and the type would lose two thirds of its population; at 100 m it
- * loses under a quarter and the small spheres read as the giant buildings they are.
+ * 100 m, the bottom of the cylinders' DECK_SPACING_MIN_M–MAX range: a dumbbell sphere is a tall
+ * arcology with real storeys, so it always sits at the arcology end of a range a cylinder draws
+ * across. It keeps the type's character too — at 1 km spacing the biggest spheres would hand each
+ * resident a million m³ and the type would lose two thirds of its population; at 100 m it loses
+ * under a quarter and the small spheres read as the giant buildings they are.
  *
  * Tighter than ~10 m buys nothing: the floor area outruns what the shells can radiate for, and the
  * thermal ceiling takes over as the binding constraint anyway.
@@ -473,7 +473,7 @@ export const DUMBBELL_FLOOR_SPACING_M = 100;
  * MILLENNIAL_COMPARTMENT_WALL_FACTOR.
  *
  * Every other habitat holds its air down with spin gravity, so its hull carries the air's *weight*
- * (the 1.2 t/m² inside INTERNAL_LOAD_KG_PER_M2, borne by `ringStructuralMassKgPerM2`) rather than
+ * (`internalLoadKgPerM2`'s air term, borne by `ringStructuralMassKgPerM2`) rather than
  * resisting static pressure. A weightless sphere has nothing holding the gas down at all.
  *
  * Worth knowing that everything downstream is linear in this: a 0.5 atm high-oxygen mix, which
@@ -545,34 +545,67 @@ export const AMBIENT_LIGHTING_W_PER_M2 = 1.82;
 export const SHIELDING_KG_PER_M2 = 10_000;
 
 /**
- * What every rotating habitat's floor carries on top of any shielding, kg/m² — notes/sizing.md's
- * "further load from internal buildings, equipment, etc". Built from its parts rather than taken
- * as a round number:
+ * The ceiling-independent part of what a floor carries on top of any shielding, kg/m² —
+ * notes/sizing.md's "further load from internal buildings, equipment, etc":
  *  - 2,000 — landscape: ~1.3 m of soil at 1,500 kg/m³.
  *  - 1,000 — buildings and infrastructure, averaged over the whole floor rather than the built-up
  *    part of it.
- *  - 1,200 — the air standing on that floor: the mass equivalent of the ~0.12 atm pressure drop
- *    across a 1 km level (ρgh with ρ ≈ 1.2 kg/m³). A level has to be its own pressure vessel for
- *    this to be the figure — see DECK_SPACING_M.
  *
  * It applies to every floor, the outer 1 g surface included. Charging an inner level for its soil
  * while the 1 g surface gets soil for free would make multi-level habitats look worse than they
  * are, and would leave the two floors of a Hempsell costed differently for no physical reason.
  */
-export const INTERNAL_LOAD_KG_PER_M2 = 4_200;
+export const FLOOR_FIXED_LOAD_KG_PER_M2 = 3_000;
+
+/** Cabin air density at one atmosphere and room temperature, kg/m³. */
+export const CABIN_AIR_DENSITY_KG_PER_M3 = 1.2;
 
 /**
- * Spacing between the levels of a multi-level cylinder, m. Not an arbitrary choice: notes/types.md
- * already gives the Hempsell and O'Neill-ceiling subtypes "a transparent ceiling at approximately
- * 1 km height above the 1 g surface", so a level is that same sealed layer repeated inward, and a
- * Kalpana gains the ceiling those two already had.
+ * What one floor carries on top of any shielding, kg/m² — the fixed landscape-and-buildings load
+ * plus the air standing on it, which is the only part that depends on how high the ceiling is.
  *
- * Each level has to be separately pressurised, which is what keeps INTERNAL_LOAD_KG_PER_M2's air
- * term at 1.2 t/m² rather than a full 10.3 t/m² column. One connected atmosphere through a deep
- * stack doesn't work anyway: at ~8.4 km scale height, the innermost level of an 18 km stack would
- * sit near 0.25 atm.
+ * The air term is `ρ·h`: the mass equivalent of the pressure drop across a sealed level, ~0.12 atm
+ * for a 1 km ceiling and ~0.012 for a 100 m one. A level has to be its own pressure vessel for this
+ * to be the figure rather than a full 10.3 t/m² column — see `deckPlanFor`.
+ *
+ * This was a flat 4,200 kg/m², the 1 km value, from when every cylinder's ceiling was 1 km. It has
+ * to be a function of the height now that the ceiling is drawn per habitat: charging a 100 m level
+ * for a 1 km air column would have overstated a shallow cylinder's mass by 1,080 kg/m² on every one
+ * of its floors, which for a deep stack is most of the difference the finer spacing buys.
  */
-export const DECK_SPACING_M = 1_000;
+export function internalLoadKgPerM2(ceilingHeightM: number): number {
+  return FLOOR_FIXED_LOAD_KG_PER_M2 + CABIN_AIR_DENSITY_KG_PER_M3 * ceilingHeightM;
+}
+
+/**
+ * Bounds on a multi-level cylinder's ceiling height — equally its level spacing, since a stack is
+ * that same sealed layer repeated inward. Drawn per habitat by `deckPlanFor`.
+ *
+ * The 1 km top of the range is the sourced figure: notes/types.md gives the Hempsell and
+ * O'Neill-ceiling subtypes "a transparent ceiling at approximately 1 km height above the 1 g
+ * surface". The 100 m floor is the dumbbell's DUMBBELL_FLOOR_SPACING_M, and opening the range down
+ * to it is what lets a cylinder be an arcology with real storeys instead of only an open landscape
+ * under a sky. Both readings are legitimate builds of the same rock — the same argument
+ * MULTI_LEVEL_PROBABILITY makes about stacking at all — so which one got built is a draw.
+ *
+ * Tighter than ~10 m buys nothing, for the same reason it buys the dumbbell nothing: the floor area
+ * outruns what the hull can radiate for and the thermal ceiling takes over.
+ *
+ * Note what the range does to the stacking threshold. Levels run from R in to 0.8R, so the smallest
+ * radius with room for one is `5 × spacing` (see `minMultiLevelRadiusM`) — 5 km at a 1 km ceiling,
+ * but only 500 m at 100 m. That is the larger effect of this range: at a flat 1 km only the largest
+ * 23% of cylinders could stack at all, and 97% can somewhere in this range.
+ */
+export const DECK_SPACING_MIN_M = 100;
+export const DECK_SPACING_MAX_M = 1_000;
+
+/**
+ * Ceiling height for the rotating types that don't draw one, m — the torus, sphere, disk and
+ * classic O'Neill, none of which stack (see `multiDeck`). They keep the 1 km figure the whole
+ * catalogue used before the spacing became a draw, so their masses are exactly as they were; only
+ * the types that can actually stack are affected by the range above.
+ */
+export const DEFAULT_CEILING_HEIGHT_M = 1_000;
 
 /**
  * How often a cylinder that *could* stack levels does. Rolled per habitat, because both answers

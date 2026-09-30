@@ -192,6 +192,7 @@ export function FilterPanel() {
     filters.categories.size < MINOR_PLANET_CATEGORY_ORDER.length ||
     filters.habitatTypes.size < HABITAT_TYPE_ORDER.length ||
     filters.nameQuery.trim() !== '' ||
+    !filters.showSynthetic ||
     (diameterBoundsKm !== null && (filters.minDiameterKm > boundsMinKm || filters.maxDiameterKm < boundsMaxKm));
 
   return (
@@ -257,6 +258,24 @@ export function FilterPanel() {
               </label>
             </li>
           ))}
+          {/*
+            Ruled off from the dynamical categories above because it isn't one: synthetic bodies are
+            the hand-authored habitats, swarms and stations, and they sit on this legend only
+            because they're drawn in the same style as the catalog dots. Its swatch is hollow for
+            the same reason — each one is coloured by whichever category its own orbit falls in (see
+            PlanetMarkers.markerStyleFor), so no single filled colour would be truthful.
+          */}
+          <li className="map-canvas__filters-category-extra">
+            <label>
+              <input
+                type="checkbox"
+                checked={filters.showSynthetic}
+                onChange={() => patchFilters({ showSynthetic: !filters.showSynthetic })}
+              />
+              <span className="map-canvas__legend-swatch map-canvas__legend-swatch--outline" />
+              Synthetic objects
+            </label>
+          </li>
         </ul>
       </div>
 
