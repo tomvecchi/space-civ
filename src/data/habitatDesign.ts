@@ -69,6 +69,8 @@ export const LIMITING_FACTOR_LABEL = {
   tetherMass: 'Tether mass',
   /** Past the crossover where holding the air in costs more than shielding it. */
   pressureWall: 'Pressure wall',
+  /** Past the crossover where the air *itself* outweighs the shielding around it — 25 km for a fiber-tier sphere, where the wall only catches up at 458 km. */
+  atmosphereMass: 'Atmosphere mass',
   /** A cave system's volume comes from the rubble pile's own void space, not a mass budget. */
   rubblePileVoidVolume: 'Rubble-pile void volume',
   /** A tent covers the ground there is, and that is that. */
@@ -98,6 +100,7 @@ export type HabitatGeometry =
   | TerrariumDesign
   | SolarArrayDesign
   | MiningDesign
+  | ComputroniumDesign
   | { kind: 'undeveloped' };
 
 /** The eight spin-gravity geometries in ROTATING_GEOMETRY. Masses are complex totals, already multiplied by `hullCount`; per-hull is the total over that count. */
@@ -115,6 +118,13 @@ export interface RotatingDesign {
    * cylinders); absent means DEFAULT_CEILING_HEIGHT_M, which is what every non-stacking type has.
    */
   ceilingHeightM?: number;
+  /**
+   * Floor area lit through an open roof, m². Present only for an unroofed geometry (the Bishop ring),
+   * where it is the 1 g surface alone — its sub-decks are sealed basements and have to be lit. Every
+   * other type is all-sunlit or all-dark, which HABITAT_SUNLIT already says; this exists because an
+   * open ring is the one type that is both at once. See `habitatLightingW`.
+   */
+  sunlitAreaM2?: number;
   /** Floors including the 1 g surface. Present iff stacking was on the table (a multi-deck type above `minMultiLevelRadiusM` for its own ceiling), so `1` here means "chose not to stack" rather than "couldn't". */
   levelCount?: number;
   densityPerKm2: number;
@@ -147,6 +157,34 @@ export interface MillennialSphereDesign {
   populationLimitedBy: ZeroGLimit;
   shieldingMassKg: number;
   pressureWallMassKg: number;
+  /**
+   * The enclosed atmosphere, `V·ρ`. A real import cost, and the one every other pressurised type was
+   * already paying through its floors' `ρ·h` load while this one wasn't — see
+   * `millennialSphereAirMassKg`. It outweighs the shielding from 25 km up, and the pressure wall by
+   * 18× at fiber tier, so it is usually the largest number in this record.
+   */
+  airMassKg: number;
+}
+
+/**
+ * A sphere of computronium — a Moon Brain. Not a habitat: it holds no residents, and what it holds
+ * instead is not modelled beyond the power it runs at.
+ *
+ * Everything here follows from the surface. A computer converts all its input power into heat, so what
+ * it can think is capped by what its skin can radiate, and the interior is structure and coolant
+ * rather than active logic — which is why `powerW` is a function of `surfaceAreaM2` and temperature
+ * and not of volume. The same reasoning is why nobody proposes a *solid* planet-sized computer.
+ */
+export interface ComputroniumDesign {
+  kind: 'computronium';
+  radiusM: number;
+  /** The radiating skin, 4πR² — the whole of the budget, since this is what caps the compute. */
+  surfaceAreaM2: number;
+  /** What that skin is held at, K. See COMPUTRONIUM_TEMPERATURE_K for why hotter means more thinking. */
+  operatingTemperatureK: number;
+  /** Power dissipated, W — `surfaceAreaM2 · εσT⁴`. Equal to the power drawn, a computer being a perfectly efficient heater. */
+  powerW: number;
+  massKg: number;
 }
 
 export interface CavesDesign {
@@ -213,6 +251,10 @@ export const GEOMETRY_KIND_FOR_TYPE: Record<HabitatType, HabitatGeometryKind> = 
   hempsell: 'rotating',
   diskworld: 'rotating',
   robinsonTerrarium: 'terrarium',
+  bishopRing: 'rotating',
+  mckendreeCylinder: 'rotating',
+  virgaSphere: 'millennialSphere',
+  moonBrain: 'computronium',
   millennialSphere: 'millennialSphere',
   tentedCraters: 'tented',
   tentedAsteroid: 'tented',
@@ -232,11 +274,13 @@ export const GEOMETRY_KIND_FOR_TYPE: Record<HabitatType, HabitatGeometryKind> = 
 export const LIMITING_FACTORS_FOR_KIND: Record<HabitatGeometryKind, readonly LimitingFactor[]> = {
   rotating: ['structuralStrength', 'hostShieldingMass'],
   dumbbell: ['heatRejection', 'tetherMass', 'hostShieldingMass'],
-  millennialSphere: ['heatRejection', 'roomPerResident', 'pressureWall', 'hostShieldingMass'],
+  millennialSphere: ['heatRejection', 'roomPerResident', 'atmosphereMass', 'pressureWall', 'hostShieldingMass'],
   caves: ['heatRejection', 'roomPerResident', 'rubblePileVoidVolume'],
   tented: ['hostSurfaceArea'],
   terrarium: ['hostDiameterFullG', 'rawRockStrength', 'spinComfort'],
   solarArray: [],
+  // The only thing that ever limits a computer of this scale is getting the heat back out.
+  computronium: ['heatRejection'],
   mining: [],
   undeveloped: [],
 };

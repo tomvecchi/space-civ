@@ -1,5 +1,6 @@
 import { G0 } from './asteroidComposition';
 import {
+  COMPUTRONIUM_DENSITY_KG_M3,
   DECK_SPACING_MAX_M,
   DECK_SPACING_MIN_M,
   DEFAULT_CEILING_HEIGHT_M,
@@ -21,10 +22,14 @@ import {
 } from './habitatDesign';
 import {
   canStackAtRadiusM,
+  computroniumFluxWPerM2,
+  openSurfaceAreaM2,
   dumbbellDeckMassKg,
+  millennialSphereAirMassKg,
   NEAR_THERMAL_CEILING,
   PANEL_MAX_TEMPERATURE_K,
   rotatingFloorAreaM2,
+  zeroGOccupancy,
 } from './habitatSizing';
 
 /**
@@ -64,7 +69,7 @@ function isClose(actual: number, expected: number, tolerance = 1e-9): boolean {
 const GEOMETRY_FIELDS: Record<string, { required: string[]; optional: string[] }> = {
   rotating: {
     required: ['hullCount', 'spinRadiusM', 'spinRateRpm', 'densityPerKm2', 'shieldingMassKg', 'structuralMassKg'],
-    optional: ['lengthM', 'ceilingHeightM', 'levelCount'],
+    optional: ['lengthM', 'ceilingHeightM', 'sunlitAreaM2', 'levelCount'],
   },
   dumbbell: {
     required: [
@@ -74,7 +79,7 @@ const GEOMETRY_FIELDS: Record<string, { required: string[]; optional: string[] }
     optional: [],
   },
   millennialSphere: {
-    required: ['radiusM', 'enclosedVolumeM3', 'thermalLoad', 'populationLimitedBy', 'shieldingMassKg', 'pressureWallMassKg'],
+    required: ['radiusM', 'enclosedVolumeM3', 'thermalLoad', 'populationLimitedBy', 'shieldingMassKg', 'pressureWallMassKg', 'airMassKg'],
     optional: [],
   },
   caves: {
@@ -90,6 +95,10 @@ const GEOMETRY_FIELDS: Record<string, { required: string[]; optional: string[] }
     required: ['panelAreaM2', 'panelTemperatureK', 'electricalPowerW', 'radiatorAreaM2'],
     optional: [],
   },
+  computronium: {
+    required: ['radiusM', 'surfaceAreaM2', 'operatingTemperatureK', 'powerW', 'massKg'],
+    optional: [],
+  },
   mining: { required: ['hostMassKg', 'extractionFraction'], optional: ['metalYieldKg', 'waterYieldKg'] },
   undeveloped: { required: [], optional: [] },
 };
@@ -103,6 +112,8 @@ const TOP_LEVEL_REQUIRED: Record<string, string[]> = {
   tented: ['population', 'habitableAreaM2', 'limitingFactor'],
   terrarium: ['population', 'habitableAreaM2', 'structuralMaterial', 'limitingFactor'],
   solarArray: [],
+  // No population and no floor: a Moon Brain states what it dissipates and nothing about residents.
+  computronium: ['limitingFactor'],
   mining: [],
   undeveloped: [],
 };
@@ -182,7 +193,12 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
     }
   };
 
-  const checkThermalCoherence = (thermalLoad: number, limitedBy: 'volume' | 'thermal') => {
+  const checkThermalCoherence = (
+    thermalLoad: number,
+    limitedBy: 'volume' | 'thermal',
+    /** Radiating area, when the record carries enough to recover it — see the band check below. */
+    radiatingAreaM2?: number,
+  ) => {
     const thermalCodes = ['heatRejection', 'roomPerResident'];
     const isThermalCode = design.limitingFactor !== undefined && thermalCodes.includes(design.limitingFactor);
     if (isThermalCode !== (limitedBy === 'thermal')) {
@@ -193,8 +209,16 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
         fail(`a thermal load of ${thermalLoad} means limitingFactor "${expected}", not "${design.limitingFactor}"`);
       }
     }
-    if (thermalLoad < ZEROG_THERMAL_LOAD_MIN || thermalLoad > ZEROG_THERMAL_LOAD_MAX) {
-      warn(`thermalLoad ${thermalLoad} is outside the ${ZEROG_THERMAL_LOAD_MIN}–${ZEROG_THERMAL_LOAD_MAX} range the generator can roll`);
+    // Against the load the generator can actually *realise*, not the raw variation bounds. The draw is
+    // `occupancy × clamp(variation, MIN, MAX)` (see zeroGThermalLoad), and occupancy falls with size —
+    // 0.04 on a 2,500 km sphere — so comparing a big sphere's load against [0.1, 2] flags a value the
+    // generator produces routinely. It never surfaced because the only spheres this validator had seen
+    // were small enough for occupancy to sit near 1.
+    const occupancy = radiatingAreaM2 === undefined ? 1 : zeroGOccupancy(radiatingAreaM2);
+    const minLoad = occupancy * ZEROG_THERMAL_LOAD_MIN;
+    const maxLoad = Math.min(occupancy * ZEROG_THERMAL_LOAD_MAX, ZEROG_THERMAL_LOAD_MAX);
+    if (thermalLoad < minLoad || thermalLoad > maxLoad) {
+      warn(`thermalLoad ${thermalLoad} is outside the ${minLoad.toPrecision(3)}–${maxLoad.toPrecision(3)} a habitat this size can roll`);
     }
   };
 
@@ -218,13 +242,32 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
       // A drawn ceiling belongs to the types that can stack, and only they may state one; the rest
       // sit at DEFAULT_CEILING_HEIGHT_M implicitly (see RotatingDesign.ceilingHeightM).
       if (catalogue.multiDeck === true) {
+        // Against the type's *own* range, not the global one: a megastructure's ceiling starts at
+        // 1 km, where an ordinary cylinder's generous end stops (see RotatingGeometry.ceilingRangeM).
+        const [minCeilingM, maxCeilingM] = catalogue.ceilingRangeM ?? [DECK_SPACING_MIN_M, DECK_SPACING_MAX_M];
         if (geometry.ceilingHeightM === undefined) {
           fail(`a ${design.type} must state a ceilingHeightM`);
-        } else if (geometry.ceilingHeightM < DECK_SPACING_MIN_M || geometry.ceilingHeightM > DECK_SPACING_MAX_M) {
-          warn(`ceilingHeightM ${geometry.ceilingHeightM} is outside the ${DECK_SPACING_MIN_M}–${DECK_SPACING_MAX_M} m the generator draws from`);
+        } else if (geometry.ceilingHeightM < minCeilingM || geometry.ceilingHeightM > maxCeilingM) {
+          warn(`ceilingHeightM ${geometry.ceilingHeightM} is outside the ${minCeilingM}–${maxCeilingM} m a ${design.type} draws from`);
         }
       } else if (geometry.ceilingHeightM !== undefined) {
         fail(`a ${design.type} does not stack, so its ceiling is fixed — drop ceilingHeightM`);
+      }
+
+      // Only an unroofed geometry has a sunlit *part*; every other type is all sun or all lamps.
+      if (catalogue.openToSpace === true) {
+        const expectedSunlit =
+          openSurfaceAreaM2(catalogue, geometry.spinRadiusM, {
+            ceilingHeightM: geometry.ceilingHeightM ?? DEFAULT_CEILING_HEIGHT_M,
+            stacked: (geometry.levelCount ?? 1) > 1,
+          }) * geometry.hullCount;
+        if (geometry.sunlitAreaM2 === undefined) {
+          fail(`a ${design.type} is open to the sky, so it must state its sunlitAreaM2`);
+        } else if (!isClose(geometry.sunlitAreaM2, expectedSunlit, 1e-6)) {
+          fail(`sunlitAreaM2 ${Math.round(geometry.sunlitAreaM2).toLocaleString()} should be ${Math.round(expectedSunlit).toLocaleString()} — the innermost floor alone`);
+        }
+      } else if (geometry.sunlitAreaM2 !== undefined) {
+        fail(`a ${design.type} has no open roof — drop sunlitAreaM2`);
       }
 
       const ceilingHeightM = geometry.ceilingHeightM ?? DEFAULT_CEILING_HEIGHT_M;
@@ -276,7 +319,29 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
       if (!isClose(geometry.enclosedVolumeM3, expectedVolume)) {
         fail(`enclosedVolumeM3 ${geometry.enclosedVolumeM3} should be ${expectedVolume} for a ${geometry.radiusM} m sphere`);
       }
-      checkThermalCoherence(geometry.thermalLoad, geometry.populationLimitedBy);
+      const expectedAir = millennialSphereAirMassKg(geometry.radiusM);
+      if (!isClose(geometry.airMassKg, expectedAir, 1e-6)) {
+        fail(`airMassKg ${Math.round(geometry.airMassKg).toLocaleString()} should be ${Math.round(expectedAir).toLocaleString()} — the atmosphere filling a ${geometry.radiusM} m sphere`);
+      }
+      checkThermalCoherence(geometry.thermalLoad, geometry.populationLimitedBy, 4 * Math.PI * geometry.radiusM ** 2);
+      break;
+    }
+
+    case 'computronium': {
+      if (design.population !== undefined) fail('a computronium sphere holds no residents — drop population');
+      if (design.habitableAreaM2 !== undefined) fail('a computronium sphere has no floor — drop habitableAreaM2');
+      const expectedArea = 4 * Math.PI * geometry.radiusM ** 2;
+      if (!isClose(geometry.surfaceAreaM2, expectedArea, 1e-6)) {
+        fail(`surfaceAreaM2 ${Math.round(geometry.surfaceAreaM2).toLocaleString()} should be ${Math.round(expectedArea).toLocaleString()} for a ${geometry.radiusM} m sphere`);
+      }
+      const expectedPower = geometry.surfaceAreaM2 * computroniumFluxWPerM2(geometry.operatingTemperatureK);
+      if (!isClose(geometry.powerW, expectedPower, 1e-6)) {
+        fail(`powerW ${geometry.powerW.toExponential(3)} should be ${expectedPower.toExponential(3)} — its own skin radiating at ${geometry.operatingTemperatureK} K`);
+      }
+      const expectedMass = (4 / 3) * Math.PI * geometry.radiusM ** 3 * COMPUTRONIUM_DENSITY_KG_M3;
+      if (!isClose(geometry.massKg, expectedMass, 1e-6)) {
+        fail(`massKg ${geometry.massKg.toExponential(3)} should be ${expectedMass.toExponential(3)} at ${COMPUTRONIUM_DENSITY_KG_M3} kg/m³`);
+      }
       break;
     }
 

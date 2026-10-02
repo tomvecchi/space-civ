@@ -316,6 +316,21 @@ vec4 diffuseColor = vec4( diffuse, opacity );`,
     return visibleCount;
   }
 
+  /**
+   * Whether the point at `index` currently passes the filters.
+   *
+   * Reads the same `filterMask` attribute the visible and pick passes both multiply their point size
+   * by, so this cannot disagree with either about what is on the map.
+   *
+   * Compares against 0 rather than 1 so that an index outside the buffer answers "visible": the only
+   * caller drops a *selection* on a false, and refusing to claim a body is hidden when the question is
+   * unanswerable is the safe direction to fail.
+   */
+  isVisibleAt(index: number): boolean {
+    const array = (this.geometry.getAttribute('filterMask') as THREE.BufferAttribute).array as Float32Array;
+    return array[index] !== 0;
+  }
+
   /** Lazily (re)creates the offscreen ID render target to match the renderer's current drawing-buffer size — cheap to check on every pick since picks only happen on click, not every frame. */
   private ensurePickRenderTarget(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
     const size = renderer.getSize(new THREE.Vector2());

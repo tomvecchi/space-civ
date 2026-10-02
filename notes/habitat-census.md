@@ -8,26 +8,26 @@ Dataset: **1,557,433 objects**.
 
 | Population | Objects | Undeveloped | Rotating | Zero-g | Industrial | Mining | Residents |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Near-Earth Object | 42,183 | 4.22% | 19.39% | 23.57% | 33.48% | 19.34% | 10.52 B |
-| Main-Belt Object | 1,489,546 | 2.34% | 39.99% | 40.09% | 2.19% | 15.38% | 10.55 T |
-| Jupiter Trojan | 17,383 | 5.45% | 42.08% | 44.57% | 0.00% | 7.90% | 1.05 T |
-| Centaur | 1,038 | 10.98% | 32.95% | 49.71% | 0.00% | 6.36% | 84.69 B |
-| Kuiper Belt Object | 6,322 | 22.70% | 0.06% | 75.94% | 0.00% | 1.30% | 377.68 B |
-| Scattered Disk Object | 961 | 25.39% | 5.10% | 66.81% | 0.00% | 2.71% | 65.58 B |
-| **All** | **1,557,433** | **2.53%** | **39.27%** | **39.86%** | **3.01%** | **15.33%** | **12.14 T** |
+| Near-Earth Object | 42,183 | 4.22% | 19.39% | 23.57% | 33.48% | 19.34% | 7.09 B |
+| Main-Belt Object | 1,489,546 | 2.34% | 39.99% | 40.09% | 2.19% | 15.38% | 7.33 T |
+| Jupiter Trojan | 17,383 | 5.45% | 42.08% | 44.57% | 0.00% | 7.90% | 646.75 B |
+| Centaur | 1,038 | 10.98% | 32.95% | 49.71% | 0.00% | 6.36% | 54.51 B |
+| Kuiper Belt Object | 6,322 | 22.70% | 0.06% | 75.94% | 0.00% | 1.30% | 376.48 B |
+| Scattered Disk Object | 961 | 25.39% | 5.10% | 66.81% | 0.00% | 2.71% | 61.62 B |
+| **All** | **1,557,433** | **2.53%** | **39.27%** | **39.86%** | **3.01%** | **15.33%** | **8.48 T** |
 
 Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 50.4%** — the even family roll, realised. It holds best where the size distribution is concentrated in the band every geometry can reach, and drifts toward zero-g wherever very large or very small hosts dominate.
 
 ## Near-Earth Object
 
-42,183 objects, mean diameter 0.16 km, 10.52 B residents.
+42,183 objects, mean diameter 0.16 km, 7.09 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Millennial sphere | zero-g | 21.94% | 9,254 | 0.17 km | 9.72 B |
+| Millennial sphere | zero-g | 21.94% | 9,253 | 0.17 km | 6.30 B |
 | Beamed energy complex | industrial | 17.10% | 7,214 | 0.10 km | — |
 | Solar datacenter | industrial | 16.37% | 6,907 | 0.11 km | — |
-| Mining remains | mining | 14.18% | 5,980 | 0.11 km | — |
+| Mining remains | mining | 14.18% | 5,981 | 0.11 km | — |
 | Dumbbell | rotating | 12.92% | 5,451 | 0.10 km | 242.39 M |
 | Mining complex | mining | 5.17% | 2,179 | 0.12 km | — |
 | Undeveloped | — | 4.22% | 1,782 | 0.29 km | — |
@@ -44,11 +44,11 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 
 ## Main-Belt Object
 
-1,489,546 objects, mean diameter 1.53 km, 10.55 T residents.
+1,489,546 objects, mean diameter 1.53 km, 7.33 T residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Millennial sphere | zero-g | 26.53% | 395,161 | 1.42 km | 9.06 T |
+| Millennial sphere | zero-g | 26.53% | 395,161 | 1.42 km | 5.84 T |
 | Asteroid caves | zero-g | 12.50% | 186,190 | 1.60 km | 124.05 B |
 | Mining remains | mining | 11.45% | 170,589 | 1.50 km | — |
 | O'Neill cylinder | rotating | 10.49% | 156,296 | 1.53 km | 350.47 B |
@@ -68,11 +68,11 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 
 ## Jupiter Trojan
 
-17,383 objects, mean diameter 6.09 km, 1.05 T residents.
+17,383 objects, mean diameter 6.09 km, 646.75 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Millennial sphere | zero-g | 23.86% | 4,147 | 4.95 km | 845.40 B |
+| Millennial sphere | zero-g | 23.86% | 4,147 | 4.95 km | 441.19 B |
 | Asteroid caves | zero-g | 17.98% | 3,125 | 7.31 km | 29.97 B |
 | O'Neill cylinder | rotating | 9.49% | 1,650 | 5.30 km | 35.40 B |
 | Dumbbell | rotating | 8.47% | 1,472 | 5.67 km | 77.86 B |
@@ -90,12 +90,12 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 
 ## Centaur
 
-1,038 objects, mean diameter 16 km, 84.69 B residents.
+1,038 objects, mean diameter 16 km, 54.51 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
 | Asteroid caves | zero-g | 24.66% | 256 | 26 km | 16.66 B |
-| Millennial sphere | zero-g | 18.69% | 194 | 4.53 km | 54.46 B |
+| Millennial sphere | zero-g | 18.69% | 194 | 4.53 km | 24.28 B |
 | Undeveloped | — | 10.98% | 114 | 21 km | — |
 | Dumbbell | rotating | 8.57% | 89 | 6.50 km | 7.67 B |
 | Hempsell cylinder | rotating | 5.97% | 62 | 5.98 km | 3.32 B |
@@ -111,7 +111,7 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 
 ## Kuiper Belt Object
 
-6,322 objects, mean diameter 130 km, 377.68 B residents.
+6,322 objects, mean diameter 130 km, 376.48 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
@@ -123,11 +123,11 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 | Mining complex | mining | 0.36% | 23 | 70 km | — |
 | Dumbbell | rotating | 0.03% | 2 | 18 km | 516.34 M |
 | Kalpana cylinder | rotating | 0.03% | 2 | 15 km | 840.07 M |
-| Millennial sphere | zero-g | 0.02% | 1 | 18 km | 1.93 B |
+| Millennial sphere | zero-g | 0.02% | 1 | 18 km | 723.20 M |
 
 ## Scattered Disk Object
 
-961 objects, mean diameter 84 km, 65.58 B residents.
+961 objects, mean diameter 84 km, 61.62 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
@@ -135,7 +135,7 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 | Undeveloped | — | 25.39% | 244 | 78 km | — |
 | Tented craters | zero-g | 20.71% | 199 | 146 km | 1.69 B |
 | Tented asteroid | zero-g | 10.72% | 103 | 121 km | 1.50 B |
-| Millennial sphere | zero-g | 2.81% | 27 | 5.00 km | 6.89 B |
+| Millennial sphere | zero-g | 2.81% | 27 | 5.00 km | 2.92 B |
 | Mining remains | mining | 1.98% | 19 | 59 km | — |
 | Dumbbell | rotating | 1.98% | 19 | 7.90 km | 2.55 B |
 | Kalpana cylinder | rotating | 1.25% | 12 | 4.35 km | 129.78 M |

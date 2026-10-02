@@ -49,10 +49,15 @@ export class Picking {
   ): PickResult | null {
     this.raycaster.setFromCamera(ndc, camera);
 
+    // Every hit in distance order, not just the nearest, and each one checked against
+    // `isPickable`. Three.js's raycaster tests only `layers` and never `visible`, so a marker the
+    // filter panel has hidden is still a solid click target unless it is skipped here — and taking
+    // only `spriteHits[0]` would let a hidden marker in front swallow a click meant for a visible one
+    // behind it, which is exactly what happens in a Lagrange swarm.
     const spriteHits = this.raycaster.intersectObjects(planetMarkers.group.children, false);
-    if (spriteHits.length > 0) {
-      const hit = spriteHits[0];
+    for (const hit of spriteHits) {
       const id = hit.object.userData.celestialId as string | undefined;
+      if (id === undefined || !planetMarkers.isPickable(id)) continue;
       const object = celestialBodies.find((p) => p.id === id);
       if (object) {
         return { inspectable: toInspectable(object), scenePosition: hit.object.position.clone() };

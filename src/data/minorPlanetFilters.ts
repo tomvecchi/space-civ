@@ -27,6 +27,13 @@ export interface MinorPlanetFilterState {
    * they have no dynamical class of their own and no meaningful place on the size slider.
    */
   showSynthetic: boolean;
+  /**
+   * Whether the megastructures are drawn — the Bishop rings and McKendree cylinders, which are
+   * synthetic bodies too but of a different order entirely (see SYNTHETIC_ONLY_TYPES). Their own
+   * switch because they behave like landmarks rather than population: four objects against 2,411, and
+   * one of them holds more residents than the whole rest of the authored fleet.
+   */
+  showMegastructures: boolean;
 }
 
 /** Default lower bound for the size filter — hides the smallest (and most numerous) minor
@@ -41,5 +48,6 @@ export function createDefaultMinorPlanetFilters(): MinorPlanetFilterState {
     maxDiameterKm: Infinity,
     nameQuery: '',
     showSynthetic: true,
+    showMegastructures: true,
   };
 }

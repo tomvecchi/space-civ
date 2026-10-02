@@ -27,11 +27,9 @@ export const FAMILY_COLOR: Record<string, string> = {
 
 /**
  * Region colours. The six dynamical classes reuse the map's own hues so a reader moving between the
- * two views keeps the same associations; the two categories that aren't distance bands take palette
- * slots unused there — "Planets & moons" the aqua, "Synthetic bodies" the blue. Validated as an
- * eight-hue set against this surface on the adjacent pairlist (these are pie slices): the only flag
- * is the pre-existing MBO↔NEO pair at ΔE 6.9, which sits in the band that is legal with secondary
- * encoding — and every slice is labelled by name and value in the legend.
+ * two views keeps the same associations; the four categories that aren't distance bands take palette
+ * slots unused there — "Planets & moons" the aqua, "Synthetic bodies" the blue, and the two added
+ * below. See NON_DYNAMICAL_REGION_COLOR for the measurements and what ten slices cost.
  *
  * Blue specifically, for synthetic: it is the one remaining palette slot that clears the floors next
  * to the neighbours it actually gets. The orange slot is the obvious other candidate and fails —
@@ -39,11 +37,37 @@ export const FAMILY_COLOR: Record<string, string> = {
  */
 const PLANETARY_REGION_COLOR = '#199e70';
 const SYNTHETIC_REGION_COLOR = '#3987e5';
+/** Gas-giant rust: the banded warm cast of the thing itself, and the only warm slot left that clears its neighbours. */
+const ATMOSPHERIC_REGION_COLOR = '#b3472f';
+/** Magenta — the one genuinely unoccupied region of this hue space, which suits the one genuinely exotic category. */
+const MEGASTRUCTURE_REGION_COLOR = '#9d2c89';
 
-/** The two regions that aren't one of the dynamical classes, and so aren't in the map's own hue table. */
+/**
+ * The four regions that aren't one of the dynamical classes, and so aren't in the map's own hue table.
+ *
+ * **Ten slices is past what this palette comfortably holds**, and it is worth writing down what that
+ * cost. The dark-mode lightness band is only L 0.48–0.67, which rules out lighter steps of an existing
+ * hue entirely (a lighter teal or blue lands at L 0.70+ and fails the band), and darker steps fail the
+ * *normal-vision* floor — two steps of one blue came out at ΔE 8.9, well under the 15 the skill treats
+ * as a hard gate that secondary encoding cannot excuse. So both new categories had to take genuinely
+ * new hues, and only two gaps existed: warm rust and magenta.
+ *
+ * Measured on the adjacent pairlist, which is the right one for pie slices, the full ten-slot set
+ * passes every check and — the part that matters — **the new colours are nowhere near the limiting
+ * factor**: the worst CVD pair is still the pre-existing MBO↔NEO at ΔE 6.9, and the worst
+ * normal-vision pair still KBO↔Centaur at 18.9, exactly as before these two were added.
+ *
+ * Two *non-adjacent* pairs do sit under 15 and are a real readability caveat rather than a gated
+ * failure: atmospheric↔Trojan salmon at ΔE 13.4 and megastructure↔SDO pink at 14.4. They are never
+ * drawn side by side, and every slice carries its name and value in the legend — the secondary
+ * encoding the skill requires. Magenta was chosen over the nearer crimson #a52f64 precisely on this:
+ * crimson sat at 12.4 against the same pink, where magenta reaches 21.9 against the KBO purple.
+ */
 const NON_DYNAMICAL_REGION_COLOR: Record<string, string> = {
   planetary: PLANETARY_REGION_COLOR,
+  atmospheric: ATMOSPHERIC_REGION_COLOR,
   synthetic: SYNTHETIC_REGION_COLOR,
+  megastructure: MEGASTRUCTURE_REGION_COLOR,
 };
 
 /** Blue sequential ramp, dark-surface steps, monotone lightness ascending with settlement size. */

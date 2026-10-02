@@ -38,6 +38,20 @@ export const SETTLED_WORLDS: Record<string, SettledWorld> = {
 };
 
 /** The authored entry for a body, or undefined if it has none or is recorded as unsettled. */
+/**
+ * The worlds whose population lives *in an atmosphere* rather than on a surface — floating bubble
+ * habitats at the 1-bar layer, not domes or arcologies. The statistics page reports them as their own
+ * category, because averaging them in with the rocky worlds is actively misleading: Saturn alone holds
+ * 1.04 T residents against the 60 B living on every rocky planet and major moon combined, so
+ * "Planets & moons" was a number about Saturn wearing everything else as a rounding error.
+ *
+ * All four giants, Jupiter included, even though Jupiter's population is zero — the category is a
+ * statement about *how a world is settled*, and Jupiter has no surface to stand on either. Keeping it
+ * here means that if it is ever given a population (its note already describes gas mines and
+ * datacenters) the number lands in the right bucket without anyone remembering to move it.
+ */
+export const ATMOSPHERIC_WORLD_IDS: ReadonlySet<string> = new Set(['jupiter', 'saturn', 'uranus', 'neptune']);
+
 export function settledWorldFor(id: string): SettledWorld | undefined {
   const world = SETTLED_WORLDS[id];
   return world && world.population > 0 ? world : undefined;

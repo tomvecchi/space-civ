@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MINOR_PLANET_STRIDE_FLOATS } from '../shared/minor-planet-schema';
 import type { CompletenessBucket, Statistics, StatisticsBucket } from '../shared/statistics-schema';
-import { HABITAT_FAMILY, HABITAT_LABEL, HABITAT_VOCATION, type HabitatType } from '../src/data/habitatCatalog';
+import { HABITAT_FAMILY, HABITAT_LABEL, HABITAT_VOCATION, SYNTHETIC_ONLY_TYPES, type HabitatType } from '../src/data/habitatCatalog';
 import {
   classifyMinorPlanet,
   MINOR_PLANET_CATEGORY_LABEL,
@@ -11,7 +11,7 @@ import {
 import type { CelestialObject, MinorMoonRecord } from '../src/data/CelestialObject';
 import { minorMoonHabitat } from '../src/data/minorMoonHabitat';
 import { generateHabitat } from '../src/data/proceduralHabitat';
-import { SETTLED_WORLDS } from '../src/data/settledWorlds';
+import { ATMOSPHERIC_WORLD_IDS, SETTLED_WORLDS } from '../src/data/settledWorlds';
 import { generateSpectralType, normalizeSpectralType } from '../src/data/proceduralSpectralType';
 import { expandSyntheticBodies, type SyntheticBodySource } from '../src/data/syntheticBodies';
 
@@ -131,6 +131,30 @@ const SYNTHETIC = {
   regionLabel: 'Synthetic bodies (user-defined)',
 } as const;
 
+/**
+ * Megastructures, split out of SYNTHETIC above. Both are hand-authored, but these are a different
+ * *kind* of thing: exotic-material Bishop rings and McKendree cylinders at radii of hundreds of km,
+ * against the ordinary tori and spheres that make up the Lagrange swarms. One Galileo Cylinders holds
+ * more residents than every other synthetic body put together, so leaving them in one bucket made
+ * "Synthetic bodies" a number about four objects.
+ *
+ * Membership is `SYNTHETIC_ONLY_TYPES` rather than a list of ids — the same predicate that keeps these
+ * types out of the procedural generator, so the two can't disagree about what a megastructure is.
+ */
+const MEGASTRUCTURE = {
+  regionKey: 'megastructure',
+  regionLabel: 'Megastructures',
+} as const;
+
+/**
+ * The gas and ice giants, split out of PLANETARY — see ATMOSPHERIC_WORLD_IDS for why they are their
+ * own category rather than part of "Planets & moons".
+ */
+const ATMOSPHERIC = {
+  regionKey: 'atmospheric',
+  regionLabel: 'Atmospheric habitats',
+} as const;
+
 function emptyBucket(key: string, label: string): StatisticsBucket {
   return { key, label, objects: 0, population: 0 };
 }
@@ -234,6 +258,8 @@ function main(): void {
   const planetaryFamily = emptyBucket(PLANETARY.familyKey, PLANETARY.familyLabel);
   const planetaryType = { ...emptyBucket(PLANETARY.typeKey, PLANETARY.typeLabel), familyKey: PLANETARY.familyKey };
   const syntheticRegion = emptyBucket(SYNTHETIC.regionKey, SYNTHETIC.regionLabel);
+  const megastructureRegion = emptyBucket(MEGASTRUCTURE.regionKey, MEGASTRUCTURE.regionLabel);
+  const atmosphericRegion = emptyBucket(ATMOSPHERIC.regionKey, ATMOSPHERIC.regionLabel);
 
   /** Adds one body to every total it belongs in. */
   function addBody(population: number, region: StatisticsBucket, family: StatisticsBucket, type: StatisticsBucket): void {
@@ -253,16 +279,30 @@ function main(): void {
     bucket.population += population;
   }
 
-  /** Adds one planet/major-moon body — same as addBody, always into the planetary region. */
-  function addPlanetaryBody(population: number, family: StatisticsBucket, type: StatisticsBucket): void {
-    addBody(population, planetaryRegion, family, type);
+  /**
+   * Adds one planet/major-moon body. Everything but the four giants goes to the planetary region; they
+   * go to their own (see ATMOSPHERIC_WORLD_IDS). Family and type rows are unaffected — an atmospheric
+   * world is still a hand-placed world, so it belongs in the same `planetary` family and type rows.
+   */
+  function addPlanetaryBody(
+    atmospheric: boolean,
+    population: number,
+    family: StatisticsBucket,
+    type: StatisticsBucket,
+  ): void {
+    addBody(population, atmospheric ? atmosphericRegion : planetaryRegion, family, type);
   }
 
   // Hand-authored worlds. Deliberately excluded from `largestHabitat`: Saturn's trillion residents
   // are millions of separate bubble habitats, not one structure, so it would answer a different
   // question than the row is asking.
   for (const body of [...planets, ...majorMoons]) {
-    addPlanetaryBody(SETTLED_WORLDS[body.id]?.population ?? 0, planetaryFamily, planetaryType);
+    addPlanetaryBody(
+      ATMOSPHERIC_WORLD_IDS.has(body.id),
+      SETTLED_WORLDS[body.id]?.population ?? 0,
+      planetaryFamily,
+      planetaryType,
+    );
   }
 
   // Minor moons take real habitat rolls, so they land in the real families and types.
@@ -277,13 +317,18 @@ function main(): void {
       type = { ...emptyBucket(habitat.type, HABITAT_LABEL[habitat.type]), familyKey };
       byType.set(habitat.type, type);
     }
-    addPlanetaryBody(population, byFamily.get(familyKey)!, type);
+    // Never atmospheric: a minor moon is a captured asteroid with a rolled habitat, and it being a
+    // *giant's* satellite says nothing about how the moon itself is settled.
+    addPlanetaryBody(false, population, byFamily.get(familyKey)!, type);
     if (population > largest.population) {
       largest = { name: moon.name, typeLabel: HABITAT_LABEL[habitat.type], population, diameterKm: moon.radiusKm * 2 };
     }
   }
 
-  const planetaryObjects = planets.length + majorMoons.length + minorMoons.length;
+  // The four giants have moved to their own region, so they come out of this count — the completeness
+  // table reports per region, and double-counting them would inflate the grand total.
+  const atmosphericObjects = planets.filter((body) => ATMOSPHERIC_WORLD_IDS.has(body.id)).length;
+  const planetaryObjects = planets.length + majorMoons.length + minorMoons.length - atmosphericObjects;
 
   // --- synthetic (user-defined, non-catalog) bodies --------------------------
   // Authored directly (see data-pipeline/build-synthetic-bodies.ts), not rolled — but they carry a
@@ -297,10 +342,13 @@ function main(): void {
     const habitat = body.authoredHabitat;
     // Every synthetic body counts as an object, whether or not it has a habitat (e.g. a bare relay
     // marker) — only the population/family/type totals need a real habitat to attribute to.
-    syntheticRegion.objects++;
+    // A megastructure is still a synthetic body, but it is reported as its own region: one of them
+    // outweighs the entire Lagrange fleet. Same predicate the generator's gate uses.
+    const region = habitat !== undefined && SYNTHETIC_ONLY_TYPES.has(habitat.type) ? megastructureRegion : syntheticRegion;
+    region.objects++;
     if (!habitat) continue;
     const population = habitat.design.population ?? 0;
-    syntheticRegion.population += population;
+    region.population += population;
     totalPopulation += population;
 
     const familyKey = FAMILY_GROUPS.find((group) => group.holds(habitat.type))!.key;
@@ -395,22 +443,39 @@ function main(): void {
 
   // Also complete by construction — every synthetic body is whatever's in synthetic-bodies.json,
   // nothing hidden or unsurveyed.
+  // Also complete by construction, and split the same way the regions are.
   completenessBuckets.splice(1, 0, {
+    key: ATMOSPHERIC.regionKey,
+    label: ATMOSPHERIC.regionLabel,
+    catalogued: atmosphericObjects,
+    estimatedObjects: atmosphericObjects,
+    populationDebiased: false,
+    source: 'the four giants are known; their habitat counts are authored, not surveyed',
+  });
+  completenessBuckets.splice(2, 0, {
     key: SYNTHETIC.regionKey,
     label: SYNTHETIC.regionLabel,
-    catalogued: syntheticBodies.length,
-    estimatedObjects: syntheticBodies.length,
+    catalogued: syntheticRegion.objects,
+    estimatedObjects: syntheticRegion.objects,
     populationDebiased: false,
     source: 'every synthetic body is manually authored, nothing to debias',
   });
-  estimatedObjects += syntheticBodies.length;
-  estimatedPopulation += syntheticRegion.population;
+  completenessBuckets.splice(3, 0, {
+    key: MEGASTRUCTURE.regionKey,
+    label: MEGASTRUCTURE.regionLabel,
+    catalogued: megastructureRegion.objects,
+    estimatedObjects: megastructureRegion.objects,
+    populationDebiased: false,
+    source: 'every megastructure is manually authored, nothing to debias',
+  });
+  estimatedObjects += atmosphericObjects + syntheticBodies.length;
+  estimatedPopulation += atmosphericRegion.population + syntheticRegion.population + megastructureRegion.population;
 
   inhabitedPopulations.sort((left, right) => left - right);
   const statistics: Statistics = {
     generatedAt: new Date().toISOString().slice(0, 10),
     epochLabel,
-    totalObjects: objectCount + planetaryObjects + syntheticBodies.length,
+    totalObjects: objectCount + planetaryObjects + atmosphericObjects + syntheticBodies.length,
     inhabitedObjects,
     totalPopulation,
     medianInhabitedPopulation: inhabitedPopulations[Math.floor(inhabitedPopulations.length / 2)] ?? 0,
@@ -418,7 +483,13 @@ function main(): void {
     // Planetary first: it is the one category that isn't a distance band, and the small-body
     // classes below it then run inward to outward. Synthetic bodies join it up front for the same
     // reason — neither is a distance band.
-    byRegion: [planetaryRegion, syntheticRegion, ...MINOR_PLANET_CATEGORY_ORDER.map((key) => byRegion.get(key)!)],
+    byRegion: [
+      planetaryRegion,
+      atmosphericRegion,
+      syntheticRegion,
+      megastructureRegion,
+      ...MINOR_PLANET_CATEGORY_ORDER.map((key) => byRegion.get(key)!),
+    ],
     byFamily: [...FAMILY_GROUPS.map((group) => byFamily.get(group.key)!), planetaryFamily],
     bySettlementSize: SETTLEMENT_BANDS.map((band) => bySettlementSize.get(band.key)!),
     byType: [...byType.values(), planetaryType].sort((left, right) => right.population - left.population),
@@ -434,6 +505,10 @@ function main(): void {
       `${(statistics.completeness.estimatedPopulation / 1e12).toFixed(2)} T residents ` +
       `(${(statistics.completeness.estimatedPopulation / totalPopulation).toFixed(2)}x the catalogue)`,
   );
+  for (const bucket of statistics.byRegion) {
+    const share = ((bucket.population / totalPopulation) * 100).toFixed(2);
+    console.log(`  ${bucket.label.padEnd(34)} ${bucket.objects.toLocaleString().padStart(9)} objects ${share.padStart(6)}% of residents`);
+  }
   for (const bucket of statistics.bySettlementSize) {
     const share = ((bucket.population / totalPopulation) * 100).toFixed(1);
     console.log(`  ${bucket.label.padEnd(28)} ${bucket.objects.toLocaleString().padStart(9)} objects ${share.padStart(6)}% of residents`);

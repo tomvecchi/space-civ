@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CelestialObject } from '../data/CelestialObject';
+import { SYNTHETIC_ONLY_TYPES } from '../data/habitatCatalog';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_COLOR } from '../data/minorPlanetClassification';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { addVectorsAU, type Vector3AU } from '../orbital-mechanics/coordinates';
@@ -51,6 +52,8 @@ export class PlanetMarkers {
   readonly group = new THREE.Group();
   private spritesById = new Map<string, THREE.Sprite>();
   private objects: CelestialObject[];
+  /** Ids the filter panel has excluded — tracked apart from `sprite.visible` for the reason `isPickable` gives. */
+  private filteredOutIds = new Set<string>();
 
   constructor(objects: CelestialObject[]) {
     this.objects = objects;
@@ -84,11 +87,39 @@ export class PlanetMarkers {
       if (!sprite) continue;
 
       const habitatType = object.authoredHabitat?.type;
-      sprite.visible =
-        filters.showSynthetic &&
+      // Megastructures answer to their own switch. A body with no habitat at all (a bare relay marker)
+      // is ordinary synthetic scenery, so it follows `showSynthetic`.
+      const isMegastructure = habitatType !== undefined && SYNTHETIC_ONLY_TYPES.has(habitatType);
+      const passes =
+        (isMegastructure ? filters.showMegastructures : filters.showSynthetic) &&
         (habitatType === undefined || filters.habitatTypes.has(habitatType)) &&
         (query === '' || object.name.toLowerCase().includes(query));
+      sprite.visible = passes;
+      // Recorded as well as hidden, because a click has to be able to tell this apart from the
+      // sphere-takeover case — see isPickable.
+      if (passes) this.filteredOutIds.delete(object.id);
+      else this.filteredOutIds.add(object.id);
     }
+  }
+
+  /**
+   * Whether a click that lands on this marker should select it.
+   *
+   * A marker can be invisible for two unrelated reasons, and only one of them means "not on the map":
+   *
+   *  - **Excluded by the filter panel** (`applySyntheticFilters`). It isn't drawn, so it must not be
+   *    clickable either — otherwise hiding a category still leaves its objects selectable through
+   *    empty space, which is what this exists to prevent. The minor-planet cloud already behaves this
+   *    way by construction: its pick pass multiplies `gl_PointSize` by the same `filterMask` the
+   *    visible pass uses, so a filtered point has zero pick footprint.
+   *  - **Superseded by its own to-scale sphere.** Once a planet or moon is close enough to resolve,
+   *    PlanetSphereField hides the flat marker and shows the real sphere (`setMarkerVisible`). The
+   *    body is right there on screen — but the sphere is not in the picking list, so the hidden sprite
+   *    is precisely what keeps it clickable. Reading `sprite.visible` here instead of this set would
+   *    make every planet unselectable the moment you zoomed in far enough to see it properly.
+   */
+  isPickable(id: string): boolean {
+    return !this.filteredOutIds.has(id);
   }
 
   /** Recomputes every marker's `sprite.scale` for the current camera FOV/viewport so they stay a constant on-screen size — see `screenSpaceScaleFactor`. Call on resize and once at startup, not per frame (the whole point is that it doesn't depend on camera distance). */

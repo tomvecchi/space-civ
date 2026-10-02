@@ -193,6 +193,7 @@ export function FilterPanel() {
     filters.habitatTypes.size < HABITAT_TYPE_ORDER.length ||
     filters.nameQuery.trim() !== '' ||
     !filters.showSynthetic ||
+    !filters.showMegastructures ||
     (diameterBoundsKm !== null && (filters.minDiameterKm > boundsMinKm || filters.maxDiameterKm < boundsMaxKm));
 
   return (
@@ -274,6 +275,23 @@ export function FilterPanel() {
               />
               <span className="map-canvas__legend-swatch map-canvas__legend-swatch--outline" />
               Synthetic objects
+            </label>
+          </li>
+          {/*
+            Megastructures get their own switch rather than riding along with the synthetic bodies
+            above: four objects against 2,411, one of which holds more residents than the entire rest
+            of the authored fleet. Hollow swatch for the same reason as the row above — they take the
+            dynamical colour of whatever orbit they sit in.
+          */}
+          <li>
+            <label>
+              <input
+                type="checkbox"
+                checked={filters.showMegastructures}
+                onChange={() => patchFilters({ showMegastructures: !filters.showMegastructures })}
+              />
+              <span className="map-canvas__legend-swatch map-canvas__legend-swatch--outline" />
+              Megastructures
             </label>
           </li>
         </ul>

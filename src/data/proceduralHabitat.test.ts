@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { DeckPlan } from './habitatSizing';
-import { asteroidComposition, G0, maxSpinRadiusM, maxUsefulSpinRadiusM } from './asteroidComposition';
+import { asteroidComposition, G0, materialTier, maxSpinRadiusM, maxUsefulSpinRadiusM } from './asteroidComposition';
 import {
   comfortSpinRadiusM,
+  CABIN_AIR_DENSITY_KG_PER_M3,
   DECK_MIN_GRAVITY_FRACTION,
   DECK_SPACING_MAX_M,
   DECK_SPACING_MIN_M,
   DEFAULT_CEILING_HEIGHT_M,
   DUMBBELL_FLOOR_SPACING_M,
   DUMBBELL_TETHER_RADIUS_RATIO,
+  FLOOR_FIXED_LOAD_KG_PER_M2,
+  FULL_AIR_COLUMN_KG_PER_M2,
   internalLoadKgPerM2,
   MULTI_LEVEL_PROBABILITY,
   AMBIENT_LIGHTING_W_PER_M2,
@@ -28,11 +31,13 @@ import {
   TENTED_DENSITY_REFERENCE_PER_KM2,
 } from './habitatCatalog';
 import {
+  canStackAtRadiusM,
   deckPlanFor,
   dumbbellDeckMassKg,
   dumbbellFloorAreaM2,
   habitatLightingW,
   habitatPowerW,
+  millennialSphereAirMassKg,
   millennialSphereMassKg,
   millennialSphereRadiusM,
   pressureWallKgPerM2,
@@ -67,6 +72,8 @@ import {
   ZEROG_OCCUPANCY_REFERENCE_RADIUS_M,
   ZEROG_THERMAL_LOAD_MAX,
   ZEROG_THERMAL_LOAD_MIN,
+  HABITAT_SUNLIT,
+  SYNTHETIC_ONLY_TYPES,
 } from './habitatCatalog';
 import { habitatDesign } from './habitatSizing';
 import { habitatRows } from './habitatRows';
@@ -808,6 +815,47 @@ describe('millennial sphere pressure wall', () => {
     expect(pressureWallKgPerM2(crossoverM, tierMax)).toBeCloseTo(SHIELDING_KG_PER_M2, -2);
   });
 
+  /**
+   * The atmosphere is a mass import like any other, and this type was the only one not paying for it.
+   * Every other pressurised habitat buys its air through `internalLoadKgPerM2`'s `ρ·h` term on each
+   * floor, and that accounting is exact rather than approximate — which this checks against a
+   * dumbbell, whose decks enclose its spheres' whole volume.
+   */
+  it('charges the sphere for its air, exactly as a floored habitat already does', () => {
+    for (const radiusM of [600, 5_880, 25_000]) {
+      const volumeM3 = (4 / 3) * Math.PI * radiusM ** 3;
+      expect(millennialSphereAirMassKg(radiusM)).toBeCloseTo(volumeM3 * CABIN_AIR_DENSITY_KG_PER_M3, -3);
+    }
+    // A dumbbell's per-deck air term already sums to ρ·V over its spheres: floor area is V/h and each
+    // m² is charged ρ·h. So the two types were never inconsistent in *intent*, only in coverage.
+    const sphereRadiusM = 1_000;
+    const airViaDecks =
+      dumbbellFloorAreaM2(sphereRadiusM, 4) * (internalLoadKgPerM2(DUMBBELL_FLOOR_SPACING_M) - 3_000);
+    const airDirect = 4 * (4 / 3) * Math.PI * sphereRadiusM ** 3 * CABIN_AIR_DENSITY_KG_PER_M3;
+    expect(airViaDecks).toBeCloseTo(airDirect, -3);
+  });
+
+  /**
+   * Both r³ terms overtake the r² shielding, and the air gets there two orders of magnitude earlier —
+   * at 25 km against the wall's 458 km. Which one wins is a fact about the material: fiber's thin
+   * wall loses to its own air by 18×, metal's much thicker wall beats it.
+   */
+  it('is beaten by its own air long before its pressure wall', () => {
+    const airCrossoverM = (3 * SHIELDING_KG_PER_M2) / CABIN_AIR_DENSITY_KG_PER_M3;
+    expect(airCrossoverM).toBeCloseTo(25_000, 0);
+    const shellAreaAt = (radiusM: number) => 4 * Math.PI * radiusM ** 2;
+    expect(millennialSphereAirMassKg(airCrossoverM)).toBeCloseTo(
+      shellAreaAt(airCrossoverM) * SHIELDING_KG_PER_M2,
+      -6,
+    );
+    // Air-to-wall is a fixed ratio at every radius, and it flips between the two tiers.
+    const airOverWall = (tier: 'fiber' | 'metal', radiusM: number) =>
+      millennialSphereAirMassKg(radiusM) / (shellAreaAt(radiusM) * pressureWallKgPerM2(radiusM, maxSpinRadiusM(tier)));
+    expect(airOverWall('fiber', 1_000)).toBeCloseTo(airOverWall('fiber', 400_000), 6);
+    expect(airOverWall('fiber', 1_000)).toBeCloseTo(18.3, 1);
+    expect(airOverWall('metal', 1_000)).toBeLessThan(1);
+  });
+
   it('never buys a bigger sphere than shielding alone would, and self-limits', () => {
     for (const budgetKg of [1e12, 1e15, 1e18, 1e21]) {
       const solved = millennialSphereRadiusM(budgetKg, rMax);
@@ -1223,8 +1271,9 @@ describe('habitat type wire format', () => {
  * A failure here means habitat assignment moved. If that was deliberate, regenerate the table and
  * re-run `npm run data:habitats && npm run data:statistics`.
  *
- * Last regenerated when dumbbell decks started carrying their internal load and the cylinders' deck
- * spacing became a draw. Worth noting what that showed: **no `type` moved**, and only two
+ * Last regenerated when the Millennial Sphere started paying for its own atmosphere — one row moved,
+ * no type did. Before that, when dumbbell decks started carrying their internal load and the
+ * cylinders' deck spacing became a draw. Worth noting what that showed: **no `type` moved**, and only two
  * populations did — the dumbbell (9.6x down, now that its floors cost mass) and the kalpana (its
  * ceiling is drawn). A change to either quantity that moved a *third* row would have meant a draw
  * had shifted, which is the failure this table exists to catch.
@@ -1247,7 +1296,7 @@ const GOLDEN_HABITATS: {
   { identity: 'golden-3', spectralType: 'X', diameterKm: 2, a: 1.1, e: 0.1, iDeg: 5, type: 'hempsell', population: 113562.02911770162 },
   { identity: 'golden-3', spectralType: 'X', diameterKm: 2, a: 5.2, e: 0.05, iDeg: 12, type: 'diskworld', population: 53416.41827109509 },
   { identity: 'golden-3', spectralType: 'X', diameterKm: 6, a: 5.2, e: 0.05, iDeg: 12, type: 'robinsonTerrarium', population: 294287.26696426846 },
-  { identity: 'golden-0', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'millennialSphere', population: 100435.01610622136 },
+  { identity: 'golden-0', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'millennialSphere', population: 98747.44644481929 },
   { identity: 'golden-2', spectralType: 'C', diameterKm: 150, a: 1.15, e: 0.25, iDeg: 12, type: 'tentedCraters', population: 7115226.749251881 },
   { identity: 'golden-0', spectralType: 'C', diameterKm: 150, a: 1.1, e: 0.1, iDeg: 5, type: 'tentedAsteroid', population: 16189805.27562654 },
   { identity: 'golden-0', spectralType: 'C', diameterKm: 60, a: 1.1, e: 0.1, iDeg: 5, type: 'asteroidCaves', population: 96578488.56900138 },
@@ -1277,10 +1326,109 @@ describe('golden habitats', () => {
     }
   });
 
-  it('covers every habitat type, so no branch of the sizing switch goes unpinned', () => {
+  /**
+   * Every type the generator can actually produce. The megastructures are excluded because they have
+   * no procedural path to pin — `isEligible` refuses them on every host — and pinning them here would
+   * assert the opposite of the property the "megastructures" block below exists to guarantee.
+   */
+  it('covers every generatable habitat type, so no branch of the sizing switch goes unpinned', () => {
     expect([...new Set(GOLDEN_HABITATS.map((golden) => golden.type))].sort()).toEqual(
-      [...HABITAT_TYPE_ORDER].sort(),
+      HABITAT_TYPE_ORDER.filter((type) => !SYNTHETIC_ONLY_TYPES.has(type)).sort(),
     );
+  });
+});
+
+describe('megastructures', () => {
+  const MEGA = ['bishopRing', 'mckendreeCylinder'] as const;
+
+  /**
+   * The property everything else here rests on. Note *how* it is enforced: BASE_TYPE_WEIGHT is read
+   * as `[type] ?? 1`, so omitting these from that table would have given them weight one rather than
+   * zero — they had to be gated. This sweeps a wide range of hosts to prove the gate, rather than
+   * trusting the table.
+   */
+  it('can never be assigned to an asteroid, on any host', () => {
+    for (const type of MEGA) expect(SYNTHETIC_ONLY_TYPES.has(type)).toBe(true);
+    for (const spectralType of ['C', 'S', 'M', 'X', 'V', 'D'] as const) {
+      for (const diameterKm of [0.2, 1, 8, 20, 60, 150, 900]) {
+        for (const [a, e, iDeg] of [[1.1, 0.1, 5], [2.7, 0.1, 5], [5.2, 0.05, 12], [40, 0.2, 15]] as const) {
+          const habitat = generateHabitat(
+            `mega-${spectralType}-${diameterKm}-${a}`,
+            spectralType,
+            diameterKm,
+            a,
+            e,
+            iDeg,
+            classifyMinorPlanet(a, e),
+          );
+          expect(MEGA).not.toContain(habitat.type);
+        }
+      }
+    }
+  });
+
+  /** Exotic tiers exist only for these, and `materialTier` is what guarantees no rock reaches them. */
+  it('is the only reason the exotic tiers exist, and no spectral type maps to one', () => {
+    for (const spectralType of ['C', 'B', 'P', 'T', 'D', 'K', 'S', 'Q', 'V', 'M', 'X'] as const) {
+      expect(['fiber', 'metal']).toContain(materialTier(spectralType));
+    }
+    expect(maxSpinRadiusM('nanotube') / 1000).toBeCloseTo(2352, 0);
+    expect(maxSpinRadiusM('graphene') / 1000).toBeCloseTo(3012, 0);
+    // Both canonical designs sit inside the nanotube ceiling — the check that the published radii and
+    // this model's own r_max/2 rule agree, with no tuning on either side.
+    expect(1_000_000).toBeLessThan(maxUsefulSpinRadiusM('nanotube'));
+    expect(460_000).toBeLessThan(maxUsefulSpinRadiusM('nanotube'));
+  });
+
+  /**
+   * The Bishop ring's whole argument, in one assertion: a full atmospheric column is the radiation
+   * shield, so the type needs no regolith at all. 10,329 kg/m² against SHIELDING_KG_PER_M2's 10,000.
+   */
+  it('roofs the Bishop ring with its own sky instead of shielding', () => {
+    const geometry = ROTATING_GEOMETRY.bishopRing;
+    expect(geometry.openToSpace).toBe(true);
+    expect(geometry.shieldedCoefficient).toBe(0);
+    expect(FULL_AIR_COLUMN_KG_PER_M2 / SHIELDING_KG_PER_M2).toBeCloseTo(1.03, 2);
+
+    const radiusM = 1_000_000;
+    const rMax = maxSpinRadiusM('nanotube');
+    const plan: DeckPlan = { ceilingHeightM: DEFAULT_CEILING_HEIGHT_M, stacked: false };
+    const mass = rotatingMassBreakdownKg(geometry, radiusM, rMax, plan);
+    expect(mass.shieldingKg).toBe(0);
+    // Its floor carries the whole column, not one sealed level's ρ·h — 8.6x a 1 km ceiling.
+    const areaM2 = rotatingFloorAreaM2(geometry, radiusM, plan);
+    expect(mass.internalKg / areaM2).toBeCloseTo(FLOOR_FIXED_LOAD_KG_PER_M2 + FULL_AIR_COLUMN_KG_PER_M2, 6);
+    // Unpaired, and its "length" coefficient is really its width: 500 km across a 1,000 km ring.
+    expect(geometry.alwaysPaired).toBeUndefined();
+    expect(geometry.lengthCoefficient! * radiusM).toBe(500_000);
+    expect(areaM2).toBeCloseTo(2 * Math.PI * radiusM * 500_000, -6);
+  });
+
+  /** A sealed, artificially lit, paired cylinder that stacks — but spaciously, from 1 km up. */
+  it('stacks the McKendree cylinder at megastructure spacing', () => {
+    const geometry = ROTATING_GEOMETRY.mckendreeCylinder;
+    expect(geometry.multiDeck).toBe(true);
+    expect(geometry.alwaysPaired).toBe(true);
+    expect(geometry.openToSpace).toBeUndefined();
+    // Stacking and window-lighting are mutually exclusive: an inner floor would shade the one outside
+    // it. This is the same reason oneillClassic cannot stack, applied in the opposite direction.
+    expect(HABITAT_SUNLIT.mckendreeCylinder).toBe(false);
+    expect(geometry.ceilingRangeM).toEqual([1_000, 5_000]);
+    // Its floor is an ordinary cylinder's generous ceiling, so the ranges meet and never overlap.
+    expect(geometry.ceilingRangeM![0]).toBe(DECK_SPACING_MAX_M);
+
+    // L = 10R, so lateral 20πR²: half habitable land, half shielded hull, plus 2πR² of endcaps.
+    expect(geometry.lengthCoefficient).toBe(10);
+    expect(geometry.habitableCoefficient).toBeCloseTo(10 * Math.PI, 6);
+    expect(geometry.shieldedCoefficient).toBeCloseTo(12 * Math.PI, 6);
+
+    // Every drawn ceiling stays in band, and at 460 km every one of them can stack.
+    for (let index = 0; index < 400; index++) {
+      const plan = deckPlanFor(`mckendree-${index}`, 'mckendreeCylinder');
+      expect(plan.ceilingHeightM).toBeGreaterThanOrEqual(1_000);
+      expect(plan.ceilingHeightM).toBeLessThanOrEqual(5_000);
+      expect(canStackAtRadiusM(geometry, 460_000, plan.ceilingHeightM)).toBe(true);
+    }
   });
 });
 

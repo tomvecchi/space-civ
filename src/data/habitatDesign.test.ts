@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import syntheticBodiesSource from '../../data-pipeline/synthetic-bodies.json';
 import { asteroidComposition } from './asteroidComposition';
-import { HABITAT_LABEL, HABITAT_TYPE_ORDER, type HabitatType } from './habitatCatalog';
+import { HABITAT_LABEL, HABITAT_TYPE_ORDER, SYNTHETIC_ONLY_TYPES, type HabitatType } from './habitatCatalog';
 import {
   GEOMETRY_KIND_FOR_TYPE,
   LIMITING_FACTORS_FOR_KIND,
@@ -23,8 +23,16 @@ import { habitatDesign } from './habitatSizing';
 /** One generated design per type, sized on a middling C-type host. Type *selection* is not involved: these call the sizing pass directly so every branch is reachable regardless of what the gates would allow. */
 function designForEveryType(): Map<HabitatType, HabitatDesign> {
   const composition = asteroidComposition('design-fixture', 'C', 8);
+  // SYNTHETIC_ONLY_TYPES have no procedural path at all — `isEligible` refuses them on every host, so
+  // asking the sizing math what an 8 km C-type's Bishop ring looks like is a question with no answer.
+  // Their records are covered instead by the shipped-file tests below, which run every authored
+  // habitat through the validator, and by the megastructure block in proceduralHabitat.test.ts. The
+  // row-rendering they share with the other six rotating types is exercised by those.
   return new Map(
-    HABITAT_TYPE_ORDER.map((type) => [type, habitatDesign('design-fixture', type, composition, 2.7, 2.4)]),
+    HABITAT_TYPE_ORDER.filter((type) => !SYNTHETIC_ONLY_TYPES.has(type)).map((type) => [
+      type,
+      habitatDesign('design-fixture', type, composition, 2.7, 2.4),
+    ]),
   );
 }
 
@@ -77,6 +85,19 @@ describe('design records survive being authored', () => {
     }
   });
 
+  /** The one geometry with no generated counterpart, so its rows are pinned directly instead. */
+  it('gives a moon brain the rows its own geometry implies', () => {
+    const brain = authoredBodies().find((body) => body.habitat?.type === 'moonBrain');
+    expect(brain, 'a moonBrain in the shipped source').toBeDefined();
+    expect(habitatRows(brain!.habitat!).map((row) => row.label)).toEqual([
+      'Radius', 'Surface temperature', 'Power', 'Signal latency', 'Mass', 'Limiting factor',
+    ]);
+    // No population and no floor, so neither an energy row nor a density row: a computer is not a
+    // habitat, and the rows are what say so.
+    expect(habitatRows(brain!.habitat!).map((row) => row.label)).not.toContain('Energy use');
+    expect(habitatRows(brain!.habitat!).map((row) => row.label)).not.toContain('Habitable area');
+  });
+
   it('gives a beamed energy complex its full row set either way', () => {
     const design = designForEveryType().get('beamedEnergyComplex')!;
     const expected = ['Array area', 'Array span', 'Panel temperature', 'Beamed output', 'Radiator area'];
@@ -108,13 +129,34 @@ describe('design validation', () => {
   it('gives every authored habitat in that file the same rows a generated one would have', () => {
     const source = authoredBodies();
     const generated = designForEveryType();
+    // A synthetic-only type has no generated counterpart of its own type — that is the point of it.
+    // The property still holds one level out, though, and is worth just as much there: its rows come
+    // from the same `variantRows` branch as every other type of its geometry kind, so a Bishop ring
+    // is compared against a generated *rotating* habitat. Indexing by kind rather than reaching for a
+    // `!` is also what turns "no counterpart" into a real comparison instead of a crash.
+    const byKind = new Map<string, HabitatDesign>();
+    for (const design of generated.values()) {
+      if (!byKind.has(design.geometry.kind)) byKind.set(design.geometry.kind, design);
+    }
     for (const body of source) {
       if (!body.habitat) continue;
+      const counterpart = generated.get(body.habitat.type) ?? byKind.get(GEOMETRY_KIND_FOR_TYPE[body.habitat.type]);
+      if (counterpart === undefined) {
+        // A geometry kind that no generated type uses at all — `computronium` is only ever a Moon
+        // Brain — so there is no generated shape to compare against and nothing this test can say.
+        // Asserted rather than skipped quietly: a kind that *does* have generated examples must never
+        // reach here, so this stays a guard rather than becoming an escape hatch.
+        expect(SYNTHETIC_ONLY_TYPES.has(body.habitat.type), `${body.habitat.type} has no counterpart`).toBe(true);
+        continue;
+      }
       const authoredLabels = habitatRows(body.habitat).map((row) => row.label);
-      const generatedLabels = habitatRows(generated.get(body.habitat.type)!).map((row) => row.label);
-      // Conditioned on the optional fields agreeing — 'Cylinders', 'Length', 'Levels' and the two
-      // mining yields are legitimately conditional, so a like-for-like comparison drops them.
-      const conditional = new Set(['Cylinders', 'Length', 'Levels', 'Thermal load', 'Fe-Ni yield', 'Water yield']);
+      const generatedLabels = habitatRows(counterpart!).map((row) => row.label);
+      // Conditioned on the optional fields agreeing — 'Cylinders', 'Length', 'Ceiling', 'Levels' and
+      // the two mining yields are legitimately conditional, so a like-for-like comparison drops them.
+      const conditional = new Set([
+        'Cylinders', 'Length', 'Width', 'Ceiling', 'Deck height', 'Levels', 'Surface gravity',
+        'Thermal load', 'Fe-Ni yield', 'Water yield',
+      ]);
       expect(authoredLabels.filter((label) => !conditional.has(label)), body.name).toEqual(
         generatedLabels.filter((label) => !conditional.has(label)),
       );

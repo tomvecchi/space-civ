@@ -8,6 +8,7 @@ import {
   HABITAT_VOCATION,
   isRotatingGeometryType,
   ROTATING_GEOMETRY,
+  SYNTHETIC_ONLY_TYPES,
   type HabitatFamily,
   type HabitatType,
   type HabitatVocation,
@@ -182,6 +183,12 @@ function isEligible(type: HabitatType, context: GateContext): boolean {
   if (diameterKm > TENTED_ONLY_DIAMETER_KM) {
     return type === 'tentedCraters' || type === 'tentedAsteroid';
   }
+
+  // Before anything else: the megastructures are hand-authored only, and no host can be talked into
+  // one. This has to be a gate rather than a zero weight, because BASE_TYPE_WEIGHT is read as
+  // `[type] ?? 1` — simply leaving them out of that table would make them weight *one*, i.e. among
+  // the commonest habitats in the belt. See SYNTHETIC_ONLY_TYPES.
+  if (SYNTHETIC_ONLY_TYPES.has(type)) return false;
 
   if (isRotatingGeometryType(type)) {
     if (diameterKm >= TENTED_MIN_DIAMETER_KM) return false;

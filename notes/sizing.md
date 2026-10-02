@@ -220,6 +220,65 @@
   against a Millennial Sphere's 26.0 M — two comparable designs now costed comparably.
 * What binds, across the map: host shielding mass **67%**, tether mass **31%**, heat rejection **1%** (was 73.1 / 24.2 / 2.7 before the decks were charged — heavier clusters reach 1 g on shorter tethers relative to their mass, so the tether binds more often and the thermal ceiling almost never).
 
+### Worked algorithm: the megastructures
+
+* **Exotic tiers.** `r_max = σ_allow/(ρg)` is material-only, so it is the one number that changes:
+  90.6 km for carbon/basalt fibre, **2,352 km** for CNT fibre (30 GPa allowable at 1300 kg/m³) and
+  **3,012 km** for graphene (65 GPa at 2200). Both are literature ultimates halved, the same safety
+  factor this document applies to Fe-Ni's yield and carbon fibre's tensile strength.
+* `R_useful = r_max/2` therefore reaches **1,176 km** and **1,506 km** — and note that under the
+  existing rules this ceiling is *geometry-independent*: a torus, a cylinder and a disk all stop at the
+  same radius, because the crossover is about the hull holding itself up, not about its shape. What
+  geometry changes is the mass and floor area obtained there, not the limit.
+* The published designs sit inside it untuned: a 1,000 km Bishop ring is 85% of CNT's `R_useful`
+  (structural surcharge 0.74× payload), a 460 km McKendree cylinder 39% (0.24×).
+* Rotation is a non-issue at this scale — 33.4 and 22.7 minutes per revolution, three orders of
+  magnitude inside the 2 rpm comfort ceiling, which is a *floor* on radius and never a cap.
+* **Both are authored, never generated**, and that is enforced by a gate rather than a weight: the
+  weight table is read as `BASE_TYPE_WEIGHT[type] ?? 1`, so leaving a type out of it grants weight
+  *one*. The `.bin` assets are byte-identical before and after adding them, which is the proof.
+* **The Bishop ring pays no shielding.** A full atmospheric column is `P/g₀` = 10,329 kg/m², within 3%
+  of the 10 t/m² of regolith every roofed type buys — so its own sky is the radiation shield, and the
+  mass is breathable air rather than dead rock. Its floor therefore carries that whole column instead
+  of a sealed level's `ρ·h`, exactly the case the internal-load section above already anticipated.
+  Result: 72.8 Tt for a 1,000 km ring against 133.9 Tt for a 460 km single-level cylinder.
+* **The McKendree cylinder's level count dominates everything.** At 460 km the 0.8 g line is 92 km in:
+
+  | ceiling | levels | floor area | residents at the density curve |
+  |---|---:|---:|---:|
+  | 1 km | 93 | 2.21×10⁹ km² (4.3 Earths) | 2,218 B |
+  | 2 km | 47 | 1.11×10⁹ km² | 1,115 B |
+  | 5 km | 19 | 4.43×10⁸ km² | 249 B |
+  | unstacked | 1 | 1.33×10⁷ km² | 14 B |
+
+  A 1 km ceiling would put a quarter of the entire civilisation inside one object. The authored fleet
+  uses the 5 km ceiling, stacked and single-level in a 3:4 mix, which is also what the type's own
+  50/50 stacking argument would produce.
+
+### What limits the fleet
+
+* **Not material, once you look past the inner system.** Summing every Mining Remains body in the
+  catalogue — 177,757 of them, the only material in this model that was ever *exported*, since every
+  ordinary habitat is built from its own host's mass — gives 73,495 Tt of rubble, 9,140 Tt of carbon
+  and 7,547 Tt of water. Against that the fleet is bounded at a few dozen, and the binding term is
+  volatiles rather than carbon or bulk, because a McKendree's air demand is set by its enclosed volume
+  (and is therefore *independent of deck spacing* — more decks each hold a thinner column).
+* But that pool is **0.006% of the carbon in the catalogue**, and essentially 0% of the outer system:
+  the catalogued Kuiper and Scattered Disk bodies alone hold 144 million Tt of carbon and 121 million
+  Tt of water, which is ~180,000 Galileo-class cylinders. Mass concentrates in the largest bodies, and
+  those *are* catalogued, so this conclusion needs no debiasing — which matters, because this document
+  deliberately declines to debias the outer system at all.
+* So the Mining Remains total measures **how much mining has happened**, not how much material exists,
+  and it is not the constraint. The real one is demographic: what share of the civilisation should live
+  in megastructures. The fleet is sized to **~9%** — comparable to the gas giants' 12.6%, well under
+  the main belt's 68% — which costs 4,249 Tt of carbon, 46% of what has already been mined.
+* The dial is the number of *stacked* McKendrees. Each is ~248 B residents, 2.3% of the map on its own;
+  Bishop rings are 3–32 B and are effectively landmarks. Doubling the rings barely moves the total,
+  while a fourth stacked cylinder adds a full 2%.
+* Megastructure atmospheres being Kuiper-sourced is a worldbuilding consequence worth noting: the
+  census currently has only 1.3% of KBOs mined against 15.4% in the belt, so the supply chain implied
+  here is not yet visible in the distribution.
+
 ### Worked algorithm: Robinson Terrarium
 
 * Deliberately breaks from the other rotating types' fixed-1 g assumption, to keep it mechanically distinct: instead of solving for a max radius at a fixed gravity, this fixes the radius (whatever the source asteroid is) and solves for the max gravity it can sustain — so **bigger asteroids get progressively lower cavity gravity** rather than plateauing at a fixed size.
@@ -334,6 +393,28 @@ which is the sphere's full capacity only when mass, not heat, is the binding con
   * Everything here is linear in pressure, so a 0.5 atm high-oxygen mix (Skylab ran 0.34 atm) would
     halve the wall and double the crossover radius. A plausible design choice for exactly this
     reason, and the single biggest lever on how large a weightless sphere can get.
+* **The atmosphere itself**, which the pressure-wall work above walked straight past. The wall was
+  modelled; the *gas it contains* was not, and this type was the only one not paying for it.
+  * Every other pressurised habitat already buys its air, through the `ρ·h` term `internalLoadKgPerM2`
+    charges on each floor — and exactly, not approximately: a floor every `h` metres over area `A`
+    encloses `A·h` and is charged `A·ρ·h`, so a cylinder or a dumbbell pays `ρ · volume`. The sphere
+    has no floors, so it paid nothing.
+  * `air = (4/3)πr³·ρ`, i.e. `ρr/3` per m² of shell. Against the flat 10 t/m² shielding it crosses
+    over at **`r = 3S/ρ` = 25 km** — and note what that expression does *not* contain: `r_max`. Unlike
+    every other ceiling in this document, **the air crossover is completely independent of the
+    structural material.** No exotic material moves it.
+  * It therefore beats the pressure wall comfortably at fiber tier — the two are at a fixed ratio of
+    `0.4 · 2·g₀·r_max / (factor·P)`, **18× in the air's favour**, both being `r³` terms — while at
+    metal tier, whose `r_max` is 46× smaller and whose wall is correspondingly thicker, the wall still
+    wins at 0.4×. Both `Atmosphere mass` and `Pressure wall` remain reachable limiting factors, one
+    per tier.
+  * Effect: the type falls from 9.97 T to **6.32 T** and the whole map from 12.14 T to **8.48 T**;
+    mean sphere radius 5.88 km → 4.86 km. The tail is what moves — objects holding a billion residents
+    or more drop from 1,130 to **207** — because this is an `r³` cost against an `r³` population.
+  * `Atmosphere mass` does not actually fire anywhere on the current map: no procedural sphere reaches
+    25 km, so all of them are still bound by room-per-resident (77.9%), heat rejection (20.1%) or host
+    mass (1.9%). It is reachable, and it is what will bind an authored megasphere — which is precisely
+    the case where the material ceiling has stopped mattering and this one hasn't.
 * Solar heating (the other factor flagged above) eats into the radiating budget before waste heat gets a share, shrinking the crossover further. Averaging absorbed sunlight (reflective coating, α ≈ 0.2) over the whole sphere:
   * Main belt (~2.7 AU): solar only adds ~9 W/m² — crossover barely moves, ~220 m.
   * NEO (~1 AU): solar adds ~68 W/m², a real bite out of the ~376 W/m² budget — crossover shrinks to **~185 m**.

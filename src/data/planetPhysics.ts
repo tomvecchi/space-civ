@@ -39,3 +39,43 @@ export const PLANET_OBLATENESS: Record<string, { j2: number; referenceRadiusKm: 
   uranus: { j2: 3.343e-3, referenceRadiusKm: 25559 },
   neptune: { j2: 3.411e-3, referenceRadiusKm: 24764 },
 };
+
+/**
+ * Sidereal rotation period, seconds — the *star*-relative day, not the solar one.
+ *
+ * This is what a synchronous orbit matches: a body is stationary over a fixed point on the surface
+ * when its orbital period equals one rotation relative to the fixed stars. Using the solar day
+ * instead would put an Earth ring 115 km out of position and leave it drifting a degree a day.
+ */
+export const PLANET_SIDEREAL_DAY_S: Record<string, number> = {
+  mercury: 5_067_031.68,
+  // Retrograde, hence the sign; a synchronous orbit only needs the magnitude.
+  venus: -20_996_798.4,
+  earth: 86_164.0905,
+  mars: 88_642.663,
+  jupiter: 35_730,
+  saturn: 38_362,
+  uranus: -62_064,
+  neptune: 57_996,
+};
+
+/**
+ * Each planet's north pole, as right ascension and declination in the J2000 equatorial frame — the
+ * IAU working-group values.
+ *
+ * Needed because an equatorial orbit is only defined relative to the planet's own equator, and this
+ * app stores every element set in the *ecliptic* frame. The pole is the plane's normal, so converting
+ * one to the other is `equatorialToEcliptic` of the pole's unit vector and then reading off (i, Ω) —
+ * see the `synchronous` orbit kind. Earth's pole is the frame's own axis by construction, which is
+ * why it comes out at exactly the 23.44° obliquity.
+ */
+export const PLANET_POLE_J2000_DEG: Record<string, { rightAscensionDeg: number; declinationDeg: number }> = {
+  mercury: { rightAscensionDeg: 281.0103, declinationDeg: 61.4155 },
+  venus: { rightAscensionDeg: 272.76, declinationDeg: 67.16 },
+  earth: { rightAscensionDeg: 0, declinationDeg: 90 },
+  mars: { rightAscensionDeg: 317.681, declinationDeg: 52.887 },
+  jupiter: { rightAscensionDeg: 268.057, declinationDeg: 64.495 },
+  saturn: { rightAscensionDeg: 40.589, declinationDeg: 83.537 },
+  uranus: { rightAscensionDeg: 257.311, declinationDeg: -15.175 },
+  neptune: { rightAscensionDeg: 299.36, declinationDeg: 43.46 },
+};

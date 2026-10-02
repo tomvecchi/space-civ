@@ -128,6 +128,135 @@ Two setting-level decisions that the rest of this list depends on:
 
 ### Zero-g
 
+### Synthetic swarms and rings
+
+Hand-authored, non-catalogue bodies: the Lagrange swarms, the orbital rings, the cyclers and the
+industrial constellations. **5,711 objects holding 95 B residents, 0.8% of the population** — scaled
+up from an earlier 0.03%, which had cis-lunar space holding 100 M people against Earth's 31 B and was
+not a plausible civilisation.
+
+The scaling went mostly into *size* rather than count, because population per object is what the
+density curve actually rations: an O'Neill pair at 3.2 km holds 1 M, at 26 km it holds 35 M, and at
+40 km — near the fiber-tier ceiling of 45.3 km — it holds 80 M. The swarms now run large habitats.
+
+* **Earth-Moon L4/L5** — 800 each. 8 km tori, 26 km O'Neill pairs, 4 km Bernal spheres. 13.4 B each.
+* **Sun-Earth L4/L5** — 800 each, and the largest of anything that isn't a megastructure: 12 km tori,
+  40 km O'Neill pairs, 6 km Bernals. 30 B each. Free space with no Moon to crowd them.
+* **Sun-Mars L4/L5** — 300 each, the one swarm spanning both families: tori, Bernals and weightless
+  spheres together. 0.75 B each.
+* **Geosynchronous rings** — 700 around Earth, 300 around Mars, evenly spaced all the way round.
+  These are the one orbit kind with no free parameters: a synchronous orbit has exactly one radius
+  (`∛(GM·T²/4π²)` against the *sidereal* day — 42,164 km at Earth, 20,428 km at Mars) and it must lie
+  in the parent's **equator**, which is 23.44° to the ecliptic at Earth and 26.72° at Mars. Both are
+  derived from PLANET_SIDEREAL_DAY_S and PLANET_POLE_J2000_DEG rather than stated, so an author cannot
+  contradict the definition. 6.0 B and 0.8 B.
+* **Venus L4/L5 datacenters** and the **sun-synchronous datacenter ring** hold no residents at all.
+* **Aldrin cyclers** are left deliberately tiny — 4 each, a few thousand people. They are transports,
+  and their orbit encodes the Earth–Mars synodic period exactly (a = 1.65823 AU), so they are the one
+  entry not to rescale.
+
+### Megastructures
+
+Far-future, exotic-material, **hand-authored only** — no asteroid can ever be assigned one (see
+`SYNTHETIC_ONLY_TYPES`). They assume carbon nanotube or graphene rather than the carbon/basalt fibre
+and Fe-Ni every other type is built from: `r_max` goes from 90.6 km to **2,352 km** (CNT, 30 GPa
+allowable at 1300 kg/m³) or **3,012 km** (graphene, 65 GPa at 2200), so `R_useful` — the largest
+radius worth building, `r_max/2` — reaches 1,176 km and 1,506 km. Those are measured materials at the
+same safety factor of 2 the other tiers use, not speculation, which is why the range stops there.
+
+Worth noting that both canonical published designs land just *inside* that ceiling with no tuning on
+either side: a 1,000 km Bishop ring is 85% of CNT's `R_useful`, a 460 km McKendree cylinder 39%.
+
+**The fleet as placed: 37 objects, 15.5% of all residents.** 24 Bishop rings at Sun-Earth L4/L5 (20
+flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
+4 single-level). Sized against the material the setting has actually mined: see
+[sizing.md](sizing.md)'s "What limits the fleet".
+
+* Bishop ring
+  * Source: Forward, *Indistinguishable From Magic* — an open ring, 1,000 km in radius and 500 km
+    wide, spinning for 1 g at the rim. 33.4 minutes per revolution.
+  * **No roof and no shielding**, which is the whole design. A full 1-atm column is `P/g₀` =
+    10,329 kg/m², within 3% of the 10 t/m² of regolith every other type buys — so *the atmosphere is
+    the radiation shield*, and the mass that would have been dead rock is breathable air instead. The
+    ring's floor carries that full column rather than a sealed level's `ρ·h`; [sizing.md](sizing.md)
+    already named this case before there was a type to use it.
+  * Consequently cheaper than the smaller McKendree: 72.8 Tt against 133.9 Tt for a single-level one.
+  * Habitable area `2πR·0.5R = πR²` = 3.14 million km², about 0.6% of Earth's surface. Single, not
+    paired — an open ring has no counter-rotating twin in the settings this is drawn from.
+  * ~~Does not stack: there is no hull to hang an inner floor from.~~ **Amended: it stacks exactly as
+    a Kalpana does.** The outermost deck sits at 1 g and the rest run inward from it to the 0.8 g line.
+    Inward is *toward the axis*, so each deck is at lower gravity than the one outside it — and the
+    innermost layer, the one under the open sky, is the ring's visible **surface, at 0.8 g rather
+    than 1 g**.
+    * Which way round the stack runs is a mass argument, not a detail. The open surface carries a full
+      atmospheric column, 8.6× what a sealed deck carries, and `ringStructuralMassKgPerM2` charges a
+      floor by `r²/(r_max·R − r²)` — so putting the heaviest floor at the *smallest* radius is the
+      cheap arrangement. Hanging sealed decks inward of a 1 g open surface, with the sky on the
+      outside, would put the heavy floor exactly where structure costs most.
+    * Deck height is drawn over **2–8 km**. The 8 km top is the atmospheric scale height: a sealed
+      deck taller than ~8.6 km cannot hold more air than the open surface already carries, so a
+      deeper one would mean nothing (see `internalLoadKgPerM2`'s clamp).
+    * A stacked ring is therefore substantial: 26 decks at the 8 km ceiling, 34 at 6 km, and up to 101
+      at 2 km — 59 B to 287 B residents against a flat ring's 3.1 B. The fleet authors only the two
+      shallowest-stack ceilings, so a stacked ring stays comparable to a single-level McKendree.
+    * **Only the innermost layer is sunlit.** Everything outward of it is sealed deck and has to be
+      lit, so the ring is the one type that is neither all-sunlit nor all-dark: it states its own
+      `sunlitAreaM2` and the rest is charged (a 34-deck ring spends 31% of its energy on lighting; a
+      flat one, none).
+
+* Virga sphere
+  * Source: Karl Schroeder's *Virga* books — a nanotube balloon 5,000 km across, full of breathable
+    air at no gravity, lit from inside by its own fusion suns. Mechanically it is a Millennial Sphere
+    scaled up and built of nanotube, so it shares that geometry exactly.
+  * **The pressure wall is not what limits it, and that is the surprising part.** The wall crossover
+    for nanotube is at 11,898 km of radius; the *air* crossover — where the atmosphere outweighs the
+    shielding — is at 25 km, and contains no material term at all. A 2,500 km sphere is 100× past the
+    air crossover and only a fifth of the way to the wall's. Its wall is 0.21× its shielding; its air
+    is **100×**. Any sphere worth the name is limited by what it costs to fill, never by its skin.
+  * Hence 78,540 Tt of atmosphere each — more than every Mining Remains body in the catalogue put
+    together, which is why they are sited at 40 AU, out where the ice is. The cold sky helps too: the
+    radiating capacity that caps a zero-g population is 5.4× better at 40 AU than at 1 AU.
+  * 234 B residents each, thermally limited and settled far below that ceiling (occupancy 0.04 at this
+    size), so the limiting factor reads *Room per resident* — it is a decision, not a constraint.
+
+* Moon brain
+  * A moon rebuilt as a computer. The concept is Bradbury's (Jupiter brains, Matrioshka brains) and the
+    physics is Sandberg's *Physics of Information Processing Superobjects*; what those agree on is not
+    a canonical radius but the two things that bound one, so the size is taken from the name: **Luna's
+    radius, 1,737 km.** At the chosen density that is 6.6×10²² kg, within 10% of Luna's real mass.
+  * **Heat is the first bound.** A computer turns all its input into heat, so throughput is capped by
+    the skin, not the volume — the interior is structure and coolant, which is why nobody proposes a
+    solid planet-sized computer. At 500 K the skin radiates 3,189 W/m² against a habitat's 376, giving
+    **121 PW**. Hotter wins twice: radiated power goes as `T⁴` and Landauer's cost per bit as `T`, so
+    useful computation scales as `T³`.
+  * **Latency is the second.** 3,475 km across is 11.6 ms for light, so no thought spans the whole
+    object quickly. This is the argument against going much larger, and it is independent of the heat.
+  * **Sited close in, and the distance is derived rather than chosen.** Sunlight intercepted by the
+    cross-section equals power radiated by the whole surface at `d = √(S/4εσT⁴)` — the radius cancels,
+    leaving 0.327 AU at 500 K. Inside that a brain has surplus light; outside it cannot gather enough.
+    They sit at 0.3 AU, just inside the line.
+  * **Not a habitat**: industrial vocation, no residents, the same call `solarDatacenter` makes. What
+    lives in one is not modelled beyond the power it draws.
+  * Worth noting the material scale: each is a moon's worth of mass, ~900× the *entire* Mining Remains
+    pool. These are converted bodies, not structures assembled from rubble, and the mining economy that
+    sizes every other megastructure is simply irrelevant to them.
+
+* McKendree cylinder
+  * Source: McKendree — an O'Neill taken to the scale nanotube allows. 460 km radius, 4,600 km long,
+    so `L = 10R`: lateral area `20πR²`, half habitable land and half shielded hull, plus `2πR²` of
+    endcaps. 22.7 minutes per revolution.
+  * **Paired**, like the O'Neill, for the same momentum-cancellation reason.
+  * **Stacks levels, but spaciously** — its ceiling range starts at 1 km, exactly where an ordinary
+    cylinder's most generous end stops, because a structure built at this scale is built for room
+    rather than for floor count. It can stack at all only because it is artificially lit; a
+    window-lit cylinder would shade each floor with the one outside it, which is precisely why the
+    classic O'Neill cannot.
+  * The level count is the single biggest lever on this civilisation's demographics. At 460 km the
+    0.8 g line sits 92 km in, so a 1 km ceiling fits **93 floors** — 2.2 billion km², over four
+    Earth surfaces, and **2.2 trillion residents in one object**, a quarter of the whole map. At the
+    5 km ceiling actually authored it is 19 floors and 249 billion; unstacked, 13 million km² and
+    7 billion. All three are legitimate builds, and the two authored instances show two of them.
+
 * Millennial sphere
   * Source: *The Millennial Project* by Marshall Savage
   * This is a spherical, zero-gravity habitat, i.e. no rotation.
@@ -141,6 +270,16 @@ Two setting-level decisions that the rest of this list depends on:
       It is also the obvious safety argument — one puncture shouldn't empty a 500 km sphere.
       See [sizing.md](sizing.md).
   * We assume a density of 10 kg/m3 aside from shielding- this represents the mass of internal equipment, zero-g buildings, and so on.
+    * **Not implemented, and worth a decision.** What *is* now charged is the atmosphere alone, at
+      1.2 kg/m³ (`millennialSphereAirMassKg`) — the term every floored habitat already paid through
+      its decks and this one didn't. That crosses over the 10 t/m² shielding at `3S/ρ` = **25 km**.
+    * At the 10 kg/m³ this line asks for, the crossover is at **3 km** instead, which is *below* the
+      current mean sphere radius of 4.86 km — so essentially every sphere on the map would become
+      contents-limited and the type's population would fall much further than the 37% the air term
+      cost it. That is a large enough swing to be a deliberate choice rather than a correction.
+    * Note the crossover `3S/ρ` contains no material term at all. Unlike every other ceiling in this
+      project, **no exotic material moves it** — which makes it the binding constraint on any
+      far-future megasphere, where `r_max` has stopped mattering.
   * Population density is set as 1,000 m3 per resident. However, at larger sizes, the limiting factor is actually thermal radiation- if the population is too large, then they will not be able to radiate all their waste heat from the sphere’s surface area. So the population is set by either the 1,000 m3 volume limit, or whatever the maximum population is before the sphere reaches a thermal equilibrium above room temperature. (This means larger spheres are less volume-efficient.)
   * I’ve seen estimates from 1-10 kW per person for a space colony, going to pick a reasonable compromise of 5 kW
   * Also, the waste heat needs to account for solar radiation. Close to the sun, the equilibrium temperature just from sunlight might actually be above room temp- requiring a Saturn-like equatorial radiator ring to shed the excess.

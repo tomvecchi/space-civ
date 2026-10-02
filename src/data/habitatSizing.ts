@@ -2,7 +2,10 @@ import type { AsteroidComposition } from './asteroidComposition';
 import { G0, maxSpinRadiusM, maxUsefulSpinRadiusM, STRUCTURAL_MATERIAL } from './asteroidComposition';
 import {
   AMBIENT_LIGHTING_W_PER_M2,
+  CABIN_AIR_DENSITY_KG_PER_M3,
   CAVE_USABLE_VOID_FRACTION,
+  COMPUTRONIUM_DENSITY_KG_M3,
+  COMPUTRONIUM_TEMPERATURE_K,
   comfortSpinRadiusM,
   DUMBBELL_FLOOR_SPACING_M,
   HABITAT_ATMOSPHERIC_PRESSURE_PA,
@@ -12,6 +15,8 @@ import {
   DECK_SPACING_MAX_M,
   DECK_SPACING_MIN_M,
   DEFAULT_CEILING_HEIGHT_M,
+  FLOOR_FIXED_LOAD_KG_PER_M2,
+  FULL_AIR_COLUMN_KG_PER_M2,
   internalLoadKgPerM2,
   MULTI_LEVEL_PROBABILITY,
   ROTATING_DENSITY_AREA_EXPONENT,
@@ -220,6 +225,29 @@ export function zeroGThermalLoad(identity: string, radiatingAreaM2: number): num
   return Math.min(load, ZEROG_THERMAL_LOAD_MAX);
 }
 
+/**
+ * What a computronium skin radiates per m² at temperature `T` — `εσT⁴`, the whole of what caps a Moon
+ * Brain's throughput. Shares HABITAT_EMISSIVITY with the habitats: it is the same kind of surface,
+ * just held several hundred kelvin hotter (see COMPUTRONIUM_TEMPERATURE_K).
+ */
+export function computroniumFluxWPerM2(temperatureK: number): number {
+  return HABITAT_EMISSIVITY * STEFAN_BOLTZMANN * temperatureK ** 4;
+}
+
+/**
+ * How far from the Sun a Moon Brain breaks even: where the sunlight its cross-section intercepts
+ * equals the power its whole surface can radiate. `πR²·S/d² = 4πR²·εσT⁴`, so the radius cancels and
+ *
+ *     d = √(S / 4εσT⁴)
+ *
+ * — 0.33 AU at 500 K, and a property of the temperature alone. Inside it a brain has surplus light and
+ * is limited only by its own radiators; outside, it cannot gather enough to run flat out. This is the
+ * derivation behind siting them close in.
+ */
+export function computroniumSolarBalanceAU(temperatureK: number): number {
+  return Math.sqrt(SOLAR_CONSTANT_W_M2 / (4 * computroniumFluxWPerM2(temperatureK)));
+}
+
 /** Spin radius a geometry's shielding budget can afford on this host: `R_mass = √(shielding_mass / (10 t/m² · k_shielded · hulls))`. */
 export function massBudgetSpinRadiusM(shieldingMassKg: number, shieldedCoefficient: number, hullCount: number): number {
   return Math.sqrt(shieldingMassKg / (SHIELDING_KG_PER_M2 * shieldedCoefficient * hullCount));
@@ -303,6 +331,16 @@ function floorsOf(
   ];
 }
 
+/**
+ * Area of the one floor an unroofed geometry has under the open sky — its innermost, which is the
+ * *last* `floorsOf` returns. Exported because the authored-record validator has to agree with the
+ * sizing pass about which floor that is.
+ */
+export function openSurfaceAreaM2(geometry: RotatingGeometry, spinRadiusM: number, plan: DeckPlan): number {
+  const floors = floorsOf(geometry, spinRadiusM, plan);
+  return floors[floors.length - 1].areaM2;
+}
+
 /** Total floor area of one hull: the 1 g surface plus every stacked level. */
 export function rotatingFloorAreaM2(geometry: RotatingGeometry, spinRadiusM: number, plan: DeckPlan): number {
   return floorsOf(geometry, spinRadiusM, plan).reduce((total, floor) => total + floor.areaM2, 0);
@@ -366,8 +404,9 @@ export function deckPlanFor(identity: string, type: HabitatType): DeckPlan {
   if (!isRotatingGeometryType(type) || !ROTATING_GEOMETRY[type].multiDeck) return UNSTACKED_DECK_PLAN;
   const random = seededRandom(identity, 'habitatLevels');
   const stacked = random() < MULTI_LEVEL_PROBABILITY;
-  const logMin = Math.log(DECK_SPACING_MIN_M);
-  const logMax = Math.log(DECK_SPACING_MAX_M);
+  const [minM, maxM] = ROTATING_GEOMETRY[type].ceilingRangeM ?? [DECK_SPACING_MIN_M, DECK_SPACING_MAX_M];
+  const logMin = Math.log(minM);
+  const logMax = Math.log(maxM);
   const ceilingHeightM = Math.round(Math.exp(logMin + random() * (logMax - logMin)) / 10) * 10;
   return { ceilingHeightM, stacked };
 }
@@ -422,14 +461,27 @@ export function rotatingMassBreakdownKg(
 ): RotatingMassBreakdown {
   const shieldedAreaM2 = geometry.shieldedCoefficient * spinRadiusM ** 2;
   const shieldingKg = shieldedAreaM2 * SHIELDING_KG_PER_M2;
-  const floorLoadKgPerM2 = internalLoadKgPerM2(plan.ceilingHeightM);
+  // An unroofed ring has no pressure drop to take, so its 1 g floor holds the whole atmosphere up
+  // rather than one sealed level's worth — and that column is its radiation shield, which is why its
+  // `shieldedCoefficient` is zero and the term above vanishes. See RotatingGeometry.openToSpace.
+  const openLoadKgPerM2 = FLOOR_FIXED_LOAD_KG_PER_M2 + FULL_AIR_COLUMN_KG_PER_M2;
+  const sealedLoadKgPerM2 = internalLoadKgPerM2(plan.ceilingHeightM);
   let internalKg = 0;
   let structuralKg =
     shieldedAreaM2 * ringStructuralMassKgPerM2(SHIELDING_KG_PER_M2, spinRadiusM, spinRadiusM, maxRadiusM);
-  for (const floor of floorsOf(geometry, spinRadiusM, plan)) {
-    internalKg += floor.areaM2 * floorLoadKgPerM2;
+  const floors = floorsOf(geometry, spinRadiusM, plan);
+  // `floorsOf` runs outward-in: the 1 g deck first, then each one inward of it. On an open ring the
+  // *last* of them is the visible surface under the sky, and it alone carries a full atmospheric
+  // column; everything outward of it is a sealed deck with its own roof and its own ρ·h. Charging the
+  // column on all of them would bill every deck for a whole sky, and charging it on the outermost
+  // would put the heaviest floor where structure costs most (see RotatingGeometry.openToSpace).
+  const openIndex = geometry.openToSpace === true ? floors.length - 1 : -1;
+  for (let index = 0; index < floors.length; index++) {
+    const floor = floors[index];
+    const loadKgPerM2 = index === openIndex ? openLoadKgPerM2 : sealedLoadKgPerM2;
+    internalKg += floor.areaM2 * loadKgPerM2;
     structuralKg +=
-      floor.areaM2 * ringStructuralMassKgPerM2(floorLoadKgPerM2, floor.radiusM, spinRadiusM, maxRadiusM);
+      floor.areaM2 * ringStructuralMassKgPerM2(loadKgPerM2, floor.radiusM, spinRadiusM, maxRadiusM);
   }
   return { shieldingKg, internalKg, structuralKg, totalKg: shieldingKg + internalKg + structuralKg };
 }
@@ -570,9 +622,31 @@ export function pressureWallKgPerM2(radiusM: number, maxRadiusM: number): number
   return (MILLENNIAL_COMPARTMENT_WALL_FACTOR * HABITAT_ATMOSPHERIC_PRESSURE_PA * radiusM) / (2 * G0 * maxRadiusM);
 }
 
-/** Shielding plus pressure wall for a sphere of this radius, kg. Rises as r² then r³, so it is monotonic and the solve can bisect it. */
+/**
+ * The air inside a weightless sphere, kg — `V·ρ`, and the term this model used to leave out.
+ *
+ * Every other pressurised habitat already buys its atmosphere, through `internalLoadKgPerM2`'s
+ * `ρ·h` term charged on each floor. That accounting is exact rather than approximate: a floor every
+ * `h` metres over area `A` encloses `A·h` of volume and is charged `A·ρ·h`, so a cylinder or a
+ * dumbbell pays `ρ · volume` — precisely this. The sphere had no floors, so it paid nothing, and was
+ * the one type getting its atmosphere free.
+ *
+ * It matters more than the pressure wall it sits beside, and much earlier. Both scale as `r³`, at a
+ * fixed ratio of `0.4 · 2·g₀·r_max / (factor·P)` — **18× in the air's favour at fiber tier**, though
+ * only 0.4× at metal tier, whose thick wall really does dominate. Against the flat 10 t/m² shielding
+ * the air wins at `r = 3·S/ρ`, which is **25 km**: two orders of magnitude inside the 458 km where
+ * the wall overtakes it (see MILLENNIAL_COMPARTMENT_WALL_FACTOR).
+ */
+export function millennialSphereAirMassKg(radiusM: number): number {
+  return (4 / 3) * Math.PI * radiusM ** 3 * CABIN_AIR_DENSITY_KG_PER_M3;
+}
+
+/** Shielding, pressure wall and enclosed air for a sphere of this radius, kg. Rises as r² then r³, so it is monotonic and the solve can bisect it. */
 export function millennialSphereMassKg(radiusM: number, maxRadiusM: number): number {
-  return 4 * Math.PI * radiusM ** 2 * (SHIELDING_KG_PER_M2 + pressureWallKgPerM2(radiusM, maxRadiusM));
+  return (
+    4 * Math.PI * radiusM ** 2 * (SHIELDING_KG_PER_M2 + pressureWallKgPerM2(radiusM, maxRadiusM)) +
+    millennialSphereAirMassKg(radiusM)
+  );
 }
 
 /**
@@ -711,17 +785,31 @@ function terrariumGravityLimits(composition: AsteroidComposition): { material: n
  * Lighting load for a habitat's floor, W. Zero for a sunlit design — its mirrors are free — and for
  * the weightless types, which have no floor to light (see HabitatDesign.habitableAreaM2).
  */
-export function habitatLightingW(type: HabitatType, habitableAreaM2: number | undefined): number {
-  if (HABITAT_SUNLIT[type] !== false || habitableAreaM2 === undefined) return 0;
-  return habitableAreaM2 * AMBIENT_LIGHTING_W_PER_M2;
+export function habitatLightingW(
+  type: HabitatType,
+  habitableAreaM2: number | undefined,
+  sunlitAreaM2?: number,
+): number {
+  if (habitableAreaM2 === undefined) return 0;
+  // Lighting is charged on the floor the sun doesn't reach. `HABITAT_SUNLIT` answers that for a type
+  // whose floors are all alike — all of them lit, or none. An open ring is the one type where it is
+  // neither: its 1 g floor is under the sky and its sub-decks are windowless basements, so it states
+  // its own sunlit area and the rest is billed (see RotatingDesign.sunlitAreaM2).
+  const sunlit = sunlitAreaM2 ?? (HABITAT_SUNLIT[type] !== false ? habitableAreaM2 : 0);
+  return Math.max(0, habitableAreaM2 - sunlit) * AMBIENT_LIGHTING_W_PER_M2;
 }
 
 /**
  * Everything the habitat draws: its residents' own per-capita share, plus the ambient lighting its
  * floor needs whether or not anyone is standing on it.
  */
-export function habitatPowerW(type: HabitatType, population: number, habitableAreaM2: number | undefined): number {
-  return population * POWER_PER_RESIDENT_W + habitatLightingW(type, habitableAreaM2);
+export function habitatPowerW(
+  type: HabitatType,
+  population: number,
+  habitableAreaM2: number | undefined,
+  sunlitAreaM2?: number,
+): number {
+  return population * POWER_PER_RESIDENT_W + habitatLightingW(type, habitableAreaM2, sunlitAreaM2);
 }
 
 /**
@@ -776,6 +864,10 @@ export function habitatDesign(
         // stack all sit at DEFAULT_CEILING_HEIGHT_M, and a row reading "1 km" on every single torus,
         // sphere, disk and O'Neill is a fact about the catalogue rather than about the habitat.
         ...(geometry.multiDeck === true ? { ceilingHeightM: plan.ceilingHeightM } : {}),
+        // The innermost floor is the one under the sky; everything outward of it is sealed deck.
+        ...(geometry.openToSpace === true
+          ? { sunlitAreaM2: openSurfaceAreaM2(geometry, radiusM, plan) * hullCount }
+          : {}),
         // Set whenever stacking was on the table, including when this habitat turned it down: for a
         // type that could have stacked, one floor is a choice worth showing (see
         // MULTI_LEVEL_PROBABILITY). Too small for any level to fit and there was no choice to make,
@@ -862,6 +954,11 @@ export function habitatDesign(
       };
     }
 
+    // A Virga sphere is a Millennial Sphere scaled up and built of nanotube: identical physics, so it
+    // shares the case. It is authored-only (SYNTHETIC_ONLY_TYPES), so this path is never how one comes
+    // into being — it is here because the switch must be exhaustive, and because sizing one from a host
+    // should give the right answer if anything ever asks.
+    case 'virgaSphere':
     case 'millennialSphere': {
       const maxRadiusM = maxSpinRadiusM(composition.tier);
       const radiusM = millennialSphereRadiusM(composition.shieldingMassKg, maxRadiusM);
@@ -869,12 +966,20 @@ export function habitatDesign(
       const shellAreaM2 = 4 * Math.PI * radiusM ** 2;
       const shieldingKg = shellAreaM2 * SHIELDING_KG_PER_M2;
       const wallKg = shellAreaM2 * pressureWallKgPerM2(radiusM, maxRadiusM);
+      const airKg = millennialSphereAirMassKg(radiusM);
       const thermalLoad = zeroGThermalLoad(identity, shellAreaM2);
       const { population, limitedBy } = zeroGPopulation(volumeM3, shellAreaM2, distanceAU, thermalLoad);
-      // Past r = 1.936*r_max/factor the wall outweighs the shielding it sits inside, and the host is
-      // buying pressure vessel rather than habitat — the zero-g echo of the rotating types'
+      // Whichever of the three the host is really spending its mass on. Both r³ terms eventually
+      // overtake the r² shielding, and which one gets there first is a fact about the material: a
+      // fiber-tier sphere is beaten by its own air at 25 km, while metal-tier's r_max is 46× smaller
+      // so its much thicker wall dominates instead. These are the zero-g echo of the rotating types'
       // structure-vs-shielding crossover.
-      const massLimit: LimitingFactor = wallKg > shieldingKg ? 'pressureWall' : 'hostShieldingMass';
+      const massLimit: LimitingFactor =
+        airKg > shieldingKg && airKg > wallKg
+          ? 'atmosphereMass'
+          : wallKg > shieldingKg
+            ? 'pressureWall'
+            : 'hostShieldingMass';
 
       return {
         type,
@@ -889,6 +994,7 @@ export function habitatDesign(
           populationLimitedBy: limitedBy,
           shieldingMassKg: shieldingKg,
           pressureWallMassKg: wallKg,
+          airMassKg: airKg,
         },
       };
     }
@@ -992,6 +1098,26 @@ export function habitatDesign(
           ...(metalKg > 0 ? { metalYieldKg: metalKg } : {}),
           ...(waterKg > 0 ? { waterYieldKg: waterKg } : {}),
           extractionFraction: progress,
+        },
+      };
+    }
+
+    case 'moonBrain': {
+      // Surface-limited, so the radius follows from the mass available and the rest follows from the
+      // radius. Authored-only in practice (no asteroid is a moon), but a real derivation rather than a
+      // stub, for the same reason the Virga case above shares the sphere's.
+      const radiusM = (((3 * composition.massKg) / (4 * Math.PI * COMPUTRONIUM_DENSITY_KG_M3)) ** (1 / 3));
+      const surfaceAreaM2 = 4 * Math.PI * radiusM ** 2;
+      return {
+        type,
+        limitingFactor: 'heatRejection',
+        geometry: {
+          kind: 'computronium',
+          radiusM,
+          surfaceAreaM2,
+          operatingTemperatureK: COMPUTRONIUM_TEMPERATURE_K,
+          powerW: surfaceAreaM2 * computroniumFluxWPerM2(COMPUTRONIUM_TEMPERATURE_K),
+          massKg: (4 / 3) * Math.PI * radiusM ** 3 * COMPUTRONIUM_DENSITY_KG_M3,
         },
       };
     }

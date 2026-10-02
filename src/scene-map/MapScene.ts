@@ -174,6 +174,7 @@ export class MapScene {
       // PlanetMarkers' class comment), so they need their own pass over the same filter state — and
       // only that pass, since the count readout is about the catalog, not these few thousand.
       this.planetMarkers.applySyntheticFilters(state.minorPlanetFilters);
+      this.dropSelectionOfHiddenBodies();
     });
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -346,6 +347,43 @@ export class MapScene {
         break;
     }
   };
+
+  /**
+   * Clears a selection whose body the filter panel has just hidden.
+   *
+   * Making a hidden marker unpickable (see PlanetMarkers.isPickable) only stops *new* selections. An
+   * existing one is worse than it sounds: a selected body draws its orbit and a to-scale sphere (see
+   * handleSelectionChange), so a hidden Bishop ring would go on showing a 1,000 km sphere and a full
+   * orbit ring — the object would still be plainly on the map after being switched off.
+   *
+   * Both kinds the filter panel can hide, by the authoritative test for each: a synthetic body's
+   * marker sprite (`PlanetMarkers.isPickable`) and a minor planet's `filterMask`
+   * (`MinorPlanetField.isVisibleAt`). Minor moons are not filtered at all, so they never qualify.
+   */
+  private dropSelectionOfHiddenBodies(): void {
+    const store = useAppStore.getState();
+    const hidden = (object: InspectableObject | null): boolean => {
+      if (object === null) return false;
+      if (object.kind === 'synthetic') return !this.planetMarkers.isPickable(object.id);
+      const minorPlanetIndex = minorPlanetIndexFromId(object.id);
+      if (minorPlanetIndex !== null && this.minorPlanetField) {
+        return !this.minorPlanetField.isVisibleAt(minorPlanetIndex);
+      }
+      return false;
+    };
+    const { selected, comparison } = store;
+
+    // `select(null)` clears *both* slots, so when only the selected body went away the comparison has
+    // to be promoted rather than thrown out with it — otherwise hiding one end of a transit
+    // measurement silently discards the other, which is still on screen.
+    if (hidden(selected) && comparison !== null && !hidden(comparison)) {
+      store.swapSelection();
+      store.clearComparison();
+      return;
+    }
+    if (hidden(comparison)) store.clearComparison();
+    if (hidden(selected)) store.select(null);
+  }
 
   private handleSelectionChange(selected: InspectableObject | null): void {
     const minorPlanetIndex = selected ? minorPlanetIndexFromId(selected.id) : null;

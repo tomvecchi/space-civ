@@ -15,7 +15,11 @@ export type HabitatType =
   | 'hempsell'
   | 'diskworld'
   | 'robinsonTerrarium'
+  // Rotating megastructures — exotic-material, hand-authored only (see SYNTHETIC_ONLY_TYPES)
+  | 'bishopRing'
+  | 'mckendreeCylinder'
   // Zero-g
+  | 'virgaSphere'
   | 'millennialSphere'
   | 'tentedCraters'
   | 'tentedAsteroid'
@@ -25,6 +29,8 @@ export type HabitatType =
   | 'beamedEnergyComplex'
   | 'miningComplex'
   | 'miningRemains'
+  // A megastructure, but not a habitat: computronium rather than people (see ComputroniumDesign)
+  | 'moonBrain'
   | 'undeveloped';
 
 /**
@@ -45,6 +51,8 @@ export type HabitatFamily = 'rotating' | 'zeroG';
 
 export const HABITAT_FAMILY: Partial<Record<HabitatType, HabitatFamily>> = {
   dumbbell: 'rotating',
+  bishopRing: 'rotating',
+  mckendreeCylinder: 'rotating',
   stanfordTorus: 'rotating',
   bernalSphere: 'rotating',
   oneillClassic: 'rotating',
@@ -52,6 +60,7 @@ export const HABITAT_FAMILY: Partial<Record<HabitatType, HabitatFamily>> = {
   hempsell: 'rotating',
   diskworld: 'rotating',
   robinsonTerrarium: 'rotating',
+  virgaSphere: 'zeroG',
   millennialSphere: 'zeroG',
   tentedCraters: 'zeroG',
   tentedAsteroid: 'zeroG',
@@ -67,6 +76,9 @@ export const HABITAT_VOCATION: Record<Exclude<HabitatType, 'undeveloped'>, Habit
   hempsell: 'habitat',
   diskworld: 'habitat',
   robinsonTerrarium: 'habitat',
+  bishopRing: 'habitat',
+  mckendreeCylinder: 'habitat',
+  virgaSphere: 'habitat',
   millennialSphere: 'habitat',
   tentedCraters: 'habitat',
   tentedAsteroid: 'habitat',
@@ -75,6 +87,9 @@ export const HABITAT_VOCATION: Record<Exclude<HabitatType, 'undeveloped'>, Habit
   beamedEnergyComplex: 'industrial',
   miningComplex: 'mining',
   miningRemains: 'mining',
+  // Industrial rather than a habitat: it is a computer, and the minds in it are not counted as
+  // residents — the same call solarDatacenter already makes for the same reason.
+  moonBrain: 'industrial',
 };
 
 /**
@@ -107,6 +122,14 @@ export const HABITAT_TYPE_ORDER: HabitatType[] = [
   'miningComplex',
   'miningRemains',
   'undeveloped',
+  // Appended, not slotted in with the other rotating types: this array is a wire format (the byte
+  // index in minor-planets-habitats.bin), so inserting anywhere but the end silently reinterprets
+  // every object after the insertion point. Neither of these ever reaches that file — no asteroid can
+  // be assigned one — but the rule holds regardless.
+  'bishopRing',
+  'mckendreeCylinder',
+  'virgaSphere',
+  'moonBrain',
 ];
 
 /** Reverse of HABITAT_TYPE_ORDER — type to its stored byte value. */
@@ -121,10 +144,18 @@ export const HABITAT_TYPE_INDEX: Record<HabitatType, number> = Object.fromEntrie
 export const HABITAT_GROUPS: { label: string; types: HabitatType[] }[] = [
   { label: 'Rotating', types: HABITAT_TYPE_ORDER.filter((type) => HABITAT_FAMILY[type] === 'rotating') },
   { label: 'Zero-g', types: HABITAT_TYPE_ORDER.filter((type) => HABITAT_FAMILY[type] === 'zeroG') },
-  { label: 'Industrial', types: ['solarDatacenter', 'beamedEnergyComplex'] },
-  { label: 'Mining', types: ['miningComplex', 'miningRemains'] },
+  // Derived from the vocation rather than listed, so a new industrial or mining type cannot be added
+  // to the catalogue and silently fall out of the filter panel — which is exactly what `moonBrain`
+  // did while these two were hand-written arrays.
+  { label: 'Industrial', types: HABITAT_TYPE_ORDER.filter((type) => vocationOf(type) === 'industrial') },
+  { label: 'Mining', types: HABITAT_TYPE_ORDER.filter((type) => vocationOf(type) === 'mining') },
   { label: 'Unsettled', types: ['undeveloped'] },
 ];
+
+/** HABITAT_VOCATION, but safe to index with 'undeveloped' — which has no vocation (see that type). */
+function vocationOf(type: HabitatType): HabitatVocation | undefined {
+  return (HABITAT_VOCATION as Partial<Record<HabitatType, HabitatVocation>>)[type];
+}
 
 export const HABITAT_LABEL: Record<HabitatType, string> = {
   dumbbell: 'Dumbbell',
@@ -135,6 +166,10 @@ export const HABITAT_LABEL: Record<HabitatType, string> = {
   hempsell: 'Hempsell cylinder',
   diskworld: 'Diskworld',
   robinsonTerrarium: 'Robinson terrarium',
+  bishopRing: 'Bishop ring',
+  mckendreeCylinder: 'McKendree cylinder',
+  virgaSphere: 'Virga sphere',
+  moonBrain: 'Moon brain',
   millennialSphere: 'Millennial sphere',
   tentedCraters: 'Tented craters',
   tentedAsteroid: 'Tented asteroid',
@@ -156,6 +191,10 @@ export const HABITAT_DESCRIPTION: Record<HabitatType, string> = {
   hempsell: 'Single cylinder under a transparent ceiling',
   diskworld: 'Spinning disk of tiered decks',
   robinsonTerrarium: 'Hollowed and spun-up solid rock',
+  bishopRing: 'Open nanotube ring, roofed by its own sky',
+  mckendreeCylinder: 'Nanotube cylinder, thousands of km long',
+  virgaSphere: 'Weightless air-filled balloon, 5,000 km across',
+  moonBrain: 'A moon rebuilt as a computer',
   millennialSphere: 'Weightless fractal-packed sphere',
   tentedCraters: 'Roofed-over craters, terraformed',
   tentedAsteroid: 'Whole body under a membrane',
@@ -192,6 +231,13 @@ export const HABITAT_SUNLIT: Partial<Record<HabitatType, boolean>> = {
   asteroidCaves: false,
   robinsonTerrarium: false,
   dumbbell: false,
+  // Lit from inside by its own fusion suns, as Candesce lights Virga — the sphere's skin is opaque.
+  virgaSphere: false,
+  // Mirror-lit through an open roof: the defining feature of the type, so no lighting to pay for.
+  bishopRing: true,
+  // Artificially lit, which is *why* it can stack levels at all — see `multiDeck`. A window-lit
+  // cylinder would shade each floor with the one outside it.
+  mckendreeCylinder: false,
 };
 
 /**
@@ -222,6 +268,27 @@ export interface RotatingGeometry {
    * those are, and this is exactly its cylinder-shaped complement.
    */
   multiDeck?: boolean;
+  /**
+   * The ceiling heights this type draws between, m. Defaults to DECK_SPACING_MIN_M–MAX_M, the
+   * 100 m arcology to 1 km landscape range an ordinary cylinder chooses from. Only the
+   * megastructures override it, upward: a Bishop ring or McKendree cylinder is built to be
+   * *spacious*, so its floor of 1 km is an ordinary cylinder's generous ceiling.
+   */
+  ceilingRangeM?: readonly [minM: number, maxM: number];
+  /**
+   * No roof: the habitable surface is open to space, its air held in by rim walls and its own depth
+   * rather than by a sealed hull. Only the Bishop ring.
+   *
+   * Two things follow, and together they are the whole argument for the type:
+   *  - **It carries no shielding.** A full 1-atm column is `P/g₀` = 10,329 kg/m², which is
+   *    SHIELDING_KG_PER_M2's 10 t/m² to within 3% — the atmosphere *is* the radiation shield. So
+   *    `shieldedCoefficient: 0` is the physics rather than a fudge, and the mass that would have been
+   *    dead regolith is breathable volume instead.
+   *  - **Its air term is that full column**, not `ρ·h`. notes/sizing.md already named this case: "an
+   *    open cylinder carrying a full atmospheric column would be 10.3 t/m² instead" of the sealed
+   *    level's 1.2. See `internalLoadKgPerM2` and `rotatingMassBreakdownKg`.
+   */
+  openToSpace?: boolean;
 }
 
 /**
@@ -338,7 +405,14 @@ export const ZEROG_OCCUPANCY_FLOOR = 0.02;
 const PI = Math.PI;
 
 export const ROTATING_GEOMETRY: Record<
-  'stanfordTorus' | 'bernalSphere' | 'oneillClassic' | 'kalpana' | 'hempsell' | 'diskworld',
+  | 'stanfordTorus'
+  | 'bernalSphere'
+  | 'oneillClassic'
+  | 'kalpana'
+  | 'hempsell'
+  | 'diskworld'
+  | 'bishopRing'
+  | 'mckendreeCylinder',
   RotatingGeometry
 > = {
   // Torus surface 4π²Rr with r = 0.1R; habitable deck = 2πR × 0.2R.
@@ -380,7 +454,97 @@ export const ROTATING_GEOMETRY: Record<
   },
   // Solid disk: the full face is habitable, but *both* flat faces need shielding.
   diskworld: { shieldedCoefficient: 2 * PI, habitableCoefficient: PI },
+
+  // --- Megastructures. Exotic materials, authored only (SYNTHETIC_ONLY_TYPES). ---
+
+  // An open ring, R wide by 0.5R across: habitable area 2πR·0.5R = πR². No roof and no shielding —
+  // its own 200 km-deep atmosphere is the shield, at 10,329 kg/m² against regolith's 10,000 (see
+  // openToSpace). Forward's canonical design is 1,000 km in radius, 500 km wide, which is 85% of what
+  // CNT's r_max/2 allows — so the published figure lands just inside this model's own ceiling.
+  //
+  // Unpaired, unlike the McKendree below: an open ring has no counter-rotating twin in the settings
+  // this is drawn from, and nothing to cancel momentum against but itself.
+  bishopRing: {
+    shieldedCoefficient: 0,
+    habitableCoefficient: PI,
+    lengthCoefficient: 0.5,
+    openToSpace: true,
+    // It stacks exactly as a Kalpana does: the outermost deck sits at 1 g and the rest run inward from
+    // it, down to the 0.8 g line. Inward is *toward the axis*, so each deck is at lower gravity than
+    // the one outside it — and the innermost layer, the one under the open sky, is the ring's visible
+    // "surface" at 0.8 g rather than 1 g.
+    //
+    // Which way round that runs is a mass argument, not a detail. The open surface carries a full
+    // atmospheric column, 8.6x what a sealed deck carries, and `ringStructuralMassKgPerM2` charges a
+    // floor by `r²/(r_max·R − r²)` — so putting the heaviest floor at the *smallest* radius is the
+    // cheap arrangement. Hanging sealed decks inward of a 1 g open surface instead would put the
+    // heavy one where structure costs most.
+    //
+    // The ceiling range tops out at the atmospheric scale height rather than the McKendree's 5 km: a
+    // sealed deck taller than ~8.6 km cannot hold more air than the open surface already carries (see
+    // internalLoadKgPerM2's clamp), so 8 km is the deepest that still means anything.
+    multiDeck: true,
+    ceilingRangeM: [2_000, 8_000],
+  },
+
+  // An O'Neill taken to the scale nanotube allows: L = 10R, so lateral area 20πR², half of it
+  // habitable land (10π) and half shielded window-free hull, plus 2πR² of endcaps -> 12π shielded.
+  // McKendree's canonical design is 460 km by 4,600 km, 39% of CNT's r_max/2.
+  //
+  // It stacks, where a classic O'Neill cannot, because it is artificially lit (see HABITAT_SUNLIT) —
+  // there is no radial light path for an inner floor to shade. But it stacks *spaciously*: its
+  // ceiling range starts where an ordinary cylinder's generous end stops, because a structure built
+  // at this scale is built for room, not for floor count.
+  mckendreeCylinder: {
+    shieldedCoefficient: 12 * PI,
+    habitableCoefficient: 10 * PI,
+    lengthCoefficient: 10,
+    alwaysPaired: true,
+    multiDeck: true,
+    ceilingRangeM: [1_000, 5_000],
+  },
 };
+
+/**
+ * The types no asteroid can ever be assigned — they exist only as hand-authored synthetic bodies.
+ *
+ * Enforced in proceduralHabitat's `isEligible`, **not** by omission from BASE_TYPE_WEIGHT: that table
+ * is read as `BASE_TYPE_WEIGHT[type] ?? 1`, so leaving a type out gives it weight *one*, not zero,
+ * and a Bishop ring would become one of the commonest habitats in the belt. Gating is also where this
+ * belongs on principle — proceduralHabitat puts gates before weights precisely so an impossible
+ * combination "falls out with nothing eligible rather than being talked into existence by a weight
+ * table".
+ *
+ * Why they're impossible for a host: both are built from exotic materials no asteroid supplies (see
+ * MaterialTier), and at radii two orders of magnitude past what any body under the 20 km
+ * purpose-built cap could pay for.
+ */
+export const SYNTHETIC_ONLY_TYPES: ReadonlySet<HabitatType> = new Set([
+  'bishopRing',
+  'mckendreeCylinder',
+  'virgaSphere',
+  'moonBrain',
+]);
+
+/**
+ * Bulk density of computronium, kg/m³ — taken as ordinary solid-state material rather than anything
+ * exotic, since the mass of a Moon Brain is dominated by structure and coolant rather than by the
+ * active logic. A 1,737 km sphere at this density comes out at 6.6×10²² kg, which is within 10% of
+ * Luna's real mass: the name is the specification.
+ */
+export const COMPUTRONIUM_DENSITY_KG_M3 = 3_000;
+
+/**
+ * Surface temperature a Moon Brain runs its radiators at, K.
+ *
+ * The one number that decides everything else about the type. A computer turns all its input power
+ * into heat, so its throughput is capped by what its skin can radiate — `εσT⁴`, which at 500 K is
+ * 3,189 W/m² against the 376 W/m² a room-temperature habitat manages. Running hotter wins twice over:
+ * radiated power goes as `T⁴` while Landauer's bound makes the energy cost of erasing a bit go as
+ * `T`, so useful computation scales as `T³`. 500 K is deliberately conservative — hot enough to be
+ * clearly not a habitat, cool enough to need no exotic materials.
+ */
+export const COMPUTRONIUM_TEMPERATURE_K = 500;
 
 export type RotatingGeometryType = keyof typeof ROTATING_GEOMETRY;
 
@@ -574,8 +738,27 @@ export const CABIN_AIR_DENSITY_KG_PER_M3 = 1.2;
  * of its floors, which for a deep stack is most of the difference the finer spacing buys.
  */
 export function internalLoadKgPerM2(ceilingHeightM: number): number {
-  return FLOOR_FIXED_LOAD_KG_PER_M2 + CABIN_AIR_DENSITY_KG_PER_M3 * ceilingHeightM;
+  // Clamped at a full column, because `ρ·h` is a constant-density approximation and air is not
+  // incompressible: a real atmosphere thins with height on a ~8.4 km scale, so the mass standing on
+  // a floor tends to ρ₀H ≈ 10.1 t/m² however high the ceiling goes, not to infinity. The two
+  // expressions cross at h ≈ 8.6 km. Below that — every ceiling an ordinary cylinder or a McKendree
+  // draws — the clamp never binds and this is exactly what it always was; it exists so that a deeper
+  // ceiling can't be charged more air than a floor open to the sky carries (see
+  // FULL_AIR_COLUMN_KG_PER_M2), which would be strictly impossible.
+  return FLOOR_FIXED_LOAD_KG_PER_M2 + Math.min(CABIN_AIR_DENSITY_KG_PER_M3 * ceilingHeightM, FULL_AIR_COLUMN_KG_PER_M2);
 }
+
+/**
+ * Areal mass of a full atmospheric column at 1 g, kg/m² — `P/g₀`, 10,329.
+ *
+ * What an *unroofed* floor carries instead of a sealed level's `ρ·h`: with no ceiling there is no
+ * pressure drop to take, so the floor holds the whole atmosphere up. That is 8.6× a 1 km sealed
+ * level, and it is also — to within 3% — SHIELDING_KG_PER_M2, which is why an open ring needs no
+ * separate radiation shield. See `RotatingGeometry.openToSpace`.
+ */
+// 9.81 inline rather than asteroidComposition's G0, the same call `comfortSpinRadiusM` makes above:
+// this module has no imports at all, and is the leaf every other data module depends on.
+export const FULL_AIR_COLUMN_KG_PER_M2 = HABITAT_ATMOSPHERIC_PRESSURE_PA / 9.81;
 
 /**
  * Bounds on a multi-level cylinder's ceiling height — equally its level spacing, since a stack is

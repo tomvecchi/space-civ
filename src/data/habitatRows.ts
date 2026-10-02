@@ -1,7 +1,11 @@
 import { G0 } from './asteroidComposition';
+/** m/s, for the Moon Brain's internal signal-crossing time. */
+const SPEED_OF_LIGHT_M_S = 299_792_458;
 import {
   DECK_MIN_GRAVITY_FRACTION,
   DUMBBELL_FLOOR_SPACING_M,
+  isRotatingGeometryType,
+  ROTATING_GEOMETRY,
 } from './habitatCatalog';
 import {
   LIMITING_FACTOR_LABEL,
@@ -34,8 +38,9 @@ export function habitatRows(design: HabitatDesign): HabitatParameter[] {
   // so it can't drift between them, and ahead of the limiting factor, which reads as the
   // block's conclusion.
   if (design.population !== undefined && design.population > 0) {
-    const lightingW = habitatLightingW(design.type, design.habitableAreaM2);
-    const totalW = habitatPowerW(design.type, design.population, design.habitableAreaM2);
+    const sunlitAreaM2 = design.geometry.kind === 'rotating' ? design.geometry.sunlitAreaM2 : undefined;
+    const lightingW = habitatLightingW(design.type, design.habitableAreaM2, sunlitAreaM2);
+    const totalW = habitatPowerW(design.type, design.population, design.habitableAreaM2, sunlitAreaM2);
     const lightingShare = lightingW / totalW;
     rows.push({
       label: 'Energy use',
@@ -58,14 +63,25 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
     case 'rotating': {
       if (geometry.hullCount > 1) rows.push({ label: 'Cylinders', value: `${geometry.hullCount}` });
       rows.push({ label: 'Spin radius', value: formatLengthM(geometry.spinRadiusM) });
+      // An open ring's span across is its *width*, not a length — it has no axis to run along. Read
+      // off the catalogue's `openToSpace` rather than the type name, so any future unroofed geometry
+      // gets the right word without touching this.
+      const unroofed = isRotatingGeometryType(design.type) && ROTATING_GEOMETRY[design.type].openToSpace === true;
       if (geometry.lengthM !== undefined) {
-        rows.push({ label: 'Length', value: formatLengthM(geometry.lengthM) });
+        rows.push({ label: unroofed ? 'Width' : 'Length', value: formatLengthM(geometry.lengthM) });
       }
       rows.push({ label: 'Spin rate', value: `${geometry.spinRateRpm.toFixed(2)} rpm` });
       // Only for the types that draw a ceiling; on the four that can't stack it would read "1 km"
       // every time, which is a fact about the catalogue rather than about the habitat.
-      if (geometry.ceilingHeightM !== undefined) {
-        rows.push({ label: 'Ceiling', value: formatLengthM(geometry.ceilingHeightM) });
+      //
+      // An unroofed ring has no ceiling over its 1 g floor — the figure describes the sealed decks
+      // *under* it, so it is named for them and suppressed entirely when there are none. Calling it a
+      // "Ceiling" on a habitat whose selling point is the open sky would be exactly backwards.
+      if (geometry.ceilingHeightM !== undefined && !(unroofed && (geometry.levelCount ?? 1) <= 1)) {
+        rows.push({
+          label: unroofed ? 'Deck height' : 'Ceiling',
+          value: formatLengthM(geometry.ceilingHeightM),
+        });
       }
       // Present whenever stacking was on the table, including when this habitat turned it down: for
       // a type that could have stacked, one floor is a choice worth seeing. The spacing isn't
@@ -79,9 +95,23 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
               : '1 (single-level design)',
         });
       }
+      // What the open sky is actually over. A stacked ring puts its 1 g deck outermost and runs the
+      // rest inward, so the layer under the sky is the innermost one and sits *below* 1 g — derived
+      // from the radius, spacing and level count rather than stored, so it cannot contradict them.
+      if (unroofed) {
+        const surfaceRadiusM =
+          geometry.spinRadiusM - ((geometry.levelCount ?? 1) - 1) * (geometry.ceilingHeightM ?? 0);
+        rows.push({ label: 'Surface gravity', value: `${(surfaceRadiusM / geometry.spinRadiusM).toFixed(2)} g` });
+      }
       pushHabitableArea(rows, design, 'Habitable area');
       rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
-      rows.push({ label: 'Shielding mass', value: formatMassKg(geometry.shieldingMassKg) });
+      // Zero is meaningful rather than missing: an unroofed ring carries no regolith at all, because
+      // the 10,329 kg/m² of atmosphere standing on its floor *is* the shield. Saying so beats a bare
+      // "0 t", which reads as absent data.
+      rows.push({
+        label: 'Shielding mass',
+        value: unroofed && geometry.shieldingMassKg === 0 ? 'none — open to space' : formatMassKg(geometry.shieldingMassKg),
+      });
       rows.push({ label: 'Structural mass', value: formatMassKg(geometry.structuralMassKg) });
       return rows;
     }
@@ -112,6 +142,22 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
       }
       rows.push({ label: 'Shielding mass', value: formatMassKg(geometry.shieldingMassKg) });
       rows.push({ label: 'Pressure wall', value: formatMassKg(geometry.pressureWallMassKg) });
+      rows.push({ label: 'Atmosphere', value: formatMassKg(geometry.airMassKg) });
+      return rows;
+    }
+
+    case 'computronium': {
+      rows.push({ label: 'Radius', value: formatLengthM(geometry.radiusM) });
+      rows.push({ label: 'Surface temperature', value: `${Math.round(geometry.operatingTemperatureK)} K` });
+      rows.push({ label: 'Power', value: formatPowerW(geometry.powerW) });
+      // Derived, not stored: light takes this long to cross the thing, which is the other constraint
+      // the literature names on a computer this size — a brain 3,475 km across cannot have a thought
+      // that spans it in under 11.6 ms.
+      rows.push({
+        label: 'Signal latency',
+        value: `${((2 * geometry.radiusM) / SPEED_OF_LIGHT_M_S * 1000).toFixed(1)} ms across`,
+      });
+      rows.push({ label: 'Mass', value: formatMassKg(geometry.massKg) });
       return rows;
     }
 
@@ -278,6 +324,9 @@ function formatMassKg(massKg: number): string {
 }
 
 function formatPowerW(watts: number): string {
+  // Petawatts exist for exactly one type: a Moon Brain runs at 121 PW, which reads as "120988.4 TW"
+  // without this and is unreadable.
+  if (watts >= 1e15) return `${(watts / 1e15).toFixed(1)} PW`;
   if (watts >= 1e12) return `${(watts / 1e12).toFixed(1)} TW`;
   if (watts >= 1e9) return `${(watts / 1e9).toFixed(1)} GW`;
   if (watts >= 1e6) return `${(watts / 1e6).toFixed(1)} MW`;

@@ -137,7 +137,18 @@ const MONOLITHIC_PROBABILITY = 0.02;
  *  - 'metal': M/X, metal-dominant enough (>= 40% Fe-Ni) that structure and shielding are the same
  *    forged material.
  */
-export type MaterialTier = 'fiber' | 'metal';
+/**
+ * The last two are **exotic tiers, and no asteroid can ever draw them** — `materialTier` below maps
+ * spectral types and returns only 'fiber' or 'metal'. They exist for the hand-authored
+ * megastructures (see the Bishop ring and McKendree cylinder in habitatCatalog), which are not built
+ * from a host body at all: they are assumed to use the strongest materials physics permits rather
+ * than whatever their neighbourhood happened to be made of.
+ *
+ * Keeping them out of `materialTier` is what makes the whole 1.5M-object catalogue provably
+ * unaffected by adding them. It also reflects the setting: a civilisation that can spin 30 GPa fibre
+ * does not use it to reinforce an ordinary 2 km torus, it builds something 1,000 km across.
+ */
+export type MaterialTier = 'fiber' | 'metal' | 'nanotube' | 'graphene';
 
 export function materialTier(spectralType: SimplifiedSpectralType): MaterialTier {
   return spectralType === 'M' || spectralType === 'X' ? 'metal' : 'fiber';
@@ -175,6 +186,16 @@ export const STRUCTURAL_MATERIAL: Record<SimplifiedSpectralType, string> = {
 export const TIER_MATERIAL: Record<MaterialTier, { allowableStressPa: number; densityKgM3: number }> = {
   fiber: { allowableStressPa: 2.4e9, densityKgM3: 2700 },
   metal: { allowableStressPa: 150e6, densityKgM3: 7800 },
+  // The exotic pair, quoted the same way the two above are: a literature ultimate strength divided by
+  // a safety factor of 2 (notes/sizing.md applies the same to Fe-Ni's 300 MPa yield and carbon
+  // fibre's ~4.8 GPa). Both are measured figures, not speculation — which is the point of stopping
+  // here rather than inventing something stronger.
+  //  - nanotube: spun CNT fibre, 60 GPa ultimate at 1300 kg/m³ -> r_max 2,352 km.
+  //  - graphene: monolayer intrinsic strength, 130 GPa (Lee et al. 2008) at graphite's 2200 kg/m³
+  //    -> r_max 3,012 km. The strongest tier this project will have, because it is the strongest
+  //    tensile material anyone has measured.
+  nanotube: { allowableStressPa: 30e9, densityKgM3: 1300 },
+  graphene: { allowableStressPa: 65e9, densityKgM3: 2200 },
 };
 
 /**

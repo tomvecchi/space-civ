@@ -7,8 +7,9 @@ import type { CelestialObject } from './CelestialObject';
 import { AU_KM, sunDirectionFrom, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { computePosition } from '../orbital-mechanics/kepler';
 import { orbitalPeriodDays } from '../orbital-mechanics/elements';
-import { eclipticToEquatorial, orbitNormal } from '../orbital-mechanics/orientation';
-import { expandSyntheticBodies, type SyntheticBodySource } from './syntheticBodies';
+import { eclipticToEquatorial, equatorialToEcliptic, orbitNormal } from '../orbital-mechanics/orientation';
+import { expandSyntheticBodies, SYNTHETIC_ID_PREFIX, type SyntheticBodySource } from './syntheticBodies';
+import { PLANET_POLE_J2000_DEG, PLANET_SIDEREAL_DAY_S } from './planetPhysics';
 import { HABITAT_FAMILY } from './habitatCatalog';
 
 /**
@@ -287,23 +288,106 @@ describe('co-orbital Lagrange bodies', () => {
   });
 
   /**
+   * The geosynchronous rings, which are the one orbit kind with no free parameters: a synchronous
+   * orbit has exactly one radius, and it has to lie in the parent's *equator*. Both are easy to get
+   * subtly wrong and impossible to see on the map — a ring built in the ecliptic plane instead of the
+   * equator looks perfectly plausible, and one sized off the solar day instead of the sidereal one is
+   * 115 km out.
+   */
+  describe.each([
+    ['Earth GEO', 'synthetic-earth-geosync-ring', 'earth', 42_164.2],
+    ['Mars GEO', 'synthetic-mars-geosync-ring', 'mars', 20_427.7],
+  ])('%s ring', (_label, idPrefix, parentId, expectedRadiusKm) => {
+    const members = bodies.filter((body) => body.id.startsWith(idPrefix));
+
+    it('puts every member on the one synchronous radius, around the right parent', () => {
+      expect(members.length).toBeGreaterThan(0);
+      for (const member of members) {
+        expect(member.parentId).toBe(parentId);
+        expect(member.elements.a * AU_KM).toBeCloseTo(expectedRadiusKm, 0);
+        expect(member.elements.e).toBe(0);
+      }
+    });
+
+    /** The period has to be the parent's sidereal day, which is what "synchronous" means. */
+    it('orbits once per sidereal day', () => {
+      const expectedDays = Math.abs(PLANET_SIDEREAL_DAY_S[parentId]) / 86_400;
+      for (const member of members.slice(0, 5)) {
+        expect((2 * Math.PI) / member.elements.meanMotionRadPerDayOverride!).toBeCloseTo(expectedDays, 6);
+      }
+    });
+
+    /**
+     * The plane check, and the reason this block exists: the ring's normal must be the parent's own
+     * pole, expressed in the ecliptic frame the app stores elements in. Earth's comes out at the
+     * 23.44° obliquity and Mars' at 26.72° — neither is zero, which is exactly what would happen if
+     * the conversion were skipped and the equator taken for the ecliptic.
+     */
+    it('lies in the parent\'s equatorial plane, not the ecliptic', () => {
+      const pole = PLANET_POLE_J2000_DEG[parentId];
+      const rad = Math.PI / 180;
+      const expected = equatorialToEcliptic({
+        x: Math.cos(pole.declinationDeg * rad) * Math.cos(pole.rightAscensionDeg * rad),
+        y: Math.cos(pole.declinationDeg * rad) * Math.sin(pole.rightAscensionDeg * rad),
+        z: Math.sin(pole.declinationDeg * rad),
+      });
+      for (const member of members.slice(0, 5)) {
+        const normal = orbitNormal(member.elements.iDeg, member.elements.omDeg);
+        // Same plane means the normals are parallel, so their dot product is 1.
+        expect(normal.x * expected.x + normal.y * expected.y + normal.z * expected.z).toBeCloseTo(1, 9);
+      }
+      expect(members[0].elements.iDeg).toBeGreaterThan(20);
+    });
+
+    it('spaces the ring evenly all the way round', () => {
+      const anomalies = members.map((member) => member.elements.ma0Deg).sort((a, b) => a - b);
+      const step = 360 / members.length;
+      for (let index = 0; index < anomalies.length; index++) {
+        expect(anomalies[index]).toBeCloseTo(index * step, 6);
+      }
+    });
+  });
+
+  /**
    * All four swarms, across both branches of the resolver: the Earth–Moon pair share a *moon's*
    * orbit and so come out Earth-relative, while the Sun–Earth pair share a *planet's* and come out
    * heliocentric with no parent at all.
    */
-  const ROTATING_TRIO = { stanfordTorus: 100, oneillClassic: 100, bernalSphere: 100 };
-  const MARS_MIX = { stanfordTorus: 50, bernalSphere: 50, millennialSphere: 50 };
+  /**
+   * Counts and mixes are read out of the shipped source rather than written here. Hardcoding them
+   * meant every rescale of a swarm broke these tests for no reason — and worse, the hardcoded numbers
+   * were the *assertion*, so they had to be rewritten to match whatever the new value was, which is
+   * no test at all. What is actually worth pinning is the relationship: that the expansion produces
+   * exactly `count` members, numbered and named consistently, dealt out in the authored proportions
+   * and interleaved rather than blocked.
+   */
+  const sourceFor = (idPrefix: string) => {
+    const entry = (syntheticAsset as unknown as SyntheticBodySource[]).find(
+      (candidate) => `${SYNTHETIC_ID_PREFIX}${candidate.id}` === idPrefix,
+    );
+    if (!entry) throw new Error(`no synthetic source entry for "${idPrefix}"`);
+    const count = entry.constellation?.count ?? 1;
+    const variants = entry.constellation?.variants ?? [{ share: 1, habitat: entry.habitat }];
+    const shareTotal = variants.reduce((total, variant) => total + variant.share, 0);
+    const mix: Record<string, number> = {};
+    for (const variant of variants) {
+      const type = (variant.habitat ?? entry.habitat)!.type;
+      mix[type] = (mix[type] ?? 0) + Math.round((count * variant.share) / shareTotal);
+    }
+    return { count, mix, variantCount: variants.length };
+  };
 
   describe.each([
-    ['EML4', 'synthetic-eml4-swarm', 'moon-luna', 'earth', 300, ROTATING_TRIO],
-    ['EML5', 'synthetic-eml5-swarm', 'moon-luna', 'earth', 300, ROTATING_TRIO],
-    ['SEL4', 'synthetic-sel4-swarm', 'earth', undefined, 300, ROTATING_TRIO],
-    ['SEL5', 'synthetic-sel5-swarm', 'earth', undefined, 300, ROTATING_TRIO],
-    ['SVL4', 'synthetic-svl4-swarm', 'venus', undefined, 200, { solarDatacenter: 200 }],
-    ['SVL5', 'synthetic-svl5-swarm', 'venus', undefined, 200, { solarDatacenter: 200 }],
-    ['SML4', 'synthetic-sml4-swarm', 'mars', undefined, 150, MARS_MIX],
-    ['SML5', 'synthetic-sml5-swarm', 'mars', undefined, 150, MARS_MIX],
-  ])('%s swarm', (label, idPrefix, referenceId, expectedParentId, count, expectedMix) => {
+    ['EML4', 'synthetic-eml4-swarm', 'moon-luna', 'earth'],
+    ['EML5', 'synthetic-eml5-swarm', 'moon-luna', 'earth'],
+    ['SEL4', 'synthetic-sel4-swarm', 'earth', undefined],
+    ['SEL5', 'synthetic-sel5-swarm', 'earth', undefined],
+    ['SVL4', 'synthetic-svl4-swarm', 'venus', undefined],
+    ['SVL5', 'synthetic-svl5-swarm', 'venus', undefined],
+    ['SML4', 'synthetic-sml4-swarm', 'mars', undefined],
+    ['SML5', 'synthetic-sml5-swarm', 'mars', undefined],
+  ])('%s swarm', (label, idPrefix, referenceId, expectedParentId) => {
+    const { count, mix: expectedMix, variantCount } = sourceFor(idPrefix);
     const members = bodies.filter((body) => body.id.startsWith(idPrefix));
     const moon = [...planets, ...moons].find((body) => body.id === referenceId)!;
     const width = String(count).length;
@@ -328,9 +412,10 @@ describe('co-orbital Lagrange bodies', () => {
       // Interleaved: position follows the member index, so dealing types in runs would sort the
       // swarm by type and leave, say, every O'Neill on one side of it. The first cycle through the
       // variants should therefore hit each type exactly once.
-      const variants = Object.keys(expectedMix);
-      const firstCycle = members.slice(0, variants.length).map((member) => member.authoredHabitat!.type);
-      expect(new Set(firstCycle).size).toBe(variants.length);
+      // One full cycle through the variants should hit every distinct type at least once. Counted over
+      // the variant count rather than the type count, since a swarm may run two variants of one type.
+      const firstCycle = members.slice(0, variantCount).map((member) => member.authoredHabitat!.type);
+      expect(new Set(firstCycle).size).toBe(Object.keys(expectedMix).length);
     });
 
     /** The Mars swarm is the one asked to span both families, so its mix is checked as such. */

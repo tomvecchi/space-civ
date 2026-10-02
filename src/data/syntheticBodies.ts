@@ -3,7 +3,7 @@ import type { HabitatDesign } from './habitatDesign';
 import { validateHabitatDesign } from './habitatDesignValidation';
 import type { HabitatAssignment } from './proceduralHabitat';
 import { seededRandom } from './proceduralSeed';
-import { PLANET_GM_KM3_S2, PLANET_OBLATENESS } from './planetPhysics';
+import { PLANET_GM_KM3_S2, PLANET_OBLATENESS, PLANET_POLE_J2000_DEG, PLANET_SIDEREAL_DAY_S } from './planetPhysics';
 import { AU_KM, sunDirectionFrom } from '../orbital-mechanics/coordinates';
 import { J2000_JD, orbitMeanMotionRadPerDay, type OrbitalElements } from '../orbital-mechanics/elements';
 import { computePosition } from '../orbital-mechanics/kepler';
@@ -72,6 +72,27 @@ export type SyntheticOrbitSource =
         /** Out of the reference's orbital plane, in degrees. */
         inclinationDeg?: number;
       };
+    }
+  | {
+      /**
+       * A ring of bodies in the parent's **synchronous** orbit — geostationary at Earth,
+       * areostationary at Mars — spread evenly around it.
+       *
+       * Equatorial by definition: a synchronous body hangs over one spot on the surface, which only
+       * works in the plane of the parent's own equator. That plane comes from the parent's pole (see
+       * PLANET_POLE_J2000_DEG), and since this app stores every element set in the ecliptic frame the
+       * pole is *converted* rather than the inclination guessed — so Earth's ring comes out at the
+       * 23.44° obliquity and Mars' at 26.72°, each being that planet's equator seen from the ecliptic.
+       *
+       * Radius is not a parameter, because a synchronous orbit has exactly one: `a = ∛(GM·T²/4π²)`
+       * against the parent's *sidereal* day, which is 42,164 km at Earth and 20,428 km at Mars.
+       * Letting an author state it would only let them contradict the definition.
+       *
+       * Like `sunSynchronous` below, nothing precesses — the epoch is fixed, so the ring is simply
+       * placed in the right plane at the one instant the map draws.
+       */
+      kind: 'synchronous';
+      parentId: string;
     }
   | {
       /**
@@ -330,6 +351,53 @@ function resolveOrbit(
         },
       };
     }
+    case 'synchronous': {
+      const parent = planets.get(orbit.parentId);
+      if (!parent) {
+        throw new Error(`synchronous orbit names unknown parentId "${orbit.parentId}" — must be one of ${[...planets.keys()].join(', ')}`);
+      }
+      const gm = PLANET_GM_KM3_S2[orbit.parentId];
+      const siderealDayS = PLANET_SIDEREAL_DAY_S[orbit.parentId];
+      const pole = PLANET_POLE_J2000_DEG[orbit.parentId];
+      if (gm === undefined || siderealDayS === undefined || pole === undefined) {
+        throw new Error(`no GM, rotation period or pole for "${orbit.parentId}" — see planetPhysics.ts`);
+      }
+
+      // The one radius whose period is the parent's day. Magnitude of the period, so a retrograde
+      // rotator (Venus, Uranus) still gets the right distance.
+      const periodSeconds = Math.abs(siderealDayS);
+      const radiusKm = Math.cbrt((gm * periodSeconds ** 2) / (4 * Math.PI ** 2));
+
+      // The equator *is* the plane normal to the pole, so there is no inclination to solve for —
+      // only a frame to convert. `orbitNormal` is not needed here the way the SSO case needs it: the
+      // pole is already the normal, it just has to be expressed in the ecliptic.
+      const poleRad = Math.PI / 180;
+      const poleEquatorial = {
+        x: Math.cos(pole.declinationDeg * poleRad) * Math.cos(pole.rightAscensionDeg * poleRad),
+        y: Math.cos(pole.declinationDeg * poleRad) * Math.sin(pole.rightAscensionDeg * poleRad),
+        z: Math.sin(pole.declinationDeg * poleRad),
+      };
+      const normal = equatorialToEcliptic(poleEquatorial);
+      const iDeg = (Math.acos(normal.z) * 180) / Math.PI;
+      const omDeg = ((((Math.atan2(normal.x, -normal.y) * 180) / Math.PI) % 360) + 360) % 360;
+
+      return {
+        parentId: orbit.parentId,
+        elements: {
+          a: radiusKm / AU_KM,
+          e: 0,
+          iDeg,
+          omDeg,
+          wDeg: 0,
+          // Evenly spaced around the ring: it is one circle, so equal arcs are right and the golden
+          // angle would be wrong (see the sunSynchronous case, where radius varies and it isn't).
+          ma0Deg: evenPhaseDeg,
+          epochJD,
+          meanMotionRadPerDayOverride: (2 * Math.PI * 86_400) / periodSeconds,
+        },
+      };
+    }
+
     case 'sunSynchronous': {
       const parent = planets.get(orbit.parentId);
       const gm = PLANET_GM_KM3_S2[orbit.parentId];
