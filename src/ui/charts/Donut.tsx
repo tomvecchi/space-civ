@@ -3,7 +3,17 @@
  * fewer, which is the only job a pie form is good at (see the dataviz skill's anti-patterns — it is
  * the wrong tool for comparing close values, which is what the table beneath these charts is for).
  *
- * Accessibility decisions baked in rather than left to the caller:
+ * Decisions baked in rather than left to the caller:
+ *  - **Segments are drawn largest first, clockwise from twelve o'clock.** Caller order is ignored.
+ *    Comparing two arcs means comparing angles, which the eye does badly, so the one thing the form
+ *    can do to help is put the boundaries where they are easiest to judge — against the vertical,
+ *    and in a monotone run, so each arc is read against its neighbour rather than hunted for. This
+ *    is a property of the *form*, not of any dataset, which is why it lives here and why
+ *    `OrdinalBar` does the opposite: its bands are a scale (Under 1 M, 1 M–10 M, …) and reordering
+ *    them by size would destroy the axis.
+ *  - Sorting never repaints anything: every segment carries its own `color`, keyed to the entity
+ *    rather than to its rank, so a segment keeps its hue whatever position it lands in and whatever
+ *    else is in the chart.
  *  - Every segment is direct-labelled in the legend with its own value and share, so identity is
  *    never carried by colour alone. The region palette needs this: six simultaneous hues sit past
  *    the validated all-pairs ceiling (see MINOR_PLANET_CATEGORY_COLOR).
@@ -57,12 +67,17 @@ export function Donut({
   // 2px of surface between segments, expressed as the angle that subtends at the mid-radius.
   const gapAngle = 2 / ((RADIUS + RADIUS - THICKNESS) / 2);
   let angle = 0;
-  const arcs = segments.map((segment) => {
-    const sweep = (segment.value / total) * Math.PI * 2;
-    const start = angle;
-    angle += sweep;
-    return { segment, start, sweep, share: segment.value / total };
-  });
+  // Largest first — see the class comment. A copy, because mutating a prop would reorder the
+  // caller's own array, and `sort` is stable, so equal values keep whatever order they arrived in.
+  // Everything below reads `arcs`, so the legend, the arc labels and the aria-label all follow.
+  const arcs = [...segments]
+    .sort((left, right) => right.value - left.value)
+    .map((segment) => {
+      const sweep = (segment.value / total) * Math.PI * 2;
+      const start = angle;
+      angle += sweep;
+      return { segment, start, sweep, share: segment.value / total };
+    });
 
   return (
     <div className="chart">
