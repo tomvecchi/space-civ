@@ -19,22 +19,30 @@ export interface HabitatModel {
   viewDirection?: THREE.Vector3;
 }
 
+/** A part of a model that turns about its own local Y axis — a hull, a ring — at the habitat's spin rate. `direction` −1 counter-rotates it, as an O'Neill pair does to cancel out their angular momentum. */
+export interface Spinner {
+  object: THREE.Object3D;
+  direction: 1 | -1;
+}
+
 /**
  * Wraps a finished model built at an arbitrary internal scale: measures how far its farthest vertex
- * sits from the origin, and nests it under a normalising scale so `object` meets the unit-radius
+ * can get from the origin, and nests it under a normalising scale so `object` meets the unit-radius
  * contract above. `kmPerUnit` converts that internal scale back to km for `boundingRadiusKm`.
  *
- * `spinning` (if any) is rotated about Y at `spinRateRpm` by `update`. Every model's spin axis is Y.
+ * Each spinner is rotated about its Y at `spinRateRpm` by `update`. Every spin axis is parallel to the
+ * model's Y; a spinner placed off the origin (one hull of a pair) sweeps a wider circle than it
+ * occupies at rest, and the bound accounts for that.
  */
 export function finishModel(options: {
   content: THREE.Object3D;
   kmPerUnit: number;
-  spinning?: THREE.Object3D;
+  spinners?: Spinner[];
   spinRateRpm?: number;
   viewDirection?: THREE.Vector3;
 }): HabitatModel {
-  const { content, kmPerUnit, spinning, spinRateRpm = 0, viewDirection } = options;
-  const radiusUnits = farthestVertexDistance(content);
+  const { content, kmPerUnit, spinners = [], spinRateRpm = 0, viewDirection } = options;
+  const radiusUnits = farthestReach(content, spinners.map((spinner) => spinner.object));
   const normaliser = new THREE.Group();
   normaliser.scale.setScalar(1 / radiusUnits);
   normaliser.add(content);
@@ -46,7 +54,7 @@ export function finishModel(options: {
     boundingRadiusKm: radiusUnits * kmPerUnit,
     viewDirection,
     update(elapsedS) {
-      if (spinning) spinning.rotation.y = elapsedS * radiansPerSecond;
+      for (const spinner of spinners) spinner.object.rotation.y = spinner.direction * elapsedS * radiansPerSecond;
     },
     dispose() {
       disposeTree(content);
@@ -54,19 +62,89 @@ export function finishModel(options: {
   };
 }
 
-function farthestVertexDistance(root: THREE.Object3D): number {
+/**
+ * The farthest any vertex gets from the origin. A vertex under a spinner is measured over the
+ * spinner's whole turn: at distance ρ from the spin axis, which itself sits `c` off the model's Y
+ * axis, it reaches c + ρ horizontally at some point in the turn.
+ *
+ * Spinning geometry is reduced to a profile first — the farthest ρ in each of PROFILE_BANDS height
+ * bands, in the spinner's own frame — and cached by geometry and placement, so the cloned hulls of an
+ * O'Neill complex cost one pass between them rather than one each. Each band is charged at whichever
+ * of its edges is farther out, so the bound only ever errs large, by at most a band's height.
+ */
+function farthestReach(root: THREE.Object3D, spinners: THREE.Object3D[]): number {
   root.updateMatrixWorld(true);
   const vertex = new THREE.Vector3();
-  let farthestSq = 0;
+  const axis = new THREE.Vector3();
+  const relative = new THREE.Matrix4();
+  const profiles = new Map<string, SpinProfile>();
+  let farthest = 0;
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
-    const positions = (node.geometry as THREE.BufferGeometry).getAttribute('position');
-    for (let index = 0; index < positions.count; index++) {
-      vertex.fromBufferAttribute(positions, index).applyMatrix4(node.matrixWorld);
-      farthestSq = Math.max(farthestSq, vertex.lengthSq());
+    const geometry = node.geometry as THREE.BufferGeometry;
+    let spinner: THREE.Object3D | undefined;
+    for (let ancestor: THREE.Object3D | null = node; ancestor && !spinner; ancestor = ancestor.parent) {
+      if (spinners.includes(ancestor)) spinner = ancestor;
+    }
+    if (!spinner) {
+      const positions = geometry.getAttribute('position');
+      for (let index = 0; index < positions.count; index++) {
+        farthest = Math.max(farthest, vertex.fromBufferAttribute(positions, index).applyMatrix4(node.matrixWorld).length());
+      }
+      return;
+    }
+    // The mesh's placement within its spinner, which is the same for every clone of a hull.
+    relative.copy(spinner.matrixWorld).invert().multiply(node.matrixWorld);
+    const key = `${geometry.uuid}:${relative.elements.map((element) => element.toFixed(6)).join(',')}`;
+    let profile = profiles.get(key);
+    if (!profile) {
+      profile = spinProfile(geometry, relative);
+      profiles.set(key, profile);
+    }
+    axis.setFromMatrixPosition(spinner.matrixWorld);
+    const axisOffset = Math.hypot(axis.x, axis.z);
+    const bandHeight = (profile.yMax - profile.yMin) / PROFILE_BANDS;
+    for (let band = 0; band < PROFILE_BANDS; band++) {
+      if (profile.maxRho[band] < 0) continue;
+      const lowY = axis.y + profile.yMin + band * bandHeight;
+      const y = Math.max(Math.abs(lowY), Math.abs(lowY + bandHeight));
+      farthest = Math.max(farthest, Math.hypot(axisOffset + profile.maxRho[band], y));
     }
   });
-  return Math.sqrt(farthestSq) || 1;
+  return farthest || 1;
+}
+
+const PROFILE_BANDS = 256;
+
+interface SpinProfile {
+  yMin: number;
+  yMax: number;
+  /** Farthest distance from the spin axis within each height band; −1 for an empty band. */
+  maxRho: Float32Array;
+}
+
+/** A geometry's extent about its spinner's axis — see farthestReach. `relative` places it in the spinner's frame. A mirrored spinner (scale −1) doesn't change ρ, so the profile holds for both hulls of a pair. */
+function spinProfile(geometry: THREE.BufferGeometry, relative: THREE.Matrix4): SpinProfile {
+  const positions = geometry.getAttribute('position');
+  const vertex = new THREE.Vector3();
+  const ys = new Float32Array(positions.count);
+  const rhos = new Float32Array(positions.count);
+  let yMin = Infinity;
+  let yMax = -Infinity;
+  for (let index = 0; index < positions.count; index++) {
+    vertex.fromBufferAttribute(positions, index).applyMatrix4(relative);
+    ys[index] = vertex.y;
+    rhos[index] = Math.hypot(vertex.x, vertex.z);
+    yMin = Math.min(yMin, vertex.y);
+    yMax = Math.max(yMax, vertex.y);
+  }
+  const maxRho = new Float32Array(PROFILE_BANDS).fill(-1);
+  const scale = PROFILE_BANDS / Math.max(yMax - yMin, 1e-9);
+  for (let index = 0; index < positions.count; index++) {
+    const band = Math.min(PROFILE_BANDS - 1, Math.floor((ys[index] - yMin) * scale));
+    maxRho[band] = Math.max(maxRho[band], rhos[index]);
+  }
+  return { yMin, yMax, maxRho };
 }
 
 /** Disposes the geometries and materials under `root`, each once. Leaves textures alone: the only one models share is the environment map, which outlives them all. */
@@ -125,8 +203,9 @@ export function gridSurface(
       const b = point(i + 1, j);
       const c = point(i + 1, j + 1);
       const d = point(i, j + 1);
-      edgeA.subVectors(b.position, a.position);
-      edgeB.subVectors(c.position, a.position);
+      // Diagonals rather than edges: still right when one edge collapses to a point, as at a dome's pole.
+      edgeA.subVectors(c.position, a.position);
+      edgeB.subVectors(d.position, b.position);
       const faceNormal = edgeA.cross(edgeB);
       const triangles = faceNormal.dot(a.normal) >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c];
       const color = cellColor?.(i, j);
@@ -143,6 +222,103 @@ export function gridSurface(
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   if (colors) geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   return geometry;
+}
+
+/**
+ * Per-cell shading for an opaque hull: plates of 3 × 4 cells, staggered row to row like real plating,
+ * each a slightly different grey, with a darker seam along the first row of every plate row. A
+ * multiplier on the hull material's own colour.
+ */
+export function hullPlating(seed: number): (i: number, j: number) => THREE.Color {
+  return (i, j) => {
+    const plateRow = Math.floor(j / 4);
+    const plateColumn = Math.floor((i + (plateRow % 2) * 1.5) / 3);
+    let value = 0.9 + 0.12 * hash(plateColumn, plateRow, seed);
+    if (j % 4 === 0) value *= 0.9;
+    return new THREE.Color().setScalar(value);
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Materials
+// ---------------------------------------------------------------------------
+
+/** The palette every habitat model draws from, so a torus's hull and an O'Neill's read as the same engineering. Each model gets its own instances, disposed with it. */
+export interface HabitatMaterials {
+  /** Opaque shielded hull — vertex-coloured by hullPlating, double-sided so its inside reads through windows. */
+  hull: THREE.MeshStandardMaterial;
+  /** Trusses, spokes, hoops, mullions. */
+  frame: THREE.MeshStandardMaterial;
+  glass: THREE.MeshStandardMaterial;
+  /** Land: vertex-coloured by landUse, glowing faintly in its own colours (see addVertexColorGlow). */
+  floor: THREE.MeshStandardMaterial;
+  mirror: THREE.MeshStandardMaterial;
+  mirrorBack: THREE.MeshStandardMaterial;
+  /** Dark, matte heat radiators. */
+  radiator: THREE.MeshStandardMaterial;
+}
+
+export function habitatMaterials(): HabitatMaterials {
+  const env = habitatEnvironmentMap();
+  const floor = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true });
+  // The interior is lit by mirrors and windows, not by whichever way the viewer's key light happens to fall.
+  addVertexColorGlow(floor, 0.35);
+  return {
+    hull: new THREE.MeshStandardMaterial({
+      color: 0xc3c7cf,
+      roughness: 0.55,
+      metalness: 0.35,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      envMap: env,
+      envMapIntensity: 0.8,
+    }),
+    frame: new THREE.MeshStandardMaterial({ color: 0x8e949e, roughness: 0.4, metalness: 0.7, envMap: env }),
+    glass: new THREE.MeshStandardMaterial({
+      color: 0xb4d6f2,
+      roughness: 0.04,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      envMap: env,
+      envMapIntensity: 2.5,
+    }),
+    floor,
+    mirror: new THREE.MeshStandardMaterial({ color: 0xe9eef6, roughness: 0.07, metalness: 1, envMap: env, side: THREE.DoubleSide }),
+    mirrorBack: new THREE.MeshStandardMaterial({ color: 0x30343c, roughness: 0.8, metalness: 0.2 }),
+    radiator: new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.6, metalness: 0.3, envMap: env, envMapIntensity: 0.5 }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Geometry helpers
+// ---------------------------------------------------------------------------
+
+/** A cylinder lying along the radial direction at angle θ, from `from` to `to` out from the axis, at height `y`. */
+export function radialCylinder(theta: number, from: number, to: number, radius: number, segments: number, y = 0): THREE.BufferGeometry {
+  const cylinder = new THREE.CylinderGeometry(radius, radius, to - from, segments);
+  cylinder.rotateZ(-Math.PI / 2); // along +X
+  cylinder.translate((from + to) / 2, y, 0);
+  cylinder.rotateY(-theta); // +X → (cos θ, 0, sin θ)
+  return cylinder;
+}
+
+/** A thin ring around the spin axis, radius `radius`, at height `y`. */
+export function horizontalRing(radius: number, y: number, tube: number, segments = 96): THREE.BufferGeometry {
+  const ring = new THREE.TorusGeometry(radius, tube, 6, segments);
+  ring.rotateX(Math.PI / 2);
+  ring.translate(0, y, 0);
+  return ring;
+}
+
+/** mergeGeometries needs every input indexed or every input not; normalise to the latter, and drop UVs, which no habitat model uses. */
+export function toNonIndexed(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  flat.deleteAttribute('uv');
+  if (flat !== geometry) geometry.dispose();
+  return flat;
 }
 
 // ---------------------------------------------------------------------------

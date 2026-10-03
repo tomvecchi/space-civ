@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ROTATING_GEOMETRY, ROTATING_DENSITY_MAX_PER_KM2, ROTATING_DENSITY_MIN_PER_KM2 } from '../../../data/habitatCatalog';
+import { ROTATING_GEOMETRY } from '../../../data/habitatCatalog';
 import type { RotatingDesign } from '../../../data/habitatDesign';
 import {
-  addVertexColorGlow,
   finishModel,
   gridSurface,
   habitatEnvironmentMap,
-  hash,
-  periodicNoise,
+  habitatMaterials,
+  horizontalRing,
+  hullPlating,
+  radialCylinder,
   SUN_DIRECTION,
+  toNonIndexed,
   type HabitatModel,
 } from './habitatModel';
+import { landUse, townFraction } from './landscape';
 
 /**
  * The Stanford torus, after the 1975 NASA/Stanford summer study (NASA SP-413): a ring-shaped tube
@@ -39,44 +42,18 @@ import {
 export function buildStanfordTorus(design: RotatingDesign, seed: number): HabitatModel {
   const R = 1;
   const r = (ROTATING_GEOMETRY.stanfordTorus.shieldedCoefficient / (4 * Math.PI * Math.PI)) * R;
-  const env = habitatEnvironmentMap();
 
   const materials = {
-    hull: new THREE.MeshStandardMaterial({
-      color: 0xc3c7cf,
-      roughness: 0.55,
-      metalness: 0.35,
-      vertexColors: true,
-      side: THREE.DoubleSide,
-      envMap: env,
-      envMapIntensity: 0.8,
-    }),
-    frame: new THREE.MeshStandardMaterial({ color: 0x8e949e, roughness: 0.4, metalness: 0.7, envMap: env }),
-    glass: new THREE.MeshStandardMaterial({
-      color: 0xb4d6f2,
-      roughness: 0.04,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      envMap: env,
-      envMapIntensity: 2.5,
-    }),
-    floor: new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true }),
-    mirror: new THREE.MeshStandardMaterial({ color: 0xe9eef6, roughness: 0.07, metalness: 1, envMap: env, side: THREE.DoubleSide }),
+    ...habitatMaterials(),
     facetMirror: new THREE.MeshStandardMaterial({
       color: 0xdfe6f0,
       roughness: 0.1,
       metalness: 1,
-      envMap: env,
+      envMap: habitatEnvironmentMap(),
       side: THREE.DoubleSide,
       flatShading: true,
     }),
-    mirrorBack: new THREE.MeshStandardMaterial({ color: 0x30343c, roughness: 0.8, metalness: 0.2 }),
   };
-  // The interior is lit by the mirrors, not by whichever way the viewer's key light happens to fall.
-  addVertexColorGlow(materials.floor, 0.35);
 
   // The rotor turns; the primary mirror and its mast don't.
   const rotor = new THREE.Group();
@@ -94,7 +71,7 @@ export function buildStanfordTorus(design: RotatingDesign, seed: number): Habita
   return finishModel({
     content,
     kmPerUnit: design.spinRadiusM / 1000 / R,
-    spinning: rotor,
+    spinners: [{ object: rotor, direction: 1 }],
     spinRateRpm: design.spinRateRpm,
     viewDirection: new THREE.Vector3(0.35, 0.6, 1),
   });
@@ -138,20 +115,11 @@ function buildHull(R: number, r: number, seed: number): THREE.BufferGeometry {
   const span = TAU - 2 * WINDOW_HALF_ANGLE;
   const around = 360;
   const across = 40;
-  const shade = new THREE.Color();
   return gridSurface(
     around,
     across,
     (u, v) => ({ position: tubePoint(R, r, u * TAU, start + v * span), normal: tubeNormal(u * TAU, start + v * span) }),
-    (i, j) => {
-      // Panels of 3 × 4 cells, staggered row to row like real plating.
-      const panelI = Math.floor((i + (Math.floor(j / 4) % 2) * 1.5) / 3);
-      const panelJ = Math.floor(j / 4);
-      let value = 0.9 + 0.12 * hash(panelI, panelJ, seed);
-      // Seams: the first row of cells in every panel row, a touch darker.
-      if (j % 4 === 0) value *= 0.9;
-      return shade.setScalar(value).clone();
-    },
+    hullPlating(seed),
   );
 }
 
@@ -168,13 +136,6 @@ function buildWindowBand(R: number, r: number): THREE.BufferGeometry {
 // ---------------------------------------------------------------------------
 // Floor
 // ---------------------------------------------------------------------------
-
-const FIELD_GREENS = [0x5d8c3c, 0x6b9a44, 0x4e7d35, 0x82a64e, 0x76973a, 0x5a8a48, 0x93ad5a].map((hex) => new THREE.Color(hex));
-const FOREST_GREENS = [0x2f5a2c, 0x355f2f, 0x2a5030, 0x3d6a35].map((hex) => new THREE.Color(hex));
-const BLOCK_GREYS = [0xa8a397, 0x9c978b, 0xb7ae9c, 0x8f8b84, 0xc2b8a3].map((hex) => new THREE.Color(hex));
-const STREET = new THREE.Color(0xd2cdc0);
-const WATER = new THREE.Color(0x3a6c8e);
-const PARK = new THREE.Color(0x64a046);
 
 /**
  * The deck: a cylindrical band around the spin axis (a "flat" floor, as spin gravity sees it) at the
@@ -193,38 +154,14 @@ function buildFloor(R: number, r: number, design: RotatingDesign, seed: number):
   const across = 28;
   const around = Math.round((across * TAU * R) / (2 * halfWidth));
 
-  const urbanFraction = townFraction(design.densityPerKm2);
-  const townPeriod = Math.max(6, Math.round((TAU * R) / (3 * r)));
-  const lakePeriod = Math.max(4, Math.round((TAU * R) / (5 * r)));
-  const riverPhase = hash(seed, 1) * TAU;
-  const riverPhase2 = hash(seed, 2) * TAU;
-
-  const landUse = (i: number, j: number): THREE.Color => {
-    const theta = ((i + 0.5) / around) * TAU;
-    const across01 = (j + 0.5) / across;
-    const b = across01 * 2 - 1; // −1 … 1 across the deck
-
-    // Terraced valley sides: woods.
-    if (Math.abs(b) > 0.78) return FOREST_GREENS[Math.floor(hash(i >> 2, j, seed, 3) * FOREST_GREENS.length)];
-
-    // A river meandering the full circuit (integer frequencies, so it closes on itself), and lakes.
-    const riverCentre = 0.42 * Math.sin(3 * theta + riverPhase) + 0.18 * Math.sin(7 * theta + riverPhase2);
-    if (Math.abs(b - riverCentre) < 0.075) return WATER;
-    if (periodicNoise((theta / TAU) * lakePeriod, across01 * 2.2, lakePeriod, seed + 17) > 0.86) return WATER;
-
-    // Town, where the noise clears a threshold set by the design's density.
-    const town = periodicNoise((theta / TAU) * townPeriod, across01 * 2.5 + 0.3, townPeriod, seed + 5);
-    if (town > 1 - urbanFraction) {
-      if (i % 6 === 0 || j % 5 === 0) return STREET;
-      if (hash(Math.floor(i / 6), Math.floor(j / 5), seed, 9) < 0.12) return PARK;
-      return BLOCK_GREYS[Math.floor(hash(i, j, seed, 4) * BLOCK_GREYS.length)];
-    }
-
-    // Fields: blocks of cells, offset row to row so the boundaries don't line up into a grid.
-    const fieldRow = Math.floor(j / 4);
-    const fieldColumn = Math.floor((i + Math.floor(hash(fieldRow, seed, 6) * 7)) / 7);
-    return FIELD_GREENS[Math.floor(hash(fieldColumn, fieldRow, seed, 8) * FIELD_GREENS.length)];
-  };
+  const colors = landUse({
+    alongCells: around,
+    acrossCells: across,
+    aspect: (TAU * R) / (2 * halfWidth),
+    periodic: true,
+    urbanFraction: townFraction(design.densityPerKm2),
+    seed,
+  });
 
   return gridSurface(
     around,
@@ -241,15 +178,8 @@ function buildFloor(R: number, r: number, design: RotatingDesign, seed: number):
       const normal = radialDirection.clone().negate().setY(slopeAt(y)).normalize();
       return { position, normal };
     },
-    landUse,
+    colors,
   );
-}
-
-/** How much of the deck is town: none at the emptiest density the catalogue allows, about half at the densest, on a log scale — the "dense city" torus at ~15,000/km² comes out around 45%. */
-function townFraction(densityPerKm2: number): number {
-  const span = Math.log(ROTATING_DENSITY_MAX_PER_KM2 / ROTATING_DENSITY_MIN_PER_KM2);
-  const position = Math.log(densityPerKm2 / ROTATING_DENSITY_MIN_PER_KM2) / span;
-  return 0.5 * THREE.MathUtils.clamp(position, 0, 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -377,33 +307,4 @@ function buildPrimaryMirror(
   const stator = new THREE.Group();
   stator.add(mirrorGroup, new THREE.Mesh(mast, materials.frame));
   return stator;
-}
-
-// ---------------------------------------------------------------------------
-// Small geometry helpers
-// ---------------------------------------------------------------------------
-
-/** A cylinder lying along the radial direction at angle θ, from `from` to `to` out from the axis, at height `y`. */
-function radialCylinder(theta: number, from: number, to: number, radius: number, segments: number, y = 0): THREE.BufferGeometry {
-  const cylinder = new THREE.CylinderGeometry(radius, radius, to - from, segments);
-  cylinder.rotateZ(-Math.PI / 2); // along +X
-  cylinder.translate((from + to) / 2, y, 0);
-  cylinder.rotateY(-theta); // +X → (cos θ, 0, sin θ)
-  return cylinder;
-}
-
-/** A thin ring around the spin axis, radius `radius`, at height `y`. */
-function horizontalRing(radius: number, y: number, tube: number): THREE.BufferGeometry {
-  const ring = new THREE.TorusGeometry(radius, tube, 6, 96);
-  ring.rotateX(Math.PI / 2);
-  ring.translate(0, y, 0);
-  return ring;
-}
-
-/** mergeGeometries needs every input indexed or every input not; normalise to the latter, and drop UVs, which nothing here uses. */
-function toNonIndexed(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-  flat.deleteAttribute('uv');
-  if (flat !== geometry) geometry.dispose();
-  return flat;
 }

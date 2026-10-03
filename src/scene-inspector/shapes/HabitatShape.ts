@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { habitatEnvelope, type HabitatEnvelope } from '../../data/habitatEnvelope';
 import type { HabitatAssignment } from '../../data/proceduralHabitat';
 import { finishModel, hash, type HabitatModel } from './habitats/habitatModel';
+import { buildOneillCylinder } from './habitats/oneillCylinder';
 import { buildStanfordTorus } from './habitats/stanfordTorus';
 
 export type { HabitatModel } from './habitats/habitatModel';
@@ -24,9 +25,11 @@ export function buildHabitatModel(habitat: HabitatAssignment, hostRadiusKm: numb
     case 'stanfordTorus':
       if (geometry.kind === 'rotating') return buildStanfordTorus(geometry, designSeed(habitat));
       return placeholderCylinder(envelope);
+    case 'oneillClassic':
+      if (geometry.kind === 'rotating') return buildOneillCylinder(geometry, designSeed(habitat));
+      return placeholderCylinder(envelope);
     case 'dumbbell':
     case 'bernalSphere':
-    case 'oneillClassic':
     case 'kalpana':
     case 'hempsell':
     case 'diskworld':
