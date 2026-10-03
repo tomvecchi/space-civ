@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { BodyView } from '../data/bodyView';
 import type { InspectableObject } from '../data/CelestialObject';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { createDefaultMinorPlanetFilters, DEFAULT_MIN_DIAMETER_KM } from '../data/minorPlanetFilters';
@@ -31,6 +32,15 @@ interface AppState {
   clearComparison: () => void;
   /** Exchanges the two slots, so the object being measured *against* becomes the one being inspected. The pair is symmetric — only which of the two the sidebar renders differs — so this is how you look at the other end without losing the measurement. No-op unless both slots are filled. */
   swapSelection: () => void;
+
+  /**
+   * Whether the 3D views (inspector viewport, the map's to-scale selected body) show the natural
+   * body or the habitat built from it. Global and sticky across selections, so you can click from
+   * habitat to habitat; each object resolves it for itself via `resolveBodyView`, since not every
+   * object has both faces.
+   */
+  bodyView: BodyView;
+  setBodyView: (view: BodyView) => void;
 
   /** What the point cloud encodes with colour. Separate from the filters: changing it repaints every point but hides nothing, so MapScene reacts to it on its own subscription rather than through the (much heavier) filter path. */
   minorPlanetColorMode: MinorPlanetColorMode;
@@ -98,6 +108,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!selected || !comparison) return;
     set({ selected: comparison, comparison: selected });
   },
+
+  bodyView: 'natural',
+  setBodyView: (view) => set({ bodyView: view }),
 
   minorPlanetColorMode: 'category',
   setMinorPlanetColorMode: (mode) => set({ minorPlanetColorMode: mode }),

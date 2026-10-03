@@ -1,11 +1,37 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { BodyView } from '../data/bodyView';
 import type { InspectableObject } from '../data/CelestialObject';
 import { AsteroidShapeGenerator, DEFAULT_ICY_SPECTRAL_TYPE } from './shapes/AsteroidGeometry';
+import { buildHabitatModel, type HabitatModel } from './shapes/HabitatShape';
 import { boundingRadiusKm, buildIrregularBodyMaterial, buildShapeMesh } from './shapes/ShapeFactory';
 
 /** Camera distance as a multiple of the object's bounding radius — this is what makes framing "normalized": a 5km asteroid and a 60,000km planet both end up filling the viewport the same way. */
 const FRAMING_DISTANCE_FACTOR = 3;
+const DEFAULT_VIEW_DIRECTION = new THREE.Vector3(0, 0, 1);
+
+/** One face of the inspected object, ready to show, with the radius the camera frames it on. */
+interface ShownFace {
+  object: THREE.Object3D;
+  radiusKm: number;
+  dispose(): void;
+  /** The habitat model, for its animation and preferred framing — absent for a natural body. */
+  model?: HabitatModel;
+}
+
+/** How close the camera may get, as a fraction of the framing distance. A habitat gets much closer than a rock: its interesting detail (a torus's tube, its windows) is a small fraction of its bounding radius. */
+const MIN_DISTANCE_FRACTION = { natural: 0.2, habitat: 0.04 };
+
+function naturalFace(mesh: THREE.Mesh, radiusKm: number): ShownFace {
+  return {
+    object: mesh,
+    radiusKm,
+    dispose() {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    },
+  };
+}
 
 /**
  * The sidebar's standalone Three.js scene: its own renderer, camera, lights, and OrbitControls,
@@ -21,13 +47,23 @@ const FRAMING_DISTANCE_FACTOR = 3;
  * `onScaleChange` reports how many km one rendered pixel covers, so the sidebar can draw a scale
  * bar over the viewport — the only cue to absolute size, given that framing is normalized and a
  * 5 km asteroid therefore looks exactly as big as Jupiter.
+ *
+ * An object with a habitat has two faces — its natural body and the habitat built from it — and
+ * `setView` flips between them (see BodyView). The habitat model is synchronous (HabitatShape.ts).
  */
 export class InspectorScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
-  private mesh?: THREE.Mesh;
+  /** Whichever of `natural`/`habitat` is currently on stage — the one the scale bar measures. */
+  private shown?: ShownFace;
+  /** The current object's natural body (sphere, spheroid, or generated asteroid) — undefined while an asteroid is still generating. */
+  private natural?: ShownFace;
+  /** The current object's habitat model — undefined for anything without one (see resolveBodyView). */
+  private habitat?: ShownFace;
+  private naturalPending = false;
+  private view: BodyView = 'natural';
   private resizeObserver: ResizeObserver;
   private animationHandle = 0;
   private container: HTMLElement;
@@ -77,19 +113,33 @@ export class InspectorScene {
     this.animate();
   }
 
-  setObject(object: InspectableObject): void {
+  /**
+   * Shows `object`, in whichever of its two faces `view` names — callers pass the already-resolved
+   * view (see resolveBodyView). Both faces are built up front, so a later `setView` is just a swap:
+   * flipping back to an asteroid never waits on the worker a second time.
+   */
+  setObject(object: InspectableObject, view: BodyView): void {
     this.clear();
+    this.view = view;
     const token = this.currentObjectToken;
     const radiusKm = boundingRadiusKm(object);
 
+    if (object.habitat) {
+      const model = buildHabitatModel(object.habitat, radiusKm);
+      if (model) {
+        model.object.scale.setScalar(model.boundingRadiusKm);
+        this.habitat = { object: model.object, radiusKm: model.boundingRadiusKm, dispose: () => model.dispose(), model };
+      }
+    }
+
     if (object.shapeType !== 'irregular') {
-      this.mesh = buildShapeMesh(object);
-      this.scene.add(this.mesh);
-      this.frameCamera(radiusKm);
+      this.natural = naturalFace(buildShapeMesh(object), radiusKm);
+      this.showCurrentView();
       return;
     }
 
-    this.onLoadingChange?.(true);
+    this.naturalPending = true;
+    this.showCurrentView();
     // spectralType is undefined only for a minor moon (no real spectral-classification concept) —
     // every minor planet always has one, real or procedurally generated, by this point.
     const spectralType = object.physical.spectralType ?? DEFAULT_ICY_SPECTRAL_TYPE;
@@ -101,41 +151,64 @@ export class InspectorScene {
           return;
         }
         geometry.scale(radiusKm, radiusKm, radiusKm);
-        this.mesh = new THREE.Mesh(geometry, buildIrregularBodyMaterial(spectralType));
-        this.scene.add(this.mesh);
-        this.frameCamera(radiusKm);
-        this.onLoadingChange?.(false);
+        this.natural = naturalFace(new THREE.Mesh(geometry, buildIrregularBodyMaterial(spectralType)), radiusKm);
+        this.naturalPending = false;
+        if (this.view === 'natural') this.showCurrentView();
       })
       .catch((error: unknown) => {
         console.error('Failed to generate asteroid shape:', error);
         if (token !== this.currentObjectToken) return;
         // Fall back to a plain sphere rather than leaving the viewport empty forever.
-        this.mesh = buildShapeMesh({ ...object, shapeType: 'sphere', physical: { ...object.physical, radiusKm } });
-        this.scene.add(this.mesh);
-        this.frameCamera(radiusKm);
-        this.onLoadingChange?.(false);
+        this.natural = naturalFace(
+          buildShapeMesh({ ...object, shapeType: 'sphere', physical: { ...object.physical, radiusKm } }),
+          radiusKm,
+        );
+        this.naturalPending = false;
+        if (this.view === 'natural') this.showCurrentView();
       });
   }
 
-  private frameCamera(radiusKm: number): void {
+  /** Flips the current object between its natural body and its habitat — no rebuild, see setObject. */
+  setView(view: BodyView): void {
+    if (view === this.view) return;
+    this.view = view;
+    this.showCurrentView();
+  }
+
+  /** Puts the current view's mesh (if it's ready) on stage and frames it — the two faces can differ in size by orders of magnitude, so the camera is re-fitted on every swap. */
+  private showCurrentView(): void {
+    if (this.shown) this.scene.remove(this.shown.object);
+    const face = this.view === 'habitat' ? this.habitat : this.natural;
+    this.shown = face;
+    if (face) {
+      this.scene.add(face.object);
+      this.frameCamera(face.radiusKm, face.model?.viewDirection, MIN_DISTANCE_FRACTION[face.model ? 'habitat' : 'natural']);
+    }
+    this.onLoadingChange?.(this.view === 'natural' && this.naturalPending);
+  }
+
+  private frameCamera(radiusKm: number, direction = DEFAULT_VIEW_DIRECTION, minDistanceFraction = MIN_DISTANCE_FRACTION.natural): void {
     const distance = radiusKm * FRAMING_DISTANCE_FACTOR;
-    this.camera.near = Math.max(distance / 1000, 1e-4);
-    this.camera.far = distance * 1000;
+    this.camera.near = Math.max((distance * minDistanceFraction) / 100, 1e-6);
+    // maxDistance (5×) plus the object's own depth (1/FRAMING_DISTANCE_FACTOR) is as far as anything
+    // visible gets; any further only spends depth precision a habitat's nested shells need.
+    this.camera.far = distance * 8;
     this.camera.updateProjectionMatrix();
-    this.camera.position.set(0, 0, distance);
+    this.camera.position.copy(direction).setLength(distance);
     this.controls.target.set(0, 0, 0);
-    this.controls.minDistance = distance * 0.2;
+    this.controls.minDistance = distance * minDistanceFraction;
     this.controls.maxDistance = distance * 5;
   }
 
   clear(): void {
     this.currentObjectToken++;
+    this.naturalPending = false;
     this.onLoadingChange?.(false);
-    if (!this.mesh) return;
-    this.scene.remove(this.mesh);
-    this.mesh.geometry.dispose();
-    (this.mesh.material as THREE.Material).dispose();
-    this.mesh = undefined;
+    if (this.shown) this.scene.remove(this.shown.object);
+    this.shown = undefined;
+    for (const face of [this.natural, this.habitat]) face?.dispose();
+    this.natural = undefined;
+    this.habitat = undefined;
   }
 
   private handleResize = (): void => {
@@ -156,7 +229,7 @@ export class InspectorScene {
     if (!this.onScaleChange) return;
     const heightPx = this.renderer.domElement.clientHeight;
     const kmPerPixel =
-      this.mesh && heightPx > 0
+      this.shown && heightPx > 0
         ? (2 * this.camera.position.distanceTo(this.controls.target) * Math.tan((this.camera.fov * Math.PI) / 360)) /
           heightPx
         : 0;
@@ -169,6 +242,7 @@ export class InspectorScene {
   private animate = (): void => {
     this.animationHandle = requestAnimationFrame(this.animate);
     this.controls.update();
+    this.shown?.model?.update(performance.now() / 1000);
     this.emitScale();
     this.renderer.render(this.scene, this.camera);
   };

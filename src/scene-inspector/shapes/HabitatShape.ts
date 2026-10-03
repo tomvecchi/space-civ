@@ -1,0 +1,67 @@
+import * as THREE from 'three';
+import { habitatEnvelope, type HabitatEnvelope } from '../../data/habitatEnvelope';
+import type { HabitatAssignment } from '../../data/proceduralHabitat';
+import { finishModel, hash, type HabitatModel } from './habitats/habitatModel';
+import { buildStanfordTorus } from './habitats/stanfordTorus';
+
+export type { HabitatModel } from './habitats/habitatModel';
+
+const CYLINDER_SEGMENTS = 48;
+
+/**
+ * Builds the 3D model for a habitat, dispatching on its type — one builder per type under
+ * ./habitats/, each returning a HabitatModel (see habitatModel.ts for the contract both viewers rely
+ * on). Types without a model of their own yet get a placeholder cylinder sized from their envelope.
+ *
+ * `hostRadiusKm` sizes the types whose habitat is the host body itself (see habitatEnvelope). Null
+ * for an undeveloped body — callers gate on `resolveBodyView` first, so that never reaches here.
+ */
+export function buildHabitatModel(habitat: HabitatAssignment, hostRadiusKm: number): HabitatModel | null {
+  const envelope = habitatEnvelope(habitat.design, hostRadiusKm);
+  if (!envelope) return null;
+  const geometry = habitat.design.geometry;
+  switch (habitat.type) {
+    case 'stanfordTorus':
+      if (geometry.kind === 'rotating') return buildStanfordTorus(geometry, designSeed(habitat));
+      return placeholderCylinder(envelope);
+    case 'dumbbell':
+    case 'bernalSphere':
+    case 'oneillClassic':
+    case 'kalpana':
+    case 'hempsell':
+    case 'diskworld':
+    case 'robinsonTerrarium':
+    case 'bishopRing':
+    case 'mckendreeCylinder':
+    case 'virgaSphere':
+    case 'millennialSphere':
+    case 'tentedCraters':
+    case 'tentedAsteroid':
+    case 'asteroidCaves':
+    case 'solarDatacenter':
+    case 'beamedEnergyComplex':
+    case 'miningComplex':
+    case 'miningRemains':
+    case 'moonBrain':
+    case 'dysonStatite':
+    case 'undeveloped':
+      return placeholderCylinder(envelope);
+  }
+}
+
+/**
+ * A stable per-habitat seed for a model's cosmetic variation (field layout, plating). Taken from the
+ * design record rather than the host's name, since an authored habitat has no host — and the design
+ * is what the model draws, so two habitats that look alike are two that *are* alike.
+ */
+function designSeed(habitat: HabitatAssignment): number {
+  const numbers = Object.values(habitat.design.geometry).filter((value): value is number => typeof value === 'number');
+  return Math.floor(hash(...numbers.map((value) => Math.round(value))) * 2 ** 31);
+}
+
+/** A plain cylinder filling the envelope, spin axis along Y. */
+function placeholderCylinder(envelope: HabitatEnvelope): HabitatModel {
+  const geometry = new THREE.CylinderGeometry(envelope.radiusKm, envelope.radiusKm, envelope.lengthKm, CYLINDER_SEGMENTS);
+  const material = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, roughness: 0.45, metalness: 0.6 });
+  return finishModel({ content: new THREE.Mesh(geometry, material), kmPerUnit: 1 });
+}

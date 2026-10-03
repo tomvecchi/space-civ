@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { resolveBodyView } from '../data/bodyView';
 import type { CelestialObject, InspectableObject } from '../data/CelestialObject';
 import { loadMinorMoons } from '../data/loadPlanets';
 import { loadMinorPlanets } from '../data/loadMinorPlanets';
@@ -76,6 +77,7 @@ export class MapScene {
   private container: HTMLElement;
   private disposed = false;
   private unsubscribeSelection: () => void;
+  private unsubscribeBodyView: () => void;
   private unsubscribeFilters: () => void;
   private unsubscribeColorMode: () => void;
   private unsubscribeComparison: () => void;
@@ -167,6 +169,12 @@ export class MapScene {
     this.unsubscribeSelection = useAppStore.subscribe((state, prevState) => {
       if (state.selected === prevState.selected) return;
       this.handleSelectionChange(state.selected);
+    });
+    // The natural ⇄ habitat toggle: a face swap on the already-built selection, never a reselect —
+    // that would regenerate the asteroid shape for nothing.
+    this.unsubscribeBodyView = useAppStore.subscribe((state, prevState) => {
+      if (state.bodyView === prevState.bodyView || !state.selected) return;
+      this.selectedBodySphere.setView(resolveBodyView(state.selected, state.bodyView));
     });
     // Guards on reference equality (every filter-mutating action replaces the object) rather than
     // firing on any store change — applyFilters is O(dataset size), too heavy to redo on
@@ -416,6 +424,9 @@ export class MapScene {
   }
 
   private handleSelectionChange(selected: InspectableObject | null): void {
+    // Before setSelection, so the new selection comes up in the right face rather than flashing the
+    // other one first.
+    if (selected) this.selectedBodySphere.setView(resolveBodyView(selected, useAppStore.getState().bodyView));
     const minorPlanetIndex = selected ? minorPlanetIndexFromId(selected.id) : null;
     const minorMoonIndex = selected ? minorMoonIndexFromId(selected.id) : null;
 
@@ -431,6 +442,7 @@ export class MapScene {
           identity: this.minorPlanetField.getDesignationAt(minorPlanetIndex),
           spectralType: this.minorPlanetField.getSpectralTypeAt(minorPlanetIndex, elements.a),
         },
+        selected?.habitat,
       );
     } else if (minorMoonIndex !== null && this.minorMoonField) {
       const elements = this.minorMoonField.getOrbitalElementsAt(minorMoonIndex);
@@ -447,6 +459,7 @@ export class MapScene {
           // ShapeFactory falls back to for the inspector (see DEFAULT_ICY_SPECTRAL_TYPE).
           spectralType: DEFAULT_ICY_SPECTRAL_TYPE,
         },
+        selected?.habitat,
       );
     } else if (selected?.kind === 'synthetic') {
       // Rendered like a minor planet, not a planet/moon (see PlanetMarkers/PlanetSphereField): no
@@ -458,7 +471,13 @@ export class MapScene {
       // placement device that puts it where it is — see `CelestialObject.hovers`. Keep the marker,
       // drop the loop: drawing one would be inventing an orbit the body doesn't have.
       if (selected.hovers) this.selectedOrbit.setSelection(null, truePositionAU ?? null);
-      this.selectedBodySphere.setSelection(selected.physical.radiusKm ?? 0, truePositionAU ?? null, this.floatingOrigin.origin);
+      this.selectedBodySphere.setSelection(
+        selected.physical.radiusKm ?? 0,
+        truePositionAU ?? null,
+        this.floatingOrigin.origin,
+        undefined,
+        selected.habitat,
+      );
     } else if (selected?.kind === 'moon') {
       this.selectParentRelativeOrbit(selected.id);
       // Major moons get PlanetSphereField's always-on-zoom sphere instead — this only ever
@@ -619,6 +638,7 @@ export class MapScene {
   dispose(): void {
     this.disposed = true;
     this.unsubscribeSelection();
+    this.unsubscribeBodyView();
     this.unsubscribeFilters();
     this.unsubscribeColorMode();
     this.unsubscribeComparison();

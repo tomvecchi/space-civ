@@ -8,9 +8,9 @@ export type CelestialKind = 'planet' | 'moon' | 'minorPlanet' | 'synthetic';
 
 /**
  * How a body's shape is approximated in the inspector's 3D viewer (and, for 'irregular', also the
- * main map's to-scale sphere for the selected minor planet — see SelectedBodySphere). Additive:
- * future kinds (space habitats -> 'cylinder' | 'torus') plug into ShapeFactory without touching
- * this file's existing cases.
+ * main map's to-scale sphere for the selected minor planet — see SelectedBodySphere). The natural
+ * body only: habitats are modelled per habitat type by HabitatShape.ts (see BodyView), so
+ * 'cylinder' | 'torus' are descriptive tags on synthetic bodies rather than a rendering path.
  *  - 'irregular': a procedurally deformed, lumpy, cratered body (minor planets) — see
  *    scene-inspector/shapes/AsteroidGeometry.ts.
  */

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { hasBodyViewChoice, resolveBodyView, type BodyView } from '../data/bodyView';
 import type { CelestialKind, InspectableObject } from '../data/CelestialObject';
 import { HABITAT_DESCRIPTION, HABITAT_LABEL } from '../data/habitatCatalog';
 import { formatPopulation, habitatRows } from '../data/habitatRows';
@@ -220,11 +221,89 @@ function TransitSection({ from, to }: { from: InspectableObject; to: Inspectable
   );
 }
 
+/**
+ * The natural ⇄ habitat switch over the viewport. Shown only when the object has both faces (see
+ * hasBodyViewChoice); writes the global `bodyView`, so the choice carries to the next selection and
+ * to the map's to-scale mesh too.
+ */
+function BodyViewToggle({ object, view }: { object: InspectableObject; view: BodyView }) {
+  const setBodyView = useAppStore((state) => state.setBodyView);
+  const options: [BodyView, string][] = [
+    ['natural', object.kind === 'moon' ? 'Moon' : 'Asteroid'],
+    ['habitat', 'Habitat'],
+  ];
+  return (
+    <div className="inspector-sidebar__view-toggle" role="radiogroup" aria-label="Show">
+      {options.map(([option, label]) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={view === option}
+          className="inspector-sidebar__view-option"
+          onClick={() => setBodyView(option)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The natural body's physical rows: what the rock (or moon) itself is. */
+function NaturalBodyRows({ object }: { object: InspectableObject }) {
+  const radiusKm = object.physical.radiusKm ?? object.physical.dimensionsKm?.[0];
+  const diameterKm = radiusKm !== undefined ? radiusKm * 2 : undefined;
+  const spectralDescriptor =
+    object.physical.spectralType !== undefined ? spectralTypeDescriptor(object.physical.spectralType) : undefined;
+  return (
+    <>
+      {object.kind === 'minorPlanet' && object.orbit && (
+        <>
+          <dt>Population</dt>
+          <dd>{MINOR_PLANET_CATEGORY_LABEL[classifyMinorPlanet(object.orbit.a, object.orbit.e)]}</dd>
+        </>
+      )}
+      {diameterKm !== undefined && (
+        <>
+          <dt>Diameter</dt>
+          <dd>
+            {formatDiameter(diameterKm)}
+            {object.physical.diameterSource === 'estimated' && (
+              <EstimatedMarker title="Estimated from absolute magnitude and an assumed albedo, not a directly measured size." />
+            )}
+          </dd>
+        </>
+      )}
+      {object.physical.albedo !== undefined && (
+        <>
+          <dt>Albedo</dt>
+          <dd>{object.physical.albedo.toFixed(2)}</dd>
+        </>
+      )}
+      {object.physical.spectralType !== undefined && (
+        <>
+          <dt>Spectral type</dt>
+          <dd>
+            {object.physical.spectralType}
+            {spectralDescriptor && <> ({spectralDescriptor})</>}
+            {object.physical.spectralTypeSource === 'estimated' && (
+              <EstimatedMarker title="Procedurally estimated from this object's dynamical population and distance from the Sun — not a real survey classification." />
+            )}
+          </dd>
+        </>
+      )}
+    </>
+  );
+}
+
 export function InspectorSidebar() {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<InspectorScene | null>(null);
   const selected = useAppStore((state) => state.selected);
   const comparison = useAppStore((state) => state.comparison);
+  const requestedView = useAppStore((state) => state.bodyView);
+  const view = selected ? resolveBodyView(selected, requestedView) : 'natural';
   // True while an 'irregular' object's shape is generating in a Worker (see InspectorScene,
   // AsteroidShapeGenerator) — a sphere/spheroid (planet, major moon) never sets this, since
   // ShapeFactory builds those synchronously either way.
@@ -247,16 +326,16 @@ export function InspectorSidebar() {
     const scene = sceneRef.current;
     if (!scene) return;
     if (selected) {
-      scene.setObject(selected);
+      // The view as of this selection; later flips go through setView below without a rebuild.
+      scene.setObject(selected, resolveBodyView(selected, useAppStore.getState().bodyView));
     } else {
       scene.clear();
     }
   }, [selected]);
 
-  const radiusKm = selected?.physical.radiusKm ?? selected?.physical.dimensionsKm?.[0];
-  const diameterKm = radiusKm !== undefined ? radiusKm * 2 : undefined;
-  const spectralDescriptor =
-    selected?.physical.spectralType !== undefined ? spectralTypeDescriptor(selected.physical.spectralType) : undefined;
+  useEffect(() => {
+    sceneRef.current?.setView(view);
+  }, [view]);
 
   return (
     <aside className="inspector-sidebar">
@@ -268,6 +347,7 @@ export function InspectorSidebar() {
           </div>
         )}
         {selected && kmPerPixel !== undefined && <ScaleBar kmPerPixel={kmPerPixel} />}
+        {selected && hasBodyViewChoice(selected) && <BodyViewToggle object={selected} view={view} />}
       </div>
       {selected ? (
         <div className="inspector-sidebar__details">
@@ -275,41 +355,7 @@ export function InspectorSidebar() {
           <dl>
             <dt>Kind</dt>
             <dd>{KIND_LABELS[selected.kind]}</dd>
-            {selected.kind === 'minorPlanet' && selected.orbit && (
-              <>
-                <dt>Population</dt>
-                <dd>{MINOR_PLANET_CATEGORY_LABEL[classifyMinorPlanet(selected.orbit.a, selected.orbit.e)]}</dd>
-              </>
-            )}
-            {diameterKm !== undefined && (
-              <>
-                <dt>Diameter</dt>
-                <dd>
-                  {formatDiameter(diameterKm)}
-                  {selected.physical.diameterSource === 'estimated' && (
-                    <EstimatedMarker title="Estimated from absolute magnitude and an assumed albedo, not a directly measured size." />
-                  )}
-                </dd>
-              </>
-            )}
-            {selected.physical.albedo !== undefined && (
-              <>
-                <dt>Albedo</dt>
-                <dd>{selected.physical.albedo.toFixed(2)}</dd>
-              </>
-            )}
-            {selected.physical.spectralType !== undefined && (
-              <>
-                <dt>Spectral type</dt>
-                <dd>
-                  {selected.physical.spectralType}
-                  {spectralDescriptor && <> ({spectralDescriptor})</>}
-                  {selected.physical.spectralTypeSource === 'estimated' && (
-                    <EstimatedMarker title="Procedurally estimated from this object's dynamical population and distance from the Sun — not a real survey classification." />
-                  )}
-                </dd>
-              </>
-            )}
+            {view === 'natural' && <NaturalBodyRows object={selected} />}
           </dl>
           {selected.orbit && selected.hovers && (
             <>
@@ -353,7 +399,7 @@ export function InspectorSidebar() {
               )}
             </>
           )}
-          {selected.habitat && (
+          {view === 'habitat' && selected.habitat && (
             <>
               <h3>Habitat</h3>
               <dl>

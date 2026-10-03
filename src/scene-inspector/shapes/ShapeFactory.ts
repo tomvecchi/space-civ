@@ -6,8 +6,9 @@ const SPHERE_SEGMENTS = 48;
 
 /**
  * Builds the standalone 3D mesh shown in the inspector sidebar, dispatching on `shapeType`.
- * Purely additive: a future 'cylinder' | 'torus' case (space habitats, out of v1 scope) plugs in
- * here without touching sphere/spheroid handling or anything upstream of this factory.
+ * Natural bodies only: a habitat's model comes from HabitatShape.ts instead, keyed on its habitat
+ * type rather than `shapeType` — so 'cylinder' | 'torus' (synthetic bodies) only ever reach this as
+ * a plain sphere, for the rare synthetic body with no habitat to draw.
  *
  * 'irregular' (a minor planet or minor moon's deformed, cratered shape) falls back to a plain
  * sphere here rather than the real thing: real generation is async (a Worker round-trip — see

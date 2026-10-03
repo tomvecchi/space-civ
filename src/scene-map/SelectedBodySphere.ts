@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { AsteroidShapeGenerator } from '../scene-inspector/shapes/AsteroidGeometry';
-import { spectralTypeAppearance } from '../data/spectralTypeColor';
+import { buildHabitatModel, type HabitatModel } from '../scene-inspector/shapes/HabitatShape';
+import type { BodyView } from '../data/bodyView';
+import type { HabitatAssignment } from '../data/proceduralHabitat';
+import { spectralTypeAppearance, type SpectralTypeAppearance } from '../data/spectralTypeColor';
 import { AU_KM, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { MIN_RESOLVED_DIAMETER_PX, projectedDiameterPx } from './apparentSize';
 import { toSceneVectorRelative } from './coordinateFrame';
@@ -30,6 +33,9 @@ const CAMERA_MARGIN_RADII = 4;
  * level, including when the camera ends up closer to the object than `CAMERA_MARGIN_RADII`.
  */
 const CAMERA_NEAR_FRACTION = 0.05;
+
+/** The material's look before anything's selected, and for a natural body with no spectral type to colour it by (a synthetic body with no habitat). */
+const DEFAULT_APPEARANCE: SpectralTypeAppearance = { color: 0xffffff, roughness: 0.9, metalness: 0.05 };
 
 /** Identity/composition a minor planet's shape is generated from — see AsteroidGeometry.ts. Not passed for a minor moon (see setSelection), which stays a plain sphere for now. */
 export interface ShapeSeed {
@@ -93,8 +99,18 @@ export interface ShapeSeed {
  * single to-scale object once it's zoomed in close enough to resolve (see `updateVisibility`),
  * at which point nothing else in the scene is realistically ever closer to the camera along that
  * same sightline.
+ *
+ * An object with a habitat (see `setSelection`) carries a second face: the habitat model (see
+ * HabitatShape.ts), built synchronously at its own true size alongside `mesh` under the shared `root`.
+ * `setView` flips which of the two is visible without rebuilding either, and switches the radius
+ * everything else keys off, so the habitat resolves on its own size — a 3 km torus pops in far later
+ * than the 50 km rock it was built from would. The model animates (a torus spins at its real rate)
+ * off `render`'s per-frame call.
  */
 export class SelectedBodySphere {
+  /** Positioned at the body; holds `mesh` (the natural face) and the habitat model, if any. Its `visible` is the resolve check's verdict. */
+  private root = new THREE.Group();
+  /** The natural face — a placeholder sphere, then the generated asteroid shape. */
   readonly mesh: THREE.Mesh;
   readonly keyLight: THREE.DirectionalLight;
   readonly fillLight: THREE.DirectionalLight;
@@ -102,7 +118,12 @@ export class SelectedBodySphere {
   private renderer: THREE.WebGLRenderer;
   private camera = new THREE.PerspectiveCamera();
   private material: THREE.MeshStandardMaterial;
+  /** Radius of whichever face is showing — drives the mesh's scale, the lights' offset, the resolve check and the camera's depth range. */
   private radiusSceneUnits = 0;
+  private naturalRadiusSceneUnits = 0;
+  /** The current selection's habitat model (unit-sized, see HabitatModel) — null when it has none. */
+  private habitatModel: HabitatModel | null = null;
+  private view: BodyView = 'natural';
   private truePositionAU: Vector3AU | null = null;
   private shapeGenerator = new AsteroidShapeGenerator();
   /** The currently-assigned per-object geometry, if any — set only once a minor planet/minor moon's async generation resolves (see setSelection); disposed whenever it's replaced or cleared, unlike the shared UNIT_SPHERE_GEOMETRY. */
@@ -125,14 +146,15 @@ export class SelectedBodySphere {
     // own transparent canvas layered on top — see class doc comment.
     this.material = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05 });
     this.mesh = new THREE.Mesh(UNIT_SPHERE_GEOMETRY, this.material);
-    this.mesh.visible = false;
+    this.root.add(this.mesh);
+    this.root.visible = false;
 
     // Same color/intensity/relative-direction as InspectorScene's keyLight/fillLight — see class
     // doc comment. No castShadow anywhere here, exactly mirroring the inspector.
     this.keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
     this.fillLight = new THREE.DirectionalLight(0xaeccff, 0.5);
     this.scene.add(
-      this.mesh,
+      this.root,
       this.keyLight,
       this.keyLight.target,
       this.fillLight,
@@ -147,30 +169,36 @@ export class SelectedBodySphere {
    * moon (planets/major moons are handled by PlanetSphereField instead, unconditionally on zoom
    * rather than on selection). Pass `shapeSeed` only for a minor planet/minor moon — its presence,
    * not `kind`, is what decides whether this gets a unique deformed shape or stays the shared plain
-   * sphere.
+   * sphere. Pass `habitat` for anything with one; which face actually shows is `setView`'s call.
    */
-  setSelection(radiusKm: number, truePositionAU: Vector3AU | null, originAU: Vector3AU, shapeSeed?: ShapeSeed): void {
+  setSelection(
+    radiusKm: number,
+    truePositionAU: Vector3AU | null,
+    originAU: Vector3AU,
+    shapeSeed?: ShapeSeed,
+    habitat?: HabitatAssignment,
+  ): void {
     this.truePositionAU = truePositionAU;
     const token = ++this.selectionToken;
+    this.releaseOwnGeometry();
     if (!truePositionAU) {
-      this.mesh.visible = false;
-      this.releaseOwnGeometry();
+      this.root.visible = false;
       return;
     }
-    if (shapeSeed) {
-      const appearance = spectralTypeAppearance(shapeSeed.spectralType);
-      this.material.color.setHex(appearance.color);
-      this.material.roughness = appearance.roughness;
-      this.material.metalness = appearance.metalness;
+    const appearance = shapeSeed ? spectralTypeAppearance(shapeSeed.spectralType) : DEFAULT_APPEARANCE;
+    this.material.color.setHex(appearance.color);
+    this.material.roughness = appearance.roughness;
+    this.material.metalness = appearance.metalness;
+    this.naturalRadiusSceneUnits = radiusKm / AU_KM;
+    this.mesh.scale.setScalar(this.naturalRadiusSceneUnits);
+    this.habitatModel = habitat ? buildHabitatModel(habitat, radiusKm) : null;
+    if (this.habitatModel) {
+      this.habitatModel.object.scale.setScalar(this.habitatModel.boundingRadiusKm / AU_KM);
+      this.root.add(this.habitatModel.object);
     }
-    this.radiusSceneUnits = radiusKm / AU_KM;
-    this.mesh.scale.setScalar(this.radiusSceneUnits);
-    this.mesh.position.copy(toSceneVectorRelative(truePositionAU, originAU));
-    this.repositionLights();
-
-    // Placeholder while (if) a real shape generates — see class doc comment.
-    this.releaseOwnGeometry();
-    this.mesh.geometry = UNIT_SPHERE_GEOMETRY;
+    this.root.position.copy(toSceneVectorRelative(truePositionAU, originAU));
+    // The natural face starts as the plain placeholder sphere — see class doc comment.
+    this.applyView();
     if (!shapeSeed) return;
 
     this.shapeGenerator
@@ -182,7 +210,7 @@ export class SelectedBodySphere {
           return;
         }
         this.ownGeometry = geometry;
-        this.mesh.geometry = geometry;
+        this.applyView();
       })
       .catch((error: unknown) => {
         // Leaves the plain placeholder sphere showing — see class doc comment — rather than an
@@ -191,10 +219,31 @@ export class SelectedBodySphere {
       });
   }
 
-  /** Disposes and clears any per-object geometry from a previous minor-planet/minor-moon selection — a no-op if the current geometry is the shared UNIT_SPHERE_GEOMETRY. */
+  /** Shows the natural body or the habitat — see class doc comment. Falls back to the natural body when the selection has no habitat. */
+  setView(view: BodyView): void {
+    this.view = view;
+    if (this.truePositionAU) this.applyView();
+  }
+
+  private applyView(): void {
+    const habitat = this.view === 'habitat' ? this.habitatModel : null;
+    this.mesh.geometry = this.ownGeometry ?? UNIT_SPHERE_GEOMETRY;
+    this.mesh.visible = !habitat;
+    if (this.habitatModel) this.habitatModel.object.visible = !!habitat;
+    this.radiusSceneUnits = habitat ? habitat.boundingRadiusKm / AU_KM : this.naturalRadiusSceneUnits;
+    this.repositionLights();
+  }
+
+  /** Disposes and clears the per-object resources from the previous selection — the generated asteroid shape and the habitat model. Never the shared UNIT_SPHERE_GEOMETRY. */
   private releaseOwnGeometry(): void {
+    this.mesh.geometry = UNIT_SPHERE_GEOMETRY;
     this.ownGeometry?.dispose();
     this.ownGeometry = null;
+    if (this.habitatModel) {
+      this.root.remove(this.habitatModel.object);
+      this.habitatModel.dispose();
+      this.habitatModel = null;
+    }
   }
 
   /**
@@ -204,25 +253,25 @@ export class SelectedBodySphere {
    */
   private repositionLights(): void {
     const offset = this.radiusSceneUnits * LIGHT_OFFSET_RADII;
-    this.keyLight.target.position.copy(this.mesh.position);
-    this.keyLight.position.copy(this.mesh.position).addScaledVector(KEY_LIGHT_DIRECTION, offset);
-    this.fillLight.target.position.copy(this.mesh.position);
-    this.fillLight.position.copy(this.mesh.position).addScaledVector(FILL_LIGHT_DIRECTION, offset);
+    this.keyLight.target.position.copy(this.root.position);
+    this.keyLight.position.copy(this.root.position).addScaledVector(KEY_LIGHT_DIRECTION, offset);
+    this.fillLight.target.position.copy(this.root.position);
+    this.fillLight.position.copy(this.root.position).addScaledVector(FILL_LIGHT_DIRECTION, offset);
   }
 
   /** Re-projects onto a new floating-origin offset. No-op while nothing's selected. */
   updateOrigin(originAU: Vector3AU): void {
     if (!this.truePositionAU) return;
-    this.mesh.position.copy(toSceneVectorRelative(this.truePositionAU, originAU));
+    this.root.position.copy(toSceneVectorRelative(this.truePositionAU, originAU));
     this.repositionLights();
   }
 
   /** Cheap: exactly one distance/size check per frame, regardless of dataset size — see class comment. */
   updateVisibility(camera: THREE.PerspectiveCamera, viewportHeightPx: number): void {
     if (!this.truePositionAU) return;
-    const distance = camera.position.distanceTo(this.mesh.position);
+    const distance = camera.position.distanceTo(this.root.position);
     const diameterPx = projectedDiameterPx(this.radiusSceneUnits, distance, camera.fov, viewportHeightPx);
-    this.mesh.visible = diameterPx >= MIN_RESOLVED_DIAMETER_PX;
+    this.root.visible = diameterPx >= MIN_RESOLVED_DIAMETER_PX;
   }
 
   /** Matches this renderer's canvas size/pixel ratio to the main map canvas — call from MapScene's own resize handler. */
@@ -242,8 +291,9 @@ export class SelectedBodySphere {
    * owning a separate camera (and renderer/canvas) at all.
    */
   render(mainCamera: THREE.PerspectiveCamera): void {
-    if (this.mesh.visible) {
-      const distance = mainCamera.position.distanceTo(this.mesh.position);
+    if (this.root.visible) {
+      this.habitatModel?.update(performance.now() / 1000);
+      const distance = mainCamera.position.distanceTo(this.root.position);
       const margin = this.radiusSceneUnits * CAMERA_MARGIN_RADII;
       this.camera.position.copy(mainCamera.position);
       this.camera.quaternion.copy(mainCamera.quaternion);
