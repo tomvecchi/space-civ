@@ -39,7 +39,7 @@
       "kind": "parentRelative",
       "parentId": "mars",
       "a": 0.000174,
-      "e": 0.0,
+      "e": 0,
       "iDeg": 1.1,
       "omDeg": 0,
       "wDeg": 0,
@@ -75,7 +75,7 @@
     "orbit": {
       "kind": "heliocentric",
       "a": 0.6,
-      "e": 0.0,
+      "e": 0,
       "iDeg": 0,
       "omDeg": 0,
       "wDeg": 0,
@@ -701,7 +701,7 @@
       "kind": "heliocentric",
       "a": 1.6582341679011234,
       "e": 0.3969489384673923,
-      "iDeg": 2.0,
+      "iDeg": 2,
       "omDeg": 0,
       "wDeg": 0,
       "ma0Deg": 0
@@ -765,7 +765,7 @@
       "kind": "heliocentric",
       "a": 1.6582341679011234,
       "e": 0.3969489384673923,
-      "iDeg": 2.0,
+      "iDeg": 2,
       "omDeg": 0,
       "wDeg": 180,
       "ma0Deg": 0
@@ -1427,6 +1427,62 @@
       "omDeg": 0,
       "wDeg": 0,
       "ma0Deg": 0
+    }
+  },
+  {
+    "id": "sol-polar-statites-north",
+    "name": "North Polar Statite {n}",
+    "shapeType": "sphere",
+    "physical": {
+      "radiusKm": 100
+    },
+    "constellation": {
+      "count": 1050
+    },
+    "orbit": {
+      "kind": "statite",
+      "pole": "north",
+      "distanceAU": 0.055,
+      "capAngleDeg": 35
+    },
+    "habitat": {
+      "type": "dysonStatite",
+      "structuralMaterial": "Graphene",
+      "geometry": {
+        "kind": "statite",
+        "sailAreaM2": 31415926535.89793,
+        "massKg": 24050631.544712912,
+        "interceptedPowerW": 14134570583589118,
+        "referenceDistanceAU": 0.055
+      }
+    }
+  },
+  {
+    "id": "sol-polar-statites-south",
+    "name": "South Polar Statite {n}",
+    "shapeType": "sphere",
+    "physical": {
+      "radiusKm": 100
+    },
+    "constellation": {
+      "count": 1050
+    },
+    "orbit": {
+      "kind": "statite",
+      "pole": "south",
+      "distanceAU": 0.055,
+      "capAngleDeg": 35
+    },
+    "habitat": {
+      "type": "dysonStatite",
+      "structuralMaterial": "Graphene",
+      "geometry": {
+        "kind": "statite",
+        "sailAreaM2": 31415926535.89793,
+        "massKg": 24050631.544712912,
+        "interceptedPowerW": 14134570583589118,
+        "referenceDistanceAU": 0.055
+      }
     }
   }
 ]

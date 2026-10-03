@@ -79,3 +79,33 @@ export const PLANET_POLE_J2000_DEG: Record<string, { rightAscensionDeg: number; 
   uranus: { rightAscensionDeg: 257.311, declinationDeg: -15.175 },
   neptune: { rightAscensionDeg: 299.36, declinationDeg: 43.46 },
 };
+
+/**
+ * The **Sun's** own north pole, same IAU convention as the table above — and deliberately kept out
+ * of it, since nothing that table feeds (synchronous orbits, oblateness, sidereal days) applies to
+ * the Sun.
+ *
+ * Worth stating rather than using the ecliptic pole, because the two are 7.25° apart: the Sun's
+ * rotation axis is tilted by that much relative to the plane the planets orbit in. Anything placed
+ * "over the solar pole" — the statite arrays, see syntheticBodies' `statite` orbit kind — is placed
+ * over *this* axis, so the array comes out visibly tipped against the ecliptic rather than
+ * suspiciously square to it.
+ */
+export const SUN_POLE_J2000_DEG = { rightAscensionDeg: 286.13, declinationDeg: 63.87 };
+
+/**
+ * Radius of the parent's synchronous orbit, km — `∛(GM·T²/4π²)` against its *sidereal* day. 42,164 km
+ * at Earth, 20,428 km at Mars.
+ *
+ * Shared rather than computed at each call site, because two unrelated things have to agree on it
+ * exactly: the geosynchronous habitat rings (see syntheticBodies' `synchronous` orbit kind) and the
+ * space elevators, whose whole point is that they reach from the equator *to that orbit*. A tether
+ * ending anywhere else would be visibly wrong next to the ring it is supposed to meet.
+ */
+export function synchronousOrbitRadiusKm(parentId: string): number | undefined {
+  const gm = PLANET_GM_KM3_S2[parentId];
+  const siderealDayS = PLANET_SIDEREAL_DAY_S[parentId];
+  if (gm === undefined || siderealDayS === undefined) return undefined;
+  // Magnitude, so a retrograde rotator (Venus, Uranus) still gets the right distance.
+  return Math.cbrt((gm * Math.abs(siderealDayS) ** 2) / (4 * Math.PI ** 2));
+}

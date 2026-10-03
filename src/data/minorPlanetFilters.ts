@@ -23,15 +23,21 @@ export interface MinorPlanetFilterState {
    * Whether the synthetic (non-catalog) bodies are drawn at all — the Lagrange swarms, the
    * sun-synchronous datacenter ring, the cyclers. Their own switch rather than a seventh dynamical
    * category, because they aren't minor planets: they're drawn in the same style and obey the
-   * habitat-type and name filters alongside them (see PlanetMarkers.applySyntheticFilters), but
+   * habitat-type and name filters alongside them (see SyntheticBodyField.applyFilters), but
    * they have no dynamical class of their own and no meaningful place on the size slider.
    */
   showSynthetic: boolean;
   /**
-   * Whether the megastructures are drawn — the Bishop rings and McKendree cylinders, which are
-   * synthetic bodies too but of a different order entirely (see SYNTHETIC_ONLY_TYPES). Their own
-   * switch because they behave like landmarks rather than population: four objects against 2,411, and
-   * one of them holds more residents than the whole rest of the authored fleet.
+   * Whether the megastructures are drawn — the exotic-material, authored-only types (see
+   * SYNTHETIC_ONLY_TYPES): Bishop rings, McKendree cylinders, Virga spheres, Moon Brains and the
+   * polar Dyson statites. Synthetic bodies too, but of a different order entirely, so they get their
+   * own switch.
+   *
+   * Two unrelated reasons for the split, and both still hold. The *habitats* among them behave like
+   * landmarks rather than population — a stacked McKendree holds more residents than the whole rest
+   * of the authored fleet put together. The rest hold none at all, and the statite arrays are
+   * numerous enough (2,100 of 2,137 megastructures) that leaving them in with the ordinary bodies
+   * would bury the Lagrange swarms this switch's counterpart exists to show.
    */
   showMegastructures: boolean;
 }

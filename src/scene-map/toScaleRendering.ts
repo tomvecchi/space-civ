@@ -20,19 +20,65 @@ export const UNIT_SPHERE_GEOMETRY = new THREE.SphereGeometry(1, SPHERE_SEGMENTS,
 
 /**
  * Shared `renderOrder` for every to-scale mesh the map view renders — planet/moon spheres
- * (PlanetSphereField), the selected minor body's sphere (SelectedBodySphere), and ring
- * attachments (AttachmentFactory) — above OrbitPathRenderer's persistent lines (1) and
- * SelectedOrbitHighlight's line (500). Those lines render with `depthTest: false` (see their own
- * comments — avoiding logarithmic-depth-buffer flicker on thin/edge-on geometry), which means a
- * line drawn *after* a to-scale mesh paints straight over it regardless of which is actually
- * closer to the camera. `renderOrder` alone can't fix that, though: three.js always renders its
- * whole opaque list before its whole transparent list, and only sorts by renderOrder *within*
- * whichever list an object lands in — an opaque object never out-orders a transparent one no
- * matter its renderOrder. That's why every to-scale material also sets `transparent: true` (at
- * full, or attachment-specific, opacity — see each material's own comments): it moves them into
- * the same list the (transparent) orbit lines are in, where this renderOrder value can actually
- * place them after those lines, so they draw last and win the pixel, while still depth-testing
- * normally against each other (renderOrder only changes submission order, not whether
- * depthTest/depthWrite happen) — so a ring still correctly tucks behind its planet's own sphere.
+ * (PlanetSphereField), the selected minor body's sphere (SelectedBodySphere), and ring and elevator
+ * attachments (AttachmentFactory).
+ *
+ * The map's draw order, in full, since no single file owns it. three.js renders its whole **opaque**
+ * list before its whole **transparent** one whatever any renderOrder says, so that split comes first:
+ *
+ *   opaque       to-scale planet/moon spheres (PlanetSphereField)
+ *   ──────────── everything below is transparent, ordered by renderOrder ────────────
+ *   0            point clouds — minor planets, minor moons, synthetic bodies
+ *   600  (this)  rings and elevators (AttachmentFactory), SelectionLink's measurement line
+ *   700          OrbitPathRenderer's orbit loops          (ORBIT_LINE_RENDER_ORDER)
+ *   710          SelectedOrbitHighlight's loop            (SELECTED_ORBIT_RENDER_ORDER)
+ *   999          marker sprites — Sun, planets, moons, selection dots (markers.ts)
+ *
+ * **The spheres being opaque is what makes the rest of it work**, and it took two bugs to arrive at.
+ * They lay down the depth of every resolved body before anything else draws, so every cloud, line,
+ * ring and tether afterwards only has to depth-*test* to land on the correct side of a planet. For a
+ * while they were `transparent: true` instead, purely so this renderOrder could place them *after* the
+ * orbit lines, which were then `depthTest: false` and would otherwise have painted over them. Drawing
+ * last is exactly what made a planet cover the near side of its own geosynchronous ring and the near
+ * half of its moons' orbits. Both were first patched where they showed (clouds writing depth, lines
+ * gaining a depth test and a higher order) and then properly fixed here, at which point the cloud
+ * patch could be reverted.
+ *
+ * So depth does nearly all the work now, and renderOrder only settles the three things it cannot:
+ *  - **The orbit lines test depth but never write it** (ORBIT_LINE_RENDER_ORDER), so a thin edge-on
+ *    loop cannot z-fight its own other arc under the logarithmic depth buffer.
+ *  - **SelectionLink opts out of depth entirely** — it is a measurement, not a thing in the scene.
+ *  - **Marker sprites at 999 likewise**, being navigation reference points that must stay legible
+ *    wherever the camera is.
+ *
+ * `transparent: true` remains on the rings and elevators, which genuinely have partial opacity.
  */
 export const TO_SCALE_RENDER_ORDER = 600;
+
+
+
+/**
+ * `renderOrder` for the reference orbit lines — OrbitPathRenderer's persistent loops and, one step
+ * above them, SelectedOrbitHighlight's. Both sit **after** the to-scale meshes, which is what lets a
+ * planet occlude the far half of a moon's orbit while the near half passes in front of it.
+ *
+ * Those lines used to sit at 1 and 500 with `depthTest: false`, on the stated grounds that "there's
+ * no solid 3D geometry anywhere in this scene for these reference lines to be meaningfully occluded
+ * by". That was true when it was written and is not any more — PlanetSphereField's to-scale spheres
+ * are exactly such geometry — and the symptom was that a planet painted over a moon's whole orbit,
+ * near side and far side alike, instead of cutting it in half.
+ *
+ * The flicker that reasoning was protecting against is real, though, and the fix keeps protecting
+ * against it: a thin, near-edge-on line loses depth precision under the logarithmic depth buffer this
+ * scene needs for its dynamic range, and a moon's orbit viewed edge-on puts its near and far arcs on
+ * nearly the same pixels. So the lines read depth but still never **write** it — `depthTest: true`,
+ * `depthWrite: false`. Two line fragments can therefore never z-fight with each other, because
+ * neither ever puts anything in the buffer; all they ever test against is the chunky, unambiguous
+ * depth of a sphere. Depth participation is restored exactly where it is well conditioned and stays
+ * out of where it wasn't.
+ *
+ * Drawing after the spheres is the other half: a line that merely depth-tested but drew *first* would
+ * be painted over by the sphere regardless, since the line leaves no depth to stop it.
+ */
+export const ORBIT_LINE_RENDER_ORDER = 700;
+export const SELECTED_ORBIT_RENDER_ORDER = 710;

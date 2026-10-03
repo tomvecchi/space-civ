@@ -31,6 +31,8 @@ export type HabitatType =
   | 'miningRemains'
   // A megastructure, but not a habitat: computronium rather than people (see ComputroniumDesign)
   | 'moonBrain'
+  // Hovering solar sails rather than orbiting anything at all (see StatiteDesign)
+  | 'dysonStatite'
   | 'undeveloped';
 
 /**
@@ -90,6 +92,8 @@ export const HABITAT_VOCATION: Record<Exclude<HabitatType, 'undeveloped'>, Habit
   // Industrial rather than a habitat: it is a computer, and the minds in it are not counted as
   // residents — the same call solarDatacenter already makes for the same reason.
   moonBrain: 'industrial',
+  // A mirror. Nobody lives on a sail 1.5 grams per square metre thick.
+  dysonStatite: 'industrial',
 };
 
 /**
@@ -130,6 +134,7 @@ export const HABITAT_TYPE_ORDER: HabitatType[] = [
   'mckendreeCylinder',
   'virgaSphere',
   'moonBrain',
+  'dysonStatite',
 ];
 
 /** Reverse of HABITAT_TYPE_ORDER — type to its stored byte value. */
@@ -170,6 +175,7 @@ export const HABITAT_LABEL: Record<HabitatType, string> = {
   mckendreeCylinder: 'McKendree cylinder',
   virgaSphere: 'Virga sphere',
   moonBrain: 'Moon brain',
+  dysonStatite: 'Dyson statite',
   millennialSphere: 'Millennial sphere',
   tentedCraters: 'Tented craters',
   tentedAsteroid: 'Tented asteroid',
@@ -195,6 +201,7 @@ export const HABITAT_DESCRIPTION: Record<HabitatType, string> = {
   mckendreeCylinder: 'Nanotube cylinder, thousands of km long',
   virgaSphere: 'Weightless air-filled balloon, 5,000 km across',
   moonBrain: 'A moon rebuilt as a computer',
+  dysonStatite: 'Sail hovering on sunlight, not orbiting',
   millennialSphere: 'Weightless fractal-packed sphere',
   tentedCraters: 'Roofed-over craters, terraformed',
   tentedAsteroid: 'Whole body under a membrane',
@@ -524,6 +531,7 @@ export const SYNTHETIC_ONLY_TYPES: ReadonlySet<HabitatType> = new Set([
   'mckendreeCylinder',
   'virgaSphere',
   'moonBrain',
+  'dysonStatite',
 ]);
 
 /**

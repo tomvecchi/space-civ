@@ -3,11 +3,11 @@ import type { HabitatDesign } from './habitatDesign';
 import { validateHabitatDesign } from './habitatDesignValidation';
 import type { HabitatAssignment } from './proceduralHabitat';
 import { seededRandom } from './proceduralSeed';
-import { PLANET_GM_KM3_S2, PLANET_OBLATENESS, PLANET_POLE_J2000_DEG, PLANET_SIDEREAL_DAY_S } from './planetPhysics';
-import { AU_KM, sunDirectionFrom } from '../orbital-mechanics/coordinates';
+import { PLANET_GM_KM3_S2, PLANET_OBLATENESS, PLANET_POLE_J2000_DEG, PLANET_SIDEREAL_DAY_S, SUN_POLE_J2000_DEG, synchronousOrbitRadiusKm } from './planetPhysics';
+import { AU_KM, sunDirectionFrom, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { J2000_JD, orbitMeanMotionRadPerDay, type OrbitalElements } from '../orbital-mechanics/elements';
 import { computePosition } from '../orbital-mechanics/kepler';
-import { eclipticToEquatorial, equatorialToEcliptic, orbitNormal } from '../orbital-mechanics/orientation';
+import { eclipticToEquatorial, equatorialToEcliptic, orbitNormal, poleToEclipticNormal } from '../orbital-mechanics/orientation';
 
 /**
  * Turns the handful of parametric entries in public/data/synthetic-bodies.json into the bodies the
@@ -124,6 +124,52 @@ export type SyntheticOrbitSource =
        * than a hairline — see `ringRadiusKm` for how members are placed across the band.
        */
       altitudeKm: number | { minKm: number; maxKm: number };
+    }
+  | {
+      /**
+       * A statite array hovering over one of the **Sun's** poles: sails light enough that sunlight
+       * pressure cancels solar gravity outright, so they hold station instead of orbiting.
+       *
+       * The hover condition is a single number and no distance appears in it. Radiation pressure
+       * and gravity both fall as 1/r², so the r² cancels and a sail of areal density
+       * `S·(1 AU)²/(GM☉·c)` — 0.766 g/m², see STATITE_AREAL_DENSITY_KG_PER_M2 — hovers *anywhere*.
+       * That is what makes a polar array possible at all: there is no orbit over a pole, so a
+       * conventional swarm has to cross the ecliptic, while a statite simply sits there.
+       *
+       * Over the pole rather than anywhere else because a statite shadows whatever is behind it. A
+       * collector in the ecliptic steals light from the inhabited system; one at 60° solar latitude
+       * casts its shadow into empty sky. `capAngleDeg` is the half-angle of the cone around the axis
+       * the array fills, measured from the pole, so it never reaches the ecliptic.
+       *
+       * The axis is the Sun's rotation axis (see SUN_POLE_J2000_DEG), 7.25° off the ecliptic pole.
+       *
+       * **The emitted elements are a placement device, not a trajectory.** A hovering body has no
+       * orbit to describe, but every position on the map comes from `computePosition`, so the
+       * resolver emits the circular element set that evaluates to the intended point at the app's
+       * fixed epoch — and marks the body `hovers`, which is what stops the UI drawing the orbit
+       * those elements would imply or quoting its period (see MapScene and InspectorSidebar).
+       */
+      kind: 'statite';
+      pole: 'north' | 'south';
+      /**
+       * One distance, so one entry is one spherical shell — not a band, unlike the altitude a
+       * sun-synchronous constellation spreads across.
+       *
+       * The reason is the habitat record, which every member of a variant shares: a statite's
+       * `interceptedPowerW` is its area times the flux *at `referenceDistanceAU`*, and the validator
+       * enforces that identity. Spread one entry's members over a range of distances and the figure
+       * would be right for whichever one matched and quietly wrong for the rest.
+       *
+       * It is also the right shape for the physics, which is the stronger reason. Power per kg of
+       * sail rises monotonically inward and nothing about a statite improves with distance, so there
+       * is nothing for a *graded* array of shells to buy — an array belongs in one shell at
+       * STATITE_MIN_DISTANCE_AU, the sublimation floor, which the validator also enforces. Nested
+       * shells only earn their keep when each runs on the one inside it (the Matrioshka-brain
+       * cascade); these all take raw sunlight, so a second shell further out is simply worse.
+       */
+      distanceAU: number;
+      /** Half-angle of the cone around the pole the array fills, degrees from the axis. Must stay under 90° — a cap reaching the equator is not "over a pole". */
+      capAngleDeg: number;
     };
 
 /**
@@ -245,6 +291,54 @@ function ringRadiusKm(innerKm: number, outerKm: number, index: number, count: nu
   return Math.sqrt(innerKm ** 2 + (outerKm ** 2 - innerKm ** 2) * fraction);
 }
 
+/** An IAU pole as published (equatorial right ascension/declination) turned into a unit vector in the ecliptic frame this app stores every element set in. */
+function eclipticPoleAxis(pole: { rightAscensionDeg: number; declinationDeg: number }): Vector3AU {
+  return poleToEclipticNormal({ raDeg: pole.rightAscensionDeg, decDeg: pole.declinationDeg });
+}
+
+/**
+ * The (inclination, ascending node) pair describing the plane whose normal is `normal` — the
+ * inverse of `orbitNormal`, which gives ĥ = [sin Ω sin i, −cos Ω sin i, cos i]. Reading `i` off the
+ * z component and `Ω` from `atan2(x, −y)` undoes exactly that.
+ *
+ * Shared because three kinds now need it: a plane is far easier to *build* as a normal (a pole, a
+ * terminator, a meridian through a hovering sail) than as a pair of angles, so each one constructs
+ * the vector and converts here rather than re-deriving the same two lines.
+ */
+function planeAngles(normal: Vector3AU): { iDeg: number; omDeg: number } {
+  return {
+    iDeg: (Math.acos(normal.z) * 180) / Math.PI,
+    omDeg: ((((Math.atan2(normal.x, -normal.y) * 180) / Math.PI) % 360) + 360) % 360,
+  };
+}
+
+/** Unit vector along the ascending node of a plane at longitude `omDeg` — where the perifocal x-axis points when `w` is 0, so it is the direction a circular orbit's mean anomaly is measured from. See `perifocalToEcliptic`'s first column. */
+function nodeDirection(omDeg: number): Vector3AU {
+  const om = (omDeg * Math.PI) / 180;
+  return { x: Math.cos(om), y: Math.sin(om), z: 0 };
+}
+
+function cross(a: Vector3AU, b: Vector3AU): Vector3AU {
+  return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+}
+
+function dot(a: Vector3AU, b: Vector3AU): number {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+/** Any unit vector perpendicular to `axis`, picked via the basis direction `axis` leans on least so the cross product is never near-degenerate. */
+function perpendicularTo(axis: Vector3AU): Vector3AU {
+  const smallest =
+    Math.abs(axis.x) <= Math.abs(axis.y) && Math.abs(axis.x) <= Math.abs(axis.z)
+      ? { x: 1, y: 0, z: 0 }
+      : Math.abs(axis.y) <= Math.abs(axis.z)
+        ? { x: 0, y: 1, z: 0 }
+        : { x: 0, y: 0, z: 1 };
+  const perpendicular = cross(axis, smallest);
+  const length = Math.hypot(perpendicular.x, perpendicular.y, perpendicular.z);
+  return { x: perpendicular.x / length, y: perpendicular.y / length, z: perpendicular.z / length };
+}
+
 /**
  * Elements for one member of a constellation — `index` of `count`, both 0-based and 1 for a lone
  * body. Every kind spreads its members evenly around the orbit in mean anomaly; the sun-synchronous
@@ -258,7 +352,7 @@ function resolveOrbit(
   epochJD: number,
   index: number,
   count: number,
-): { elements: OrbitalElements; parentId?: string } {
+): { elements: OrbitalElements; parentId?: string; hovers?: boolean } {
   const planets = bodies;
   // Mean anomaly rather than true anomaly, so the spacing is even in *time* as well as in angle —
   // identical for a circular orbit, and the right one to generalise from if an eccentric
@@ -356,30 +450,19 @@ function resolveOrbit(
       if (!parent) {
         throw new Error(`synchronous orbit names unknown parentId "${orbit.parentId}" — must be one of ${[...planets.keys()].join(', ')}`);
       }
-      const gm = PLANET_GM_KM3_S2[orbit.parentId];
       const siderealDayS = PLANET_SIDEREAL_DAY_S[orbit.parentId];
       const pole = PLANET_POLE_J2000_DEG[orbit.parentId];
-      if (gm === undefined || siderealDayS === undefined || pole === undefined) {
+      const radiusKm = synchronousOrbitRadiusKm(orbit.parentId);
+      if (siderealDayS === undefined || pole === undefined || radiusKm === undefined) {
         throw new Error(`no GM, rotation period or pole for "${orbit.parentId}" — see planetPhysics.ts`);
       }
-
-      // The one radius whose period is the parent's day. Magnitude of the period, so a retrograde
-      // rotator (Venus, Uranus) still gets the right distance.
       const periodSeconds = Math.abs(siderealDayS);
-      const radiusKm = Math.cbrt((gm * periodSeconds ** 2) / (4 * Math.PI ** 2));
 
       // The equator *is* the plane normal to the pole, so there is no inclination to solve for —
       // only a frame to convert. `orbitNormal` is not needed here the way the SSO case needs it: the
       // pole is already the normal, it just has to be expressed in the ecliptic.
-      const poleRad = Math.PI / 180;
-      const poleEquatorial = {
-        x: Math.cos(pole.declinationDeg * poleRad) * Math.cos(pole.rightAscensionDeg * poleRad),
-        y: Math.cos(pole.declinationDeg * poleRad) * Math.sin(pole.rightAscensionDeg * poleRad),
-        z: Math.sin(pole.declinationDeg * poleRad),
-      };
-      const normal = equatorialToEcliptic(poleEquatorial);
-      const iDeg = (Math.acos(normal.z) * 180) / Math.PI;
-      const omDeg = ((((Math.atan2(normal.x, -normal.y) * 180) / Math.PI) % 360) + 360) % 360;
+      const normal = eclipticPoleAxis(pole);
+      const { iDeg, omDeg } = planeAngles(normal);
 
       return {
         parentId: orbit.parentId,
@@ -455,13 +538,11 @@ function resolveOrbit(
       // agnostic: it turns a pair of angles into the normal of the plane they describe, in whatever
       // frame they were measured in.
       const normalFor = (nodeDeg: number) => equatorialToEcliptic(orbitNormal(inclinationEquatorialDeg, nodeDeg));
-      const sunOutOfPlane = (candidate: { x: number; y: number; z: number }) =>
-        Math.abs(candidate.x * toSunEcliptic.x + candidate.y * toSunEcliptic.y + candidate.z * toSunEcliptic.z);
+      const sunOutOfPlane = (candidate: Vector3AU) => Math.abs(dot(candidate, toSunEcliptic));
       const [normal] = [normalFor(sunRightAscensionDeg + 90), normalFor(sunRightAscensionDeg - 90)].sort(
         (left, right) => sunOutOfPlane(right) - sunOutOfPlane(left),
       );
-      const iDeg = (Math.acos(normal.z) * 180) / Math.PI;
-      const omDeg = (((Math.atan2(normal.x, -normal.y) * 180) / Math.PI) % 360 + 360) % 360;
+      const { iDeg, omDeg } = planeAngles(normal);
 
       return {
         parentId: orbit.parentId,
@@ -478,6 +559,71 @@ function resolveOrbit(
           epochJD,
           meanMotionRadPerDayOverride: (2 * Math.PI) / (periodSeconds / 86_400),
         },
+      };
+    }
+
+    case 'statite': {
+      if (!(orbit.distanceAU > 0)) throw new Error(`statite distanceAU must be positive, got ${orbit.distanceAU}`);
+      if (!(orbit.capAngleDeg > 0) || orbit.capAngleDeg >= 90) {
+        throw new Error(`statite capAngleDeg must be in (0, 90), got ${orbit.capAngleDeg} — a cap reaching the equator is not over a pole`);
+      }
+
+      const axis = eclipticPoleAxis(SUN_POLE_J2000_DEG);
+
+      // Where in the cap this member sits. Equal *solid angle* per member, not equal angle:
+      // cos θ = 1 − t·(1 − cos α) spreads them evenly over the cap's area, where stepping θ
+      // linearly would pile them up on the axis, since a ring at polar angle θ has circumference
+      // ∝ sin θ. The half-step keeps the first member off the axis and the last inside the rim.
+      const capFraction = count < 2 ? 0 : (index + 0.5) / count;
+      const cosPolar = 1 - capFraction * (1 - Math.cos((orbit.capAngleDeg * Math.PI) / 180));
+      const sinPolar = Math.sqrt(Math.max(0, 1 - cosPolar ** 2));
+      // Golden angle, for the same reason the sun-synchronous band uses it: polar angle climbs
+      // monotonically with the index, so advancing azimuth evenly too would keep the two in lockstep
+      // and wind the whole array into a single spiral arm. See GOLDEN_ANGLE_DEG.
+      const azimuthRad = (((index * GOLDEN_ANGLE_DEG) % 360) * Math.PI) / 180;
+
+      // An orthonormal frame around the **north** axis, for both poles, with the south array taken
+      // as the point reflection of the north one at the end. Flipping the axis instead would also
+      // flip the frame built from it, reflecting the azimuth pattern rather than reversing it — the
+      // two arrays would still be congruent caps but would no longer be member-for-member mirrors,
+      // and nothing would hold them in step if either side's spread ever changed.
+      //
+      // `perpendicularTo` fixes the zero of azimuth arbitrarily, which is fine — there is nothing
+      // for a swarm's azimuth to be measured from.
+      const u = perpendicularTo(axis);
+      const v = cross(axis, u);
+      const cosAz = Math.cos(azimuthRad);
+      const sinAz = Math.sin(azimuthRad);
+      const sign = orbit.pole === 'north' ? 1 : -1;
+      const direction = {
+        x: sign * (cosPolar * axis.x + sinPolar * (cosAz * u.x + sinAz * v.x)),
+        y: sign * (cosPolar * axis.y + sinPolar * (cosAz * u.y + sinAz * v.y)),
+        z: sign * (cosPolar * axis.z + sinPolar * (cosAz * u.z + sinAz * v.z)),
+      };
+
+      // Now the placement device. There is no orbit here — the whole point of a statite is that it
+      // does not have one — but positions on the map come from `computePosition`, so what is emitted
+      // is the circular element set that evaluates to `distanceAU · direction` at the app's fixed
+      // epoch: a plane through the sail and the pole axis, and a mean anomaly equal to the body's
+      // angle from that plane's ascending node. `hovers: true` is what tells the UI not to believe
+      // the orbit it could draw from these numbers.
+      //
+      // The plane's normal is the "east" direction of the frame above, which is perpendicular to
+      // `direction` by construction (`direction` has no component along it) and never degenerate —
+      // and still perpendicular after the southern reflection, since negating a vector leaves it in
+      // every plane through the origin it was already in.
+      const normal = { x: -sinAz * u.x + cosAz * v.x, y: -sinAz * u.y + cosAz * v.y, z: -sinAz * u.z + cosAz * v.z };
+      const { iDeg, omDeg } = planeAngles(normal);
+      const node = nodeDirection(omDeg);
+      // With w = 0 and e = 0, `perifocalToEcliptic` maps mean anomaly onto the arc from `node`
+      // toward `normal × node` — so the angle of `direction` in that basis is the mean anomaly that
+      // lands on it.
+      const inPlane = cross(normal, node);
+      const ma0Deg = ((((Math.atan2(dot(direction, inPlane), dot(direction, node)) * 180) / Math.PI) % 360) + 360) % 360;
+
+      return {
+        hovers: true,
+        elements: { a: orbit.distanceAU, e: 0, iDeg, omDeg, wDeg: 0, ma0Deg, epochJD },
       };
     }
   }
@@ -549,7 +695,7 @@ export function expandSyntheticBodies(
 
       // Per member: the orbit kind decides how the constellation is distributed, since only it
       // knows whether there is a radial band or a cloud to spread across as well as a phase.
-      const { elements, parentId } = resolveOrbit(source.orbit, planetsById, epochJD, index, count);
+      const { elements, parentId, hovers } = resolveOrbit(source.orbit, planetsById, epochJD, index, count);
       const design = designs[pattern[index % pattern.length]];
 
       objects.push({
@@ -560,6 +706,7 @@ export function expandSyntheticBodies(
         physical: { diameterSource: 'measured', ...design.physical },
         shapeType: design.shapeType,
         ...(parentId ? { parentId } : {}),
+        ...(hovers ? { hovers } : {}),
         ...(design.habitat ? { authoredHabitat: design.habitat } : {}),
       });
     }

@@ -3,6 +3,7 @@ import type { CelestialObject } from '../data/CelestialObject';
 import { addVectorsAU, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { computePosition, sampleOrbitPath } from '../orbital-mechanics/kepler';
 import { toSceneVectorRelative } from './coordinateFrame';
+import { ORBIT_LINE_RENDER_ORDER } from './toScaleRendering';
 
 const ORBIT_LINE_COLOR = 0x3a6a9a;
 const ZERO_AU: Vector3AU = { x: 0, y: 0, z: 0 };
@@ -57,21 +58,19 @@ export class OrbitPathRenderer {
         // out distant asteroids, decluttering the view instead of leaving every orbit in the solar
         // system equally legible regardless of what you're actually looking at.
         fog: true,
-        // A moon's orbit loop is tiny and, depending on its inclination, often viewed near
-        // edge-on — exactly the case where the logarithmic depth buffer (needed elsewhere for the
-        // scene's huge dynamic range) loses precision on thin line geometry, causing flicker that
-        // changes with camera orientation. There's no solid 3D geometry anywhere in this scene for
-        // these reference lines to be meaningfully occluded by, so removing them from depth-buffer
-        // participation entirely (like the marker sprites already do) is a correctness fix, not a
-        // visual compromise — see markers.ts's makeCircleSprite for the same reasoning.
-        depthTest: false,
+        // Reads depth, never writes it — see ORBIT_LINE_RENDER_ORDER for the whole argument. The
+        // short version: a planet's to-scale sphere has to be able to hide the far half of a moon's
+        // orbit, which needs depthTest; and a thin edge-on loop must not z-fight its own other arc
+        // under the logarithmic depth buffer, which needs depthWrite off. Both at once is available.
+        depthTest: true,
         depthWrite: false,
       });
       const loop = new THREE.LineLoop(geometry, material);
-      // Below SelectedOrbitHighlight's line (500) and marker sprites (999) — see those files —
-      // so a selected moon's highlighted orbit reliably wins over its own persistent dim line
-      // instead of the two flickering against each other at the exact same position.
-      loop.renderOrder = 1;
+      // After the to-scale spheres so one can occlude this line (see ORBIT_LINE_RENDER_ORDER), below
+      // SelectedOrbitHighlight's line and the marker sprites (999) — so a selected moon's highlighted
+      // orbit reliably wins over its own persistent dim line instead of the two flickering against
+      // each other at the exact same position.
+      loop.renderOrder = ORBIT_LINE_RENDER_ORDER;
       loop.userData.celestialId = object.id;
       this.group.add(loop);
       this.entries.push({ rawPointsAU, loop });

@@ -9,6 +9,7 @@ import { buildShadowColorAttribute, isPointInRingShadow } from './analyticShadow
 import { MIN_RESOLVED_DIAMETER_PX, projectedDiameterPx } from './apparentSize';
 import { toSceneVector } from './coordinateFrame';
 import type { PlanetMarkers } from './PlanetMarkers';
+import { synchronousOrbitRadiusKm } from '../data/planetPhysics';
 import { MOON_COLOR, PLANET_COLORS } from './planetColors';
 import { TO_SCALE_RENDER_ORDER, UNIT_SPHERE_GEOMETRY } from './toScaleRendering';
 
@@ -46,9 +47,9 @@ interface Entry {
  * shadow map: the app's epoch is fixed (no time animation), so the Sun's direction relative to any
  * body never changes during a session, and there's nothing to keep re-rendering.
  *
- * Deliberately excludes `kind: 'synthetic'` bodies: they're rendered like minor planets, not
- * planets/moons (see PlanetMarkers), so they never get an always-on to-scale sphere here — only
- * the currently *selected* one does, via SelectedBodySphere, same as a selected minor planet.
+ * Deliberately excludes `kind: 'synthetic'` bodies: they are a point cloud (see SyntheticBodyField),
+ * so they never get an always-on to-scale sphere here — only the currently *selected* one does, via
+ * SelectedBodySphere, same as a selected minor planet.
  */
 export class PlanetSphereField {
   readonly group = new THREE.Group();
@@ -64,19 +65,19 @@ export class PlanetSphereField {
       // should read as "this dot grew into a sphere," not a color change. Lit (not Basic) so it
       // picks up MapScene's sun light and actually reads as a sphere (day/night terminator) rather
       // than a flat colored disc — same roughness/metalness as the inspector's ShapeFactory, for a
-      // consistent look between the two. `transparent: true` at full opacity is deliberate, not
-      // decorative: three.js always renders its entire opaque list before its entire transparent
-      // list, regardless of renderOrder — renderOrder only sorts within whichever list an object
-      // is in. Orbit lines are transparent (see OrbitPathRenderer), so an opaque sphere would
-      // always draw *before* them no matter its renderOrder, letting the depthTest:false line
-      // paint over it unconditionally. Putting the sphere in the same (transparent) list is what
-      // lets TO_SCALE_RENDER_ORDER actually put it after the lines within that list.
+      // consistent look between the two.
+      //
+      // **Opaque**, which is load-bearing: three.js renders its entire opaque list before its entire
+      // transparent list, so this lays down the depth of every resolved body before any point cloud,
+      // orbit line, ring or tether draws. All of those then simply depth-test and land on the right
+      // side of the planet. It was `transparent: true` for a while, purely so TO_SCALE_RENDER_ORDER
+      // could place it *after* the then-depthTest:false orbit lines — and drawing last is exactly what
+      // made it paint over things it should have been behind. See TO_SCALE_RENDER_ORDER.
       const material = new THREE.MeshStandardMaterial({
         color,
         roughness: 0.9,
         metalness: 0.05,
         fog: false,
-        transparent: true,
       });
 
       const dimensionsKm = object.physical.dimensionsKm;
@@ -91,18 +92,25 @@ export class PlanetSphereField {
         scale = [radiusSceneUnits, radiusSceneUnits, radiusSceneUnits];
       }
 
-      const ringAttachments = (object.attachments ?? []).filter(
+      const attachments = object.attachments ?? [];
+      // Rings specifically, for the analytic shadow bake below — that is a ring-only concern, where
+      // mesh *building* (further down) covers every kind.
+      const ringAttachments = attachments.filter(
         (attachment): attachment is RingAttachment => attachment.kind === 'ring',
       );
 
-      // Sun direction and (if this body has rings) ring-plane geometry are only ever needed for
-      // the analytic shadow bake below — computed once here, straight from orbital elements
-      // (rather than the scene-relative position PlanetMarkers derives), since it doesn't exist
-      // yet at construction time and this only needs the *true* heliocentric position once anyway.
+      // Computed once here, straight from orbital elements (rather than the scene-relative position
+      // PlanetMarkers derives, which doesn't exist yet at construction time) since this only needs
+      // the *true* heliocentric position once anyway. For any attachment at all, not just rings: the
+      // context below hands it to every kind, and only a ring happens to read it today.
       const sunDirectionScene =
-        ringAttachments.length > 0
+        attachments.length > 0
           ? toSceneVector(sunDirectionFrom(computePosition(object.elements, epochJD))).normalize()
           : undefined;
+      // A space elevator reaches exactly to synchronous orbit, so it needs that radius — and gets it
+      // from the same helper the geosynchronous habitat rings use, which is what makes a tether's tip
+      // land on the ring it serves rather than near it.
+      const synchronousRadiusKm = synchronousOrbitRadiusKm(object.id);
 
       let ownGeometry: THREE.BufferGeometry | undefined;
       let geometry: THREE.BufferGeometry = UNIT_SPHERE_GEOMETRY;
@@ -144,13 +152,14 @@ export class PlanetSphereField {
       // sphere mesh's own (possibly non-uniform, spheroid) transform — keeps this correct today
       // and decoupled enough that a future attachment kind with different sizing/visibility rules
       // doesn't have to fight whatever transform its parent sphere happens to carry.
-      const attachmentMeshes = ringAttachments.map((attachment) => {
+      const attachmentMeshes = attachments.map((attachment) => {
         const context: AttachmentContext = {
           parentElements: object.elements,
           axialTiltDeg: object.axialTiltDeg ?? 0,
           pole: object.pole,
           parentRadiusSceneUnits: radiusSceneUnits,
           sunDirectionScene: sunDirectionScene!,
+          synchronousRadiusSceneUnits: synchronousRadiusKm === undefined ? undefined : synchronousRadiusKm / AU_KM,
         };
         const attachmentMesh = buildAttachmentMesh(attachment, context);
         attachmentMesh.visible = false;

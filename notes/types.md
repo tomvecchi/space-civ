@@ -241,21 +241,71 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
     pool. These are converted bodies, not structures assembled from rubble, and the mining economy that
     sizes every other megastructure is simply irrelevant to them.
 
-* McKendree cylinder
-  * Source: McKendree — an O'Neill taken to the scale nanotube allows. 460 km radius, 4,600 km long,
-    so `L = 10R`: lateral area `20πR²`, half habitable land and half shielded hull, plus `2πR²` of
-    endcaps. 22.7 minutes per revolution.
-  * **Paired**, like the O'Neill, for the same momentum-cancellation reason.
-  * **Stacks levels, but spaciously** — its ceiling range starts at 1 km, exactly where an ordinary
-    cylinder's most generous end stops, because a structure built at this scale is built for room
-    rather than for floor count. It can stack at all only because it is artificially lit; a
-    window-lit cylinder would shade each floor with the one outside it, which is precisely why the
-    classic O'Neill cannot.
-  * The level count is the single biggest lever on this civilisation's demographics. At 460 km the
-    0.8 g line sits 92 km in, so a 1 km ceiling fits **93 floors** — 2.2 billion km², over four
-    Earth surfaces, and **2.2 trillion residents in one object**, a quarter of the whole map. At the
-    5 km ceiling actually authored it is 19 floors and 249 billion; unstacked, 13 million km² and
-    7 billion. All three are legitimate builds, and the two authored instances show two of them.
+* Dyson statite
+  * Source: Forward coined *statite* — a sail light enough that sunlight pressure cancels solar gravity
+    outright, so it hovers instead of orbiting — and the application he proposed for it was a **polar**
+    one, hanging over the Sun's pole where no orbit can go. That is exactly the use here, scaled from
+    one observatory to a collector array.
+  * **The defining number is an areal density, and it contains no distance.** Radiation pressure and
+    gravity both fall as 1/r², so the r² cancels on both sides of the balance and
+
+        m/A = S₀·(1 AU)² / (GM☉·c) = 0.766 g/m²
+
+    for *any* distance from the Sun. Nothing else in this project has a ceiling that is scale-free in
+    this way — every rotating type has an `r_max` and every sphere a crossover radius; a statite is
+    either light enough or it is not, and where it sits never enters into it.
+  * **No factor of 2, because the sail is graphene and graphene is black, not mirrored.** A monolayer
+    absorbs 2.3% and *transmits* 97.7%, reflecting essentially nothing — so an absorbed photon
+    deposits `E/c` once rather than the `2E/c` a mirror gets, and the permitted mass halves from the
+    textbook statite's 1.53 g/m². This also resolves an inconsistency the mirror figure was hiding:
+    quoting `2S/c` while assuming a carbon sail would have been using two reflectivities at once.
+  * **Graphene is the right exotic material here for a different reason than elsewhere.** The rotating
+    megastructures use it for specific strength, which sets their `r_max`; a statite needs
+    refractoriness, and carbon is the most refractory element there is — it sublimes at 3,915 K, higher
+    than any metal melts. Graphene also happens to do *both* jobs: a 200 km membrane 338 nm thick is
+    only self-supporting because it is the strongest material known.
+  * **And the two conditions agree, which is a genuinely lucky coincidence.** The areal density above
+    is ~1,008 layers, 338 nm — and at that thickness transmission is 0.977¹⁰⁰⁸ ≈ 10⁻¹⁰, so the sail is
+    *already opaque* at exactly the thickness that makes it hover. Thinner and it would be partly
+    transparent (and the hover condition would become a fixed-point problem); thicker and it would
+    fall in. There is one solution and the physics lands on it.
+  * **What limits it is the sublimation *rate*, not the sublimation *point* — 1,435 K, not 3,915 K.**
+    This is the surprise, and the thinness is what causes it: at 338 nm the sail cannot afford to lose
+    much material at all, so shedding a tenth of its mass over a millennium caps the Langmuir
+    evaporation flux at ~1.2×10⁻¹⁵ kg/m²/s per face, which needs a carbon vapour pressure under
+    ~3×10⁻¹² Pa, which Clausius–Clapeyron puts at 1,435 K. Same shape of result as the Millennial
+    Sphere, where the binding constraint also turned out not to be the one the datasheet suggests.
+    See [sizing.md](sizing.md).
+  * **Hence a floor at 0.0532 AU — 11.4 solar radii, just outside Parker Solar Probe's perihelion of
+    9.86.** A black sail re-radiates from both faces, so `S/d² = 2σT⁴` and `d = √(S/2σT⁴)`. The array
+    is sited at **0.055 AU**, 3.4% outside the floor, which makes these by far the innermost objects on
+    the map — 5.6× closer in than Mercury's perihelion, and 5.5× closer than the Moon Brains.
+  * **One shell per pole, and the single-shell part is the point.** Power per kg rises monotonically
+    inward and a statite gains nothing whatever from distance, so a graded set of shells is strictly
+    worse than putting everything at the floor. Nested layers only earn their keep when each runs on
+    the previous one's rejected heat — the Matrioshka-brain cascade — and these all take raw sunlight.
+    An earlier draft had three shells per pole at 0.25/0.35/0.5 AU with counts rising as r²; that rule
+    made all three deliver *identical* power, which is as clean a demonstration as one could want that
+    the outer ones were pure waste.
+  * 1,050 sails per pole filling a 35° cap, each a 100 km-radius disc: 31,416 km² of film, 24,050 t.
+    14.1 PW intercepted each, **29,700 PW** for the array — 7.8×10⁻⁶ % of the Sun's output, which is
+    the honest scale of the thing. Still a Dyson swarm at its very beginning, not an enclosed star, but
+    48× the three-shell version at *half* its mass.
+  * Mutual shadowing is a non-issue and worth recording as such: the filling factor is 4×10⁻⁷ and mean
+    spacing ~1,350 sail diameters, so the sails neither shade each other nor the system below them.
+  * Material cost is the opposite extreme to the Moon Brains': 50.5 Mt of film for all 2,100, against
+    73,495 Tt of mined rubble — one part in 1.5 billion. The mining economy that bounds the McKendree
+    fleet at a few dozen would not notice this array. What bounds it is manufacturing **66 million km²**
+    of 338 nm membrane — 13% of Earth's surface area in film — which this model doesn't represent.
+  * **Not a habitat**: industrial vocation, no residents, no floor — the same call `solarDatacenter`
+    and the Moon Brains make. The row is *Intercepted* power rather than redirected or delivered: a
+    black sail absorbs all of it, and what the array does with 1,435 K heat is as unmodelled here as
+    computation is inside a Moon Brain.
+  * The one modelling wrinkle: a hovering body has no orbital elements, but every position on the map
+    is read out of `computePosition`. So the `statite` orbit kind emits the circular element set that
+    *evaluates* to the intended point at the fixed epoch and flags the body `hovers`, which is what
+    stops the UI drawing a loop through those elements or quoting a period from them. The inspector
+    shows a Distance from Sun instead of an Orbit block.
 
 * Millennial sphere
   * Source: *The Millennial Project* by Marshall Savage

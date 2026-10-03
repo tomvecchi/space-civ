@@ -24,6 +24,10 @@ import {
   canStackAtRadiusM,
   computroniumFluxWPerM2,
   openSurfaceAreaM2,
+  solarFluxWPerM2,
+  STATITE_AREAL_DENSITY_KG_PER_M2,
+  STATITE_MAX_TEMPERATURE_K,
+  STATITE_MIN_DISTANCE_AU,
   dumbbellDeckMassKg,
   millennialSphereAirMassKg,
   NEAR_THERMAL_CEILING,
@@ -99,6 +103,10 @@ const GEOMETRY_FIELDS: Record<string, { required: string[]; optional: string[] }
     required: ['radiusM', 'surfaceAreaM2', 'operatingTemperatureK', 'powerW', 'massKg'],
     optional: [],
   },
+  statite: {
+    required: ['sailAreaM2', 'massKg', 'interceptedPowerW', 'referenceDistanceAU'],
+    optional: [],
+  },
   mining: { required: ['hostMassKg', 'extractionFraction'], optional: ['metalYieldKg', 'waterYieldKg'] },
   undeveloped: { required: [], optional: [] },
 };
@@ -114,6 +122,7 @@ const TOP_LEVEL_REQUIRED: Record<string, string[]> = {
   solarArray: [],
   // No population and no floor: a Moon Brain states what it dissipates and nothing about residents.
   computronium: ['limitingFactor'],
+  statite: [],
   mining: [],
   undeveloped: [],
 };
@@ -341,6 +350,38 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
       const expectedMass = (4 / 3) * Math.PI * geometry.radiusM ** 3 * COMPUTRONIUM_DENSITY_KG_M3;
       if (!isClose(geometry.massKg, expectedMass, 1e-6)) {
         fail(`massKg ${geometry.massKg.toExponential(3)} should be ${expectedMass.toExponential(3)} at ${COMPUTRONIUM_DENSITY_KG_M3} kg/m³`);
+      }
+      break;
+    }
+
+    case 'statite': {
+      if (design.population !== undefined) fail('nobody lives on a solar sail — drop population');
+      if (design.habitableAreaM2 !== undefined) fail('a sail has no floor — drop habitableAreaM2');
+
+      // The identity that *makes* it a statite. A sail at any other areal density does not hover: it
+      // falls in, or it is blown out. See STATITE_AREAL_DENSITY_KG_PER_M2.
+      const expectedMass = geometry.sailAreaM2 * STATITE_AREAL_DENSITY_KG_PER_M2;
+      if (!isClose(geometry.massKg, expectedMass, 1e-6)) {
+        fail(
+          `massKg ${Math.round(geometry.massKg).toLocaleString()} should be ${Math.round(expectedMass).toLocaleString()} — ` +
+            `a ${Math.round(geometry.sailAreaM2).toLocaleString()} m² sail only hovers at ` +
+            `${(STATITE_AREAL_DENSITY_KG_PER_M2 * 1000).toFixed(2)} g/m²`,
+        );
+      }
+
+      const expectedPower = geometry.sailAreaM2 * solarFluxWPerM2(geometry.referenceDistanceAU);
+      if (!isClose(geometry.interceptedPowerW, expectedPower, 1e-6)) {
+        fail(`interceptedPowerW ${geometry.interceptedPowerW.toExponential(3)} should be ${expectedPower.toExponential(3)} — its own area times the flux at ${geometry.referenceDistanceAU} AU`);
+      }
+      if (geometry.referenceDistanceAU <= 0) fail('referenceDistanceAU must be a real distance from the Sun');
+      // The statite's one genuine constraint, and the only thing distance is *not* free to be. A
+      // black sail 333 nm thick sublimes away inside this radius rather than melting — see
+      // STATITE_MIN_DISTANCE_AU, where the rate rather than the sublimation point does the limiting.
+      else if (geometry.referenceDistanceAU < STATITE_MIN_DISTANCE_AU * (1 - 1e-9)) {
+        fail(
+          `referenceDistanceAU ${geometry.referenceDistanceAU} is inside the ${STATITE_MIN_DISTANCE_AU.toFixed(4)} AU ` +
+            `sublimation floor — a graphene sail there runs hotter than ${Math.round(STATITE_MAX_TEMPERATURE_K)} K and evaporates`,
+        );
       }
       break;
     }

@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-10-02",
+  "generatedAt": "2026-10-03",
   "epochLabel": "2900-01-01",
-  "totalObjects": 1563643,
+  "totalObjects": 1565743,
   "inhabitedObjects": 1237656,
   "totalPopulation": 11785696523156.498,
   "medianInhabitedPopulation": 450370.75710457255,
@@ -33,7 +33,7 @@
     {
       "key": "megastructure",
       "label": "Megastructures",
-      "objects": 37,
+      "objects": 2137,
       "population": 1816860006641.8286
     },
     {
@@ -95,7 +95,7 @@
     {
       "key": "uninhabited",
       "label": "Uninhabited (industry, mining, bare rock)",
-      "objects": 325986,
+      "objects": 328086,
       "population": 0
     },
     {
@@ -291,6 +291,13 @@
       "objects": 3,
       "population": 0,
       "familyKey": "uninhabited"
+    },
+    {
+      "key": "dysonStatite",
+      "label": "Dyson statite",
+      "objects": 2100,
+      "population": 0,
+      "familyKey": "uninhabited"
     }
   ],
   "completeness": {
@@ -322,8 +329,8 @@
       {
         "key": "megastructure",
         "label": "Megastructures",
-        "catalogued": 37,
-        "estimatedObjects": 37,
+        "catalogued": 2137,
+        "estimatedObjects": 2137,
         "populationDebiased": false,
         "source": "every megastructure is manually authored, nothing to debias"
       },
@@ -376,7 +383,7 @@
         "source": "scaled from the Kuiper belt by the catalogued ratio above 100 km"
       }
     ],
-    "estimatedObjects": 108000179470.52367,
+    "estimatedObjects": 108000181570.52367,
     "estimatedPopulation": 24381027428327.863
   }
 }

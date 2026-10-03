@@ -16,6 +16,7 @@ import { minorPlanetIndexFromId, MinorPlanetField } from './MinorPlanetField';
 import { OrbitPathRenderer } from './OrbitPathRenderer';
 import { Picking } from './Picking';
 import { PlanetMarkers } from './PlanetMarkers';
+import { SyntheticBodyField } from './SyntheticBodyField';
 import { PlanetSphereField } from './PlanetSphereField';
 import { SelectedBodySphere } from './SelectedBodySphere';
 import { SelectedOrbitHighlight } from './SelectedOrbitHighlight';
@@ -57,6 +58,7 @@ export class MapScene {
   private sunLight: THREE.PointLight;
   private orbits: OrbitPathRenderer;
   private planetMarkers: PlanetMarkers;
+  private syntheticField: SyntheticBodyField | undefined;
   private planetSphereField: PlanetSphereField;
   private minorMoonField?: MinorMoonField;
   private minorPlanetField?: MinorPlanetField;
@@ -130,13 +132,28 @@ export class MapScene {
     this.orbits = new OrbitPathRenderer(celestialBodies, epochJD);
     this.scene.add(this.orbits.group);
 
-    this.planetMarkers = new PlanetMarkers(celestialBodies);
+    // Synthetic bodies are deliberately *not* in this field — see SyntheticBodyField for why they
+    // stopped being marker sprites. OrbitPathRenderer and PlanetSphereField below already excluded
+    // them, so this leaves all three consumers of `celestialBodies` agreeing about what they handle.
+    const planetaryBodies = celestialBodies.filter((object) => object.kind !== 'synthetic');
+    this.planetMarkers = new PlanetMarkers(planetaryBodies);
     this.planetMarkers.updatePositions(epochJD, this.floatingOrigin.origin);
-    // Synthetic markers start visible, so this only matters when the scene is rebuilt with filters
-    // already narrowed (a remount) — but leaving it to the subscription below would mean the first
-    // frame ignored them.
-    this.planetMarkers.applySyntheticFilters(useAppStore.getState().minorPlanetFilters);
     this.scene.add(this.planetMarkers.group);
+
+    const syntheticBodies = celestialBodies.filter((object) => object.kind === 'synthetic');
+    if (syntheticBodies.length > 0) {
+      this.syntheticField = new SyntheticBodyField(
+        syntheticBodies,
+        planetaryBodies,
+        epochJD,
+        this.renderer.getPixelRatio(),
+      );
+      this.syntheticField.updateOrigin(this.floatingOrigin.origin);
+      // Filters start wide open, so this only matters on a remount into a narrowed panel — but
+      // leaving it to the subscription would mean the first frame ignored them.
+      this.syntheticField.applyFilters(useAppStore.getState().minorPlanetFilters);
+      this.scene.add(this.syntheticField.points);
+    }
 
     this.planetSphereField = new PlanetSphereField(celestialBodies, epochJD);
     this.planetSphereField.syncPositionsFrom(this.planetMarkers);
@@ -165,15 +182,15 @@ export class MapScene {
     this.unsubscribeColorMode = useAppStore.subscribe((state, prevState) => {
       if (state.minorPlanetColorMode === prevState.minorPlanetColorMode) return;
       this.minorPlanetField?.setColorMode(state.minorPlanetColorMode);
+      this.syntheticField?.setColorMode(state.minorPlanetColorMode);
     });
     this.unsubscribeFilters = useAppStore.subscribe((state, prevState) => {
       if (state.minorPlanetFilters === prevState.minorPlanetFilters) return;
       const visibleCount = this.minorPlanetField?.applyFilters(state.minorPlanetFilters);
       if (visibleCount !== undefined) useAppStore.getState().setMinorPlanetVisibleCount(visibleCount);
-      // Synthetic bodies are drawn as marker sprites rather than in the point cloud (see
-      // PlanetMarkers' class comment), so they need their own pass over the same filter state — and
-      // only that pass, since the count readout is about the catalog, not these few thousand.
-      this.planetMarkers.applySyntheticFilters(state.minorPlanetFilters);
+      // Its own pass over the same filter state, and its own count — the "X of Y shown" readout is
+      // about the catalogue, not about these few thousand authored bodies.
+      this.syntheticField?.applyFilters(state.minorPlanetFilters);
       this.dropSelectionOfHiddenBodies();
     });
 
@@ -229,6 +246,8 @@ export class MapScene {
       this.planetMarkers,
       this.minorMoonField,
       this.minorPlanetField,
+      this.syntheticField,
+      this.floatingOrigin.origin,
       fog.near,
       fog.far,
     );
@@ -261,6 +280,9 @@ export class MapScene {
     const minorMoonIndex = minorMoonIndexFromId(selected.id);
     if (minorMoonIndex !== null) return this.minorMoonField?.getTruePositionAt(minorMoonIndex);
 
+    const syntheticIndex = this.syntheticField?.indexOf(selected.id);
+    if (syntheticIndex !== undefined) return this.syntheticField!.getTruePositionAt(syntheticIndex);
+
     const scenePosition = this.planetMarkers.getPositionById(selected.id);
     return scenePosition ? addVectorsAU(this.floatingOrigin.origin, fromSceneVector(scenePosition)) : undefined;
   }
@@ -286,6 +308,12 @@ export class MapScene {
     if (minorMoonIndex !== null) {
       if (!this.minorMoonField) return undefined;
       const trueAU = this.minorMoonField.getTruePositionAt(minorMoonIndex);
+      return toSceneVectorRelative(trueAU, this.floatingOrigin.origin);
+    }
+
+    const syntheticIndex = this.syntheticField?.indexOf(selected.id);
+    if (syntheticIndex !== undefined) {
+      const trueAU = this.syntheticField!.getTruePositionAt(syntheticIndex);
       return toSceneVectorRelative(trueAU, this.floatingOrigin.origin);
     }
 
@@ -351,20 +379,22 @@ export class MapScene {
   /**
    * Clears a selection whose body the filter panel has just hidden.
    *
-   * Making a hidden marker unpickable (see PlanetMarkers.isPickable) only stops *new* selections. An
+   * A hidden body is already unpickable by construction (its `filterMask` zeroes the pick pass's
+   * point size), but that only stops *new* selections. An
    * existing one is worse than it sounds: a selected body draws its orbit and a to-scale sphere (see
    * handleSelectionChange), so a hidden Bishop ring would go on showing a 1,000 km sphere and a full
    * orbit ring — the object would still be plainly on the map after being switched off.
    *
-   * Both kinds the filter panel can hide, by the authoritative test for each: a synthetic body's
-   * marker sprite (`PlanetMarkers.isPickable`) and a minor planet's `filterMask`
-   * (`MinorPlanetField.isVisibleAt`). Minor moons are not filtered at all, so they never qualify.
+   * Both kinds the filter panel can hide, asked of the same `filterMask` their visible and pick
+   * passes read — so neither answer can disagree with what is on screen. Minor moons, planets and
+   * moons are not filtered at all, so they never qualify.
    */
   private dropSelectionOfHiddenBodies(): void {
     const store = useAppStore.getState();
     const hidden = (object: InspectableObject | null): boolean => {
       if (object === null) return false;
-      if (object.kind === 'synthetic') return !this.planetMarkers.isPickable(object.id);
+      const syntheticIndex = this.syntheticField?.indexOf(object.id);
+      if (syntheticIndex !== undefined) return !this.syntheticField!.isVisibleAt(syntheticIndex);
       const minorPlanetIndex = minorPlanetIndexFromId(object.id);
       if (minorPlanetIndex !== null && this.minorPlanetField) {
         return !this.minorPlanetField.isVisibleAt(minorPlanetIndex);
@@ -424,6 +454,10 @@ export class MapScene {
       // treatment a minor planet/minor moon gets instead.
       const truePositionAU =
         selected.parentId !== undefined ? this.selectParentRelativeOrbit(selected.id) : this.selectHeliocentricOrbit(selected.id);
+      // A statite hovers on sunlight rather than orbiting, so the elements it carries are only the
+      // placement device that puts it where it is — see `CelestialObject.hovers`. Keep the marker,
+      // drop the loop: drawing one would be inventing an orbit the body doesn't have.
+      if (selected.hovers) this.selectedOrbit.setSelection(null, truePositionAU ?? null);
       this.selectedBodySphere.setSelection(selected.physical.radiusKm ?? 0, truePositionAU ?? null, this.floatingOrigin.origin);
     } else if (selected?.kind === 'moon') {
       this.selectParentRelativeOrbit(selected.id);
@@ -550,6 +584,7 @@ export class MapScene {
     this.planetSphereField.syncPositionsFrom(this.planetMarkers);
     this.minorMoonField?.updateOrigin(this.floatingOrigin.origin);
     this.minorPlanetField?.updateOrigin(this.floatingOrigin.origin);
+    this.syntheticField?.updateOrigin(this.floatingOrigin.origin);
     this.selectedOrbit.updateOrigin(this.floatingOrigin.origin);
     this.selectionLink.updateOrigin(this.floatingOrigin.origin);
     this.selectedBodySphere.updateOrigin(this.floatingOrigin.origin);
@@ -594,6 +629,7 @@ export class MapScene {
     window.removeEventListener('keydown', this.handleKeyDown);
     this.cameraController.controls.dispose();
     this.planetSphereField.dispose();
+    this.syntheticField?.dispose();
     this.selectedBodySphere.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

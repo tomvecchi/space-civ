@@ -50,14 +50,31 @@ export interface RingAttachment {
 }
 
 /**
+ * Space elevators: tethers from the equator out to synchronous orbit, `count` of them spaced evenly
+ * around the equator.
+ *
+ * Nothing here says how *long* one is, deliberately. A space elevator's whole definition is that it
+ * reaches the synchronous orbit — that is the altitude where the tether's own weight and centrifugal
+ * load balance — so the length is `synchronousOrbitRadiusKm(parent) − parent radius` and is derived
+ * where it is drawn (see AttachmentFactory's `buildElevators`). Storing it would allow a tether whose
+ * tip misses the geostationary habitat ring it is supposed to serve.
+ */
+export interface ElevatorAttachment {
+  kind: 'elevator';
+  /** How many, spaced evenly around the equator. */
+  count: number;
+}
+
+/**
  * Anything rendered at a body's position alongside its to-scale sphere/spheroid in the main map,
  * gated by the same "zoomed in enough to resolve" visibility the sphere itself uses (see
  * PlanetSphereField, and AttachmentFactory.buildAttachmentMesh, which dispatches on `kind` the
  * same way the inspector's ShapeFactory.buildShapeMesh dispatches on `shapeType`). Additive: a
- * future megastructure kind (orbital ring, space elevator) is a new member of this union plus a
- * new case in that factory — nothing upstream (CelestialObject, PlanetSphereField) needs to change.
+ * future megastructure kind (an orbital ring, say) is a new member of this union plus a new case in
+ * that factory — nothing upstream (CelestialObject, PlanetSphereField) needs to change. The space
+ * elevators above were added exactly that way.
  */
-export type Attachment = RingAttachment;
+export type Attachment = RingAttachment | ElevatorAttachment;
 
 /** Unified data model for anything that can appear on the map and be inspected: planets, moons, minor planets, and (later) fictional objects like habitats. */
 export interface CelestialObject {
@@ -94,6 +111,18 @@ export interface CelestialObject {
    * `.settlement` — see `toInspectable`.
    */
   authoredHabitat?: HabitatAssignment;
+  /**
+   * This body holds a fixed position instead of orbiting, so its `elements` are a **placement
+   * device, not a trajectory** — the circular element set that happens to evaluate to the right
+   * point at the app's fixed epoch, nothing more. Set by the `statite` orbit kind (see
+   * syntheticBodies.ts), whose sails hover on sunlight pressure.
+   *
+   * Everything that would otherwise present those elements as an orbit checks this first: the
+   * selected-orbit loop (MapScene) and the inspector's orbit block, which would otherwise quote a
+   * periapsis, an eccentricity and above all a period that the body does not have. Position itself
+   * is unaffected — `computePosition` is still how the body gets placed.
+   */
+  hovers?: boolean;
 }
 
 /**
@@ -113,6 +142,8 @@ export interface InspectableObject {
   orbit?: OrbitalElements;
   /** Mirrors `CelestialObject.parentId` — present when `orbit` above is parent-relative rather than heliocentric (a moon, or a `kind: 'synthetic'` body built the same way), so a caller doesn't need to special-case `kind` to tell the two apart. */
   parentId?: string;
+  /** Mirrors `CelestialObject.hovers` — when set, `orbit` above is a placement device rather than a trajectory, and must not be presented as an orbit. */
+  hovers?: boolean;
   /**
    * What this object became in the settled solar system, and how big it ended up — a deterministic
    * procedural assignment (see data/proceduralHabitat.ts), generated on demand for the one object
@@ -162,6 +193,7 @@ export function toInspectable(object: CelestialObject): InspectableObject {
     physical: object.physical,
     orbit: object.elements,
     parentId: object.parentId,
+    hovers: object.hovers,
     habitat: object.authoredHabitat,
     settlement: object.authoredHabitat ? undefined : settledWorldFor(object.id),
   };

@@ -11,6 +11,7 @@ import { eclipticToEquatorial, equatorialToEcliptic, orbitNormal } from '../orbi
 import { expandSyntheticBodies, SYNTHETIC_ID_PREFIX, type SyntheticBodySource } from './syntheticBodies';
 import { PLANET_POLE_J2000_DEG, PLANET_SIDEREAL_DAY_S } from './planetPhysics';
 import { HABITAT_FAMILY } from './habitatCatalog';
+import { STATITE_MAX_TEMPERATURE_K, STATITE_MIN_DISTANCE_AU } from './habitatSizing';
 
 /**
  * The synthetic bodies, expanded from the shipped parametric asset exactly as the client expands
@@ -449,5 +450,239 @@ describe('co-orbital Lagrange bodies', () => {
         expect(Math.abs(radiusKm - moonRadiusKm) / moonRadiusKm, member.id).toBeLessThan(0.1);
       }
     });
+  });
+});
+
+/**
+ * The polar statite arrays — the one orbit kind whose bodies do not orbit.
+ *
+ * Worth pinning harder than the rest, because the resolver's whole job here is a *fiction that has
+ * to come out exactly right*: a hovering sail has no trajectory, but every position on the map is
+ * read out of `computePosition`, so the kind emits the circular element set that happens to evaluate
+ * to the intended point. Get the inverse of `orbitNormal` backwards, or measure mean anomaly from
+ * the wrong in-plane axis, and the bodies still load and render — somewhere else entirely, and
+ * nothing downstream can tell. So the checks below work the same way the map does: resolve each
+ * member's position from its elements, then ask where it ended up.
+ *
+ * Constants restated rather than imported, same as above: the IAU solar pole, the solar constant, GM
+ * and c, so a test can't confirm the arithmetic against the same wrong number the code used.
+ */
+describe('polar statite arrays', () => {
+  /** The Sun's north pole of rotation, IAU J2000 — 7.25° off the ecliptic pole, which is the point of stating it rather than using the ecliptic axis. */
+  const SUN_POLE_RA_DEG = 286.13;
+  const SUN_POLE_DEC_DEG = 63.87;
+  const CAP_ANGLE_DEG = 35;
+
+  const SOLAR_CONSTANT_W_M2 = 1361;
+  const AU_M = 1.495978707e11;
+  const SUN_GM_M3_S2 = 1.32712440018e20;
+  const SPEED_OF_LIGHT_M_S = 299_792_458;
+  const STEFAN_BOLTZMANN = 5.670374419e-8;
+  const GAS_CONSTANT = 8.314462618;
+  /**
+   * `S·(1 AU)²/(GM☉·c)` — the areal density at which radiation pressure cancels solar gravity. Both
+   * fall as 1/r², so the r² cancels and the figure holds at every distance.
+   *
+   * No factor of 2, unlike the textbook statite: these sails are graphene, which reflects nothing and
+   * absorbs, so each photon deposits `E/c` once rather than twice. Half the pressure of a mirror,
+   * hence half the permitted mass.
+   */
+  const HOVER_AREAL_DENSITY_KG_M2 =
+    (SOLAR_CONSTANT_W_M2 * AU_M ** 2) / (SUN_GM_M3_S2 * SPEED_OF_LIGHT_M_S);
+
+  /**
+   * The sublimation floor, re-derived from first principles rather than imported — carbon's own
+   * numbers, a 1,000-year life and a 10% mass-loss allowance, through Langmuir evaporation and
+   * Clausius–Clapeyron. Deliberately a second implementation of `STATITE_MIN_DISTANCE_AU`: this is
+   * the one place in the project where a constant is *derived* from thermochemistry rather than
+   * stated, so a transcribed enthalpy or a dropped factor would otherwise go unnoticed.
+   */
+  const CARBON_SUBLIMATION_POINT_K = 3915;
+  const CARBON_SUBLIMATION_ENTHALPY_J_PER_MOL = 716_700;
+  const sublimationFloorAU = (): { temperatureK: number; distanceAU: number } => {
+    const flux = (HOVER_AREAL_DENSITY_KG_M2 * 0.1) / (1000 * 365.25 * 86_400) / 2;
+    let temperatureK = 1500;
+    for (let i = 0; i < 100; i++) {
+      const pressurePa = flux / Math.sqrt(0.012 / (2 * Math.PI * GAS_CONSTANT * temperatureK));
+      temperatureK =
+        1 /
+        (1 / CARBON_SUBLIMATION_POINT_K -
+          (GAS_CONSTANT / CARBON_SUBLIMATION_ENTHALPY_J_PER_MOL) * Math.log(pressurePa / 101_325));
+    }
+    // A black sail radiates from both faces: S/d² = 2σT⁴.
+    return { temperatureK, distanceAU: Math.sqrt(SOLAR_CONSTANT_W_M2 / (2 * STEFAN_BOLTZMANN * temperatureK ** 4)) };
+  };
+
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const northAxis = equatorialToEcliptic({
+    x: Math.cos(toRad(SUN_POLE_DEC_DEG)) * Math.cos(toRad(SUN_POLE_RA_DEG)),
+    y: Math.cos(toRad(SUN_POLE_DEC_DEG)) * Math.sin(toRad(SUN_POLE_RA_DEG)),
+    z: Math.sin(toRad(SUN_POLE_DEC_DEG)),
+  });
+
+  /**
+   * One shell per pole, and that is the point. Power per kg of sail rises monotonically inward and a
+   * statite gains nothing from distance, so there is no graded set of shells worth building — nested
+   * layers only pay when each runs on the one inside it, which is the Matrioshka-brain cascade and
+   * not this. Both shells therefore sit together, just outside the sublimation floor.
+   */
+  const SHELLS = [
+    ['north', 0.055, 1050],
+    ['south', 0.055, 1050],
+  ] as const;
+
+  it('places the Sun\'s rotation axis 7.25° off the ecliptic pole', () => {
+    expect((Math.acos(northAxis.z) * 180) / Math.PI).toBeCloseTo(7.25, 2);
+  });
+
+  describe.each(SHELLS)('%s array at %f AU', (pole, distanceAU, count) => {
+    const members = bodies.filter((body) => body.id.startsWith(`${SYNTHETIC_ID_PREFIX}sol-polar-statites-${pole}`));
+    const sign = pole === 'north' ? 1 : -1;
+    const axis = { x: sign * northAxis.x, y: sign * northAxis.y, z: sign * northAxis.z };
+    const positions = members.map((member) => computePosition(member.elements, epochJD));
+    /** Angle from the pole axis — the cap coordinate everything below is expressed in. */
+    const polarAngleDeg = (position: Vector3AU) =>
+      (Math.acos(dot(position, axis) / length(position)) * 180) / Math.PI;
+
+    it('expands to the full shell, each member flagged as holding station', () => {
+      expect(members).toHaveLength(count);
+      expect(new Set(members.map((member) => member.id)).size).toBe(count);
+      expect(new Set(members.map((member) => member.name)).size).toBe(count);
+      for (const member of members) {
+        // The flag the UI reads to know not to draw an orbit for these elements, or quote a period.
+        expect(member.hovers, member.id).toBe(true);
+        // Heliocentric: a statite hovers against the Sun's gravity, so it has no parent body.
+        expect(member.parentId, member.id).toBeUndefined();
+      }
+    });
+
+    /**
+     * The headline property: the elements resolve to the distance asked for. This is what fails if
+     * the element emission is wrong in almost any way — the position would still be *somewhere*, but
+     * not on the shell.
+     */
+    it('resolves every member onto the shell, to machine precision', () => {
+      for (const position of positions) {
+        expect(length(position) / distanceAU).toBeCloseTo(1, 12);
+      }
+    });
+
+    it('keeps every member inside the polar cap', () => {
+      for (let i = 0; i < members.length; i++) {
+        const angle = polarAngleDeg(positions[i]);
+        expect(angle, members[i].id).toBeGreaterThan(0);
+        expect(angle, members[i].id).toBeLessThan(CAP_ANGLE_DEG);
+      }
+      // And it genuinely uses the cap rather than bunching on the axis.
+      expect(Math.max(...positions.map(polarAngleDeg))).toBeGreaterThan(CAP_ANGLE_DEG - 1);
+    });
+
+    /**
+     * Over the pole in the sense that matters: nothing in the array shadows the inhabited system.
+     * A 35° cap around an axis itself 7.25° from the ecliptic pole can reach no closer to the
+     * ecliptic than 90 − 35 − 7.25 ≈ 47.75° of latitude.
+     */
+    it('stays far out of the ecliptic', () => {
+      for (let i = 0; i < positions.length; i++) {
+        const latitudeDeg = (Math.asin(positions[i].z / length(positions[i])) * 180) / Math.PI;
+        expect(Math.sign(latitudeDeg), members[i].id).toBe(sign);
+        expect(Math.abs(latitudeDeg), members[i].id).toBeGreaterThan(90 - CAP_ANGLE_DEG - 7.3);
+      }
+    });
+
+    /**
+     * Even density over the cap, which needs equal *solid angle* per member rather than equal angle:
+     * a ring at polar angle θ has circumference ∝ sin θ, so stepping θ linearly would pile the array
+     * onto its own axis. Checked by inverting the relation — half the members should fall inside the
+     * angle that bisects the cap's area, not the angle that bisects its width.
+     */
+    it('spreads evenly over the cap rather than crowding the axis', () => {
+      const halfAreaAngleDeg =
+        (Math.acos(1 - 0.5 * (1 - Math.cos(toRad(CAP_ANGLE_DEG)))) * 180) / Math.PI;
+      // The area-bisecting angle is well inside the width-bisecting one, so the two tests differ.
+      expect(halfAreaAngleDeg).toBeGreaterThan(CAP_ANGLE_DEG / 2 + 2);
+      const inside = positions.filter((position) => polarAngleDeg(position) < halfAreaAngleDeg).length;
+      expect(inside / count).toBeCloseTo(0.5, 2);
+    });
+
+    /**
+     * Azimuth must not track polar angle. The member index drives the polar angle monotonically, so
+     * advancing azimuth evenly alongside it would keep the two in lockstep and wind the whole shell
+     * into a single spiral arm — the reason the resolver phases by the golden angle. Same correlation
+     * measure the sun-synchronous band uses, for the same failure.
+     */
+    it('decorrelates azimuth from polar angle', () => {
+      // Any in-plane basis will do: a correlation is unchanged by where azimuth is measured from.
+      const reference = Math.abs(axis.x) < 0.9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+      const u = ((): Vector3AU => {
+        const raw = { x: axis.y * reference.z - axis.z * reference.y, y: axis.z * reference.x - axis.x * reference.z, z: axis.x * reference.y - axis.y * reference.x };
+        const norm = length(raw);
+        return { x: raw.x / norm, y: raw.y / norm, z: raw.z / norm };
+      })();
+      const v = { x: axis.y * u.z - axis.z * u.y, y: axis.z * u.x - axis.x * u.z, z: axis.x * u.y - axis.y * u.x };
+
+      const polars = positions.map(polarAngleDeg);
+      const azimuths = positions.map((position) => Math.atan2(dot(position, v), dot(position, u)));
+      const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+      const meanPolar = mean(polars);
+      const meanAzimuth = mean(azimuths);
+      const spread = (values: number[], average: number) => Math.sqrt(mean(values.map((value) => (value - average) ** 2)));
+      const covariance = mean(polars.map((polar, index) => (polar - meanPolar) * (azimuths[index] - meanAzimuth)));
+      const correlation = covariance / (spread(polars, meanPolar) * spread(azimuths, meanAzimuth));
+      expect(Math.abs(correlation)).toBeLessThan(0.1);
+    });
+
+    /** The identity that makes these statites rather than falling sails — and the one that lets them hover over a pole at all, since there is no orbit there to use instead. */
+    it('gives every sail the one areal density that hovers', () => {
+      for (const member of members) {
+        const geometry = member.authoredHabitat!.design.geometry;
+        if (geometry.kind !== 'statite') throw new Error(`${member.id} is not a statite`);
+        expect(geometry.massKg / geometry.sailAreaM2, member.id).toBeCloseTo(HOVER_AREAL_DENSITY_KG_M2, 9);
+        // Quoted at this shell's own distance, which is why a shell is one distance and not a band.
+        expect(geometry.referenceDistanceAU).toBe(distanceAU);
+        const fluxWPerM2 = SOLAR_CONSTANT_W_M2 / distanceAU ** 2;
+        expect(geometry.interceptedPowerW / (geometry.sailAreaM2 * fluxWPerM2), member.id).toBeCloseTo(1, 9);
+      }
+    });
+  });
+
+  /** The two poles are one cap built once and reflected, so they cannot drift apart — checked as an exact point reflection, member for member. */
+  it('mirrors the southern array onto the northern one', () => {
+    const north = bodies.filter((body) => body.id.startsWith(`${SYNTHETIC_ID_PREFIX}sol-polar-statites-north`));
+    const south = bodies.filter((body) => body.id.startsWith(`${SYNTHETIC_ID_PREFIX}sol-polar-statites-south`));
+    expect(north).not.toHaveLength(0);
+    expect(south).toHaveLength(north.length);
+    for (let i = 0; i < north.length; i++) {
+      const a = computePosition(north[i].elements, epochJD);
+      const b = computePosition(south[i].elements, epochJD);
+      expect(b.x).toBeCloseTo(-a.x, 12);
+      expect(b.y).toBeCloseTo(-a.y, 12);
+      expect(b.z).toBeCloseTo(-a.z, 12);
+    }
+  });
+
+  /**
+   * The floor itself: ~1,435 K and 0.0532 AU, re-derived above from carbon's thermochemistry. The
+   * headline is the gap between the two temperatures — a sail limited at 1,435 K out of a material
+   * that does not sublime until 3,915 K, because at 338 nm the *rate* bites a factor of two and a
+   * half earlier than the *point* does.
+   */
+  it('limits the sail by its sublimation rate, not its sublimation point', () => {
+    const { temperatureK, distanceAU } = sublimationFloorAU();
+    expect(temperatureK).toBeCloseTo(STATITE_MAX_TEMPERATURE_K, 6);
+    expect(distanceAU).toBeCloseTo(STATITE_MIN_DISTANCE_AU, 9);
+    // Well under carbon's sublimation point, which is the whole finding.
+    expect(temperatureK).toBeLessThan(CARBON_SUBLIMATION_POINT_K / 2);
+    // 11.4 solar radii — just outside Parker Solar Probe's 9.86.
+    expect(distanceAU / (695_700 / 1.495978707e8)).toBeCloseTo(11.44, 1);
+  });
+
+  /** Every authored shell sits outside that floor, which is the one thing a statite's distance is not free to be. */
+  it('sites both arrays outside the sublimation floor', () => {
+    for (const [, distanceAU] of SHELLS) {
+      expect(distanceAU).toBeGreaterThan(STATITE_MIN_DISTANCE_AU);
+      // And close to it, since power per kg rises all the way in: no reason to sit further out.
+      expect(distanceAU).toBeLessThan(STATITE_MIN_DISTANCE_AU * 1.1);
+    }
   });
 });

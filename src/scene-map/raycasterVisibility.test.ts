@@ -6,15 +6,18 @@ import { describe, expect, it } from 'vitest';
  * `object.visible`.**
  *
  * `Raycaster`'s traversal tests `object.layers` and then calls `object.raycast` unconditionally;
- * visibility is the renderer's concern, not the raycaster's. So hiding a marker sprite leaves it a
- * fully solid click target, which is how filtered-out synthetic bodies stayed selectable after being
- * switched off in the legend. `Picking` therefore skips hits explicitly, via
- * `PlanetMarkers.isPickable`, rather than relying on the hidden sprite dropping out of the hit list.
+ * visibility is the renderer's concern, not the raycaster's.
  *
- * If a future three.js starts skipping invisible objects this test fails, which is the point: the
- * explicit skip would then be belt-and-braces rather than load-bearing, and — more importantly — the
- * *other* half of `isPickable` would become a real bug, because planets whose marker is hidden by
- * PlanetSphereField's to-scale-sphere takeover rely on that hidden sprite to stay clickable.
+ * `Picking` now *depends* on that. Once a planet is close enough to resolve, PlanetSphereField hides
+ * its flat marker and shows the real to-scale sphere — and that sphere is not in the picking list, so
+ * the hidden sprite is the only thing keeping the planet clickable. If a future three.js starts
+ * skipping invisible objects, every zoomed-in planet silently stops being selectable, and this test
+ * is what says so.
+ *
+ * (It was originally written for the opposite reason: synthetic bodies were marker sprites, and
+ * hiding one in the legend left it a solid click target. They are a point cloud now — see
+ * SyntheticBodyField — where `filterMask` gates the pick pass, so that half of the problem is gone
+ * by construction.)
  *
  * Deliberately a plain Mesh rather than the Sprite the app uses: a Sprite's material wants a canvas
  * texture, and the behaviour under test belongs to the raycaster's traversal, not to either class.

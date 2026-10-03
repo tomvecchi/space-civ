@@ -34,9 +34,11 @@ export class SelectionLink {
       opacity: 0.85,
       dashSize: DASH_SIZE_AU,
       gapSize: DASH_SIZE_AU,
-      // Same reasoning as the orbit highlights: thin lines flicker against the logarithmic depth
-      // buffer and there's nothing solid out here to be occluded by. Fog stays off — unlike an
-      // orbit line, this one is only ever drawn because the user asked for it, and half of it
+      // The one line that still opts out of depth entirely, and deliberately so — the orbit lines
+      // next door now depth-test (see ORBIT_LINE_RENDER_ORDER) precisely so a planet can hide the far
+      // half of a moon's orbit. This is not an orbit: it is a measurement between two bodies the user
+      // explicitly picked, and a measurement that vanished behind whatever happened to lie along it
+      // would be worse than one that passes through. Fog stays off for the same reason — half of it
       // fading out would make the measurement look like it had gone out of range.
       fog: false,
       depthTest: false,

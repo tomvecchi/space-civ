@@ -118,6 +118,10 @@ export class MinorPlanetField {
       opacity: 0.9,
       // Overlapping soft-edged sprites depth-sorting against each other looks worse than not
       // sorting at all at this point count — same tradeoff particle systems generally make.
+      // All three clouds agree on this. They briefly did not: the two sparse ones wrote depth to stop
+      // a planet's sphere painting over the bodies in *front* of it, which the spheres being
+      // transparent (and so drawn last) otherwise caused. Making them opaque fixed that at the source
+      // and let all three go back to not writing — see TO_SCALE_RENDER_ORDER.
       depthWrite: false,
     });
     // The only thing PointsMaterial doesn't natively support is per-point exclusion, so this patch

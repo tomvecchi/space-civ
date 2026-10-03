@@ -101,6 +101,7 @@ export type HabitatGeometry =
   | SolarArrayDesign
   | MiningDesign
   | ComputroniumDesign
+  | StatiteDesign
   | { kind: 'undeveloped' };
 
 /** The eight spin-gravity geometries in ROTATING_GEOMETRY. Masses are complex totals, already multiplied by `hullCount`; per-hull is the total over that count. */
@@ -187,6 +188,34 @@ export interface ComputroniumDesign {
   massKg: number;
 }
 
+/**
+ * A Dyson-swarm statite: a black graphene membrane that **hovers** on sunlight instead of orbiting.
+ *
+ * The record is short because almost everything about one follows from a single ratio. A sail at
+ * STATITE_AREAL_DENSITY_KG_PER_M2 — 0.77 g/m², about 1,000 layers of graphene — feels exactly as much
+ * radiation pressure as the Sun's gravity, at *any* distance, so `massKg` is not an independent
+ * quantity: it is `sailAreaM2` times that density, and the validator enforces it. Get it wrong and
+ * the thing is a satellite, not a statite.
+ *
+ * `sailAreaM2` is then a free authoring choice, which makes this the one geometry in the catalogue
+ * with no size limit at all — there is no `r_max`, no pressure wall, no thermal cap on *area*, since
+ * both sides of a sail's heat balance scale with it. The single thing that is not free is how close
+ * in it may sit: see STATITE_MIN_DISTANCE_AU, which the validator also enforces.
+ *
+ * There is deliberately no orbital period, altitude or station-keeping budget here, because a statite
+ * has none of those. See the `statite` orbit kind in syntheticBodies.
+ */
+export interface StatiteDesign {
+  kind: 'statite';
+  sailAreaM2: number;
+  /** Sail plus payload. Fixed by the area, not chosen — see the class comment. */
+  massKg: number;
+  /** Sunlight intercepted, W, at `referenceDistanceAU`. Intercepted rather than *delivered*: a black sail absorbs all of it and what the array then does with the heat is not modelled, the same call the Moon Brains make about computation. */
+  interceptedPowerW: number;
+  /** Where `interceptedPowerW` is quoted, AU. Hovering itself is distance-free, so the power figure is the only part of the record that needs a stated distance — which is why one authored entry is one shell. */
+  referenceDistanceAU: number;
+}
+
 export interface CavesDesign {
   kind: 'caves';
   /** Void fraction of the host rubble pile, 0–1. */
@@ -255,6 +284,7 @@ export const GEOMETRY_KIND_FOR_TYPE: Record<HabitatType, HabitatGeometryKind> = 
   mckendreeCylinder: 'rotating',
   virgaSphere: 'millennialSphere',
   moonBrain: 'computronium',
+  dysonStatite: 'statite',
   millennialSphere: 'millennialSphere',
   tentedCraters: 'tented',
   tentedAsteroid: 'tented',
@@ -281,6 +311,9 @@ export const LIMITING_FACTORS_FOR_KIND: Record<HabitatGeometryKind, readonly Lim
   solarArray: [],
   // The only thing that ever limits a computer of this scale is getting the heat back out.
   computronium: ['heatRejection'],
+  // Nothing to name: a statite's size is a free choice, since the hover condition is a *ratio* and
+  // holds at any area as long as the mass scales with it.
+  statite: [],
   mining: [],
   undeveloped: [],
 };

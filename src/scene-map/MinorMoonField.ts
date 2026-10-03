@@ -90,6 +90,8 @@ export class MinorMoonField {
       map: makeSoftPointTexture(),
       transparent: true,
       opacity: 0.9,
+      // See SyntheticBodyField's material: no depth written, and a plain depth test against the
+      // opaque spheres is what keeps these moons on the correct side of their gas giant.
       depthWrite: false,
     });
     this.points = new THREE.Points(this.geometry, material);

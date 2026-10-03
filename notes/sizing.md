@@ -454,3 +454,75 @@ which is the sphere's full capacity only when mass, not heat, is the binding con
   * The peak is ~143 W/kg at the floor, but the curve inside it is a **broad, nearly flat plateau** — anywhere from ~0.3 to ~0.7 AU is within ~10% of optimal. The penalty for sitting too close is mild; the penalty for sitting too far is severe (13× worse at the main belt).
   * Sensitive mainly to cell temperature tolerance, which is now the single most important parameter in the whole model: `T_panel,max` of 350 K pushes the optimum out to 0.73 AU, 400 K pulls it to 0.56 AU, 420 K to 0.51 AU. Higher conversion efficiency helps twice over (more power exported *and* less heat retained): η = 0.40 moves the floor to 0.58 AU. Spectrally selective cells that cut absorptance to α ≈ 0.7 without losing conversion efficiency move it to 0.52 AU — the strongest single lever short of active cooling.
   * Practical implication, unchanged in direction but sharpened: main-belt objects (2.1–3.3 AU) sit permanently far down the declining tail, never remotely close to optimal, and only NEOs can reach the sweet spot — an NEO-sited Datacenter should outperform even the best-placed MBO one by roughly an order of magnitude in compute-per-mass. But the siting rule is now **perihelion-driven**: an eccentric NEO's array must survive its closest approach, so the relevant number isn't semi-major axis but `q`, and an NEO with `q` well inside ~0.64 AU is *worse* placed than one parked at it, not better. The ideal host is a low-eccentricity NEO with `q ≈ 0.6–0.7 AU` — a fairly specific and uncommon orbit, which is a nice reason for this habitat type to be rare and for its siting to look deliberate.
+
+### Worked algorithm: Dyson statite
+
+* The hover rule is one identity, and it fixes a **ratio** rather than a size. Radiation pressure
+  balances solar gravity, and since `S = S₀·(1 AU/r)²` the `r²` divides out of both sides:
+
+      S₀·(1 AU)²·A / (c·r²) = GM☉·m / r²   →   m/A = S₀·(1 AU)²/(GM☉·c)
+
+  = **0.766 g/m² (1,306 m²/kg)**, at every distance. Verified in code the blunt way, by evaluating
+  the two accelerations separately at 0.2, 1 and 5 AU: their ratio is 1.000000000 at all three.
+* **One `S/c`, not `2S/c`, because the sail is graphene.** A monolayer absorbs 2.3% and transmits
+  97.7%, reflecting ~nothing, so these sails are black and each photon deposits its momentum once.
+  A mirror would need 1.531 g/m²; the absorber needs half that. Picking the material first and then
+  the momentum rule is the right order — the textbook statite figure assumes a reflector.
+* **Thickness is forced, and lands exactly where it has to.** 0.766 g/m² over graphite's 2,267 kg/m³
+  is 338 nm, ~1,008 layers. Solving `(1 − 0.977ᴺ)/N = m_layer/K` for the self-consistently hovering
+  stack gives N = 994–1,008 (the same number by either route), and at that N transmission is 10⁻¹⁰ —
+  so the sail is already fully opaque at the thickness that makes it hover. The function is monotone,
+  so that solution is unique.
+* **Then the only real constraint: how close in it can sit.** And the answer is not what the material
+  datasheet suggests.
+  * Carbon is the most refractory element — sublimation point 3,915 K at 1 atm, higher than any metal
+    melts. That is why graphene is the material, the thermal counterpart of the specific-strength
+    argument that gives the rotating megastructures their `r_max`.
+  * But at 338 nm the sail cannot afford to lose material. Allowing 10% mass loss over a 1,000-year
+    life caps the Langmuir evaporation flux at `J = m·0.1/(t·2 faces)` = 1.2×10⁻¹⁵ kg/m²/s, and
+    `J = p_vap·√(M/2πRT)` inverts to a permitted carbon vapour pressure of 3.1×10⁻¹² Pa. Clausius–
+    Clapeyron from the sublimation point then gives **T_max = 1,435 K** — a factor of 2.7 below the
+    temperature at which the material nominally fails. The *rate* binds, not the *point*.
+  * A black sail re-radiates from both faces (ε ≈ 1 in the thermal IR too, graphene's absorption being
+    near frequency-independent), so `S₀/d² = 2σT⁴` and
+
+        d_min = √(S₀ / 2σT_max⁴) = **0.0532 AU = 11.4 R☉**
+
+    just outside Parker Solar Probe's 9.86 R☉ perihelion. Sited at 0.055 AU for a 3% margin.
+  * **The answer barely depends on the assumed life**, which is the mark of a constraint worth
+    trusting — the dependence is logarithmic:
+
+    | Design life | T_max | d_min |
+    |---|---|---|
+    | 100 yr | 1,493 K | 10.6 R☉ |
+    | **1,000 yr** | **1,435 K** | **11.4 R☉** |
+    | 10,000 yr | 1,382 K | 12.3 R☉ |
+
+* **The refractory-metal mirror was checked and loses on both counts.** Tungsten is the best option at
+  this areal density: 61 nm of it, 1.187 g/m² at `(1+R)/2` for R = 0.55, sublimation-limited at
+  1,814 K and therefore able to sit *closer*, 9.6 R☉. But it only reflects 55%, so per sail it
+  redirects 11.8 PW against graphene's 15.1 PW absorbed, for 37 kt of mass against 24 kt. Closer and
+  still worse. High-reflectivity refractory alternatives fail on mass outright — a HfO₂ dielectric
+  stack is ~1 µm and 9.7 g/m², an order of magnitude over budget.
+* With the floor fixed, the remaining numbers are linear in a freely chosen area:
+  * `massKg = A × 0.766 g/m²`
+  * `interceptedPowerW = A × S₀/d²`
+  * span, for display, `√A` (a reading of the area, not a second stored dimension that could disagree)
+* The authored array picks a 100 km-radius disc: `A = 3.14×10¹⁰ m²`, 24,050 t, 14.1 PW each at
+  0.055 AU. 1,050 per pole in a 35° cap, 29,700 PW total.
+* **Only ever one shell per pole.** `W/kg` rises monotonically inward — 6.3×10⁸ at the floor against
+  7.1×10⁶ at 0.5 AU, a factor of 88 — and a statite gains *nothing* from distance, so there is no interior optimum and
+  no graded array worth building. Nested shells pay only in the Matrioshka-brain cascade, where each
+  layer runs on the previous one's rejected heat at a lower temperature; a swarm whose every layer
+  takes raw sunlight is just one shell with some of its sails parked pointlessly far out.
+  * Mutual shadowing never enters into it either way: filling factor 4×10⁻⁷, mean spacing ~1,350 sail
+    diameters (270,000 km). The sails are nowhere near each other.
+* **Compare the Solar Datacenter, which shares "mass never binds" and almost nothing else.** Both
+  limits are intensive — area appears on both sides of each thermal balance, so neither can be bought
+  off by building bigger. But the datacenter's floor comes with a broad W/kg plateau to sit in, and a
+  perihelion-driven siting rule; the statite's constrains *mass per area*, so distance drops out of
+  the hover condition entirely and the array simply belongs at its floor. The statite can also be
+  built arbitrarily large, which the datacenter cannot — what the model never prices is making 66
+  million km² of 338 nm membrane, 13% of Earth's surface area in film.
+* Population: none, and no habitable area — the validator rejects both outright on this geometry, the
+  same as it does for a Moon Brain. It also now rejects any `referenceDistanceAU` inside `d_min`.

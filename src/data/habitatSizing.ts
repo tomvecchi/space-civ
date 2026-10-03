@@ -50,6 +50,8 @@ import {
 } from './habitatCatalog';
 import type { HabitatDesign, LimitingFactor, ZeroGLimit } from './habitatDesign';
 import { seededRandom } from './proceduralSeed';
+import { AU_KM } from '../orbital-mechanics/coordinates';
+import { SPEED_OF_LIGHT_M_S } from '../orbital-mechanics/brachistochrone';
 
 /**
  * How big a habitat of a given type ends up on a given asteroid, and how many people live in it —
@@ -224,6 +226,113 @@ export function zeroGThermalLoad(identity: string, radiatingAreaM2: number): num
   // dominate the structure. Only ever reachable now on habitats small enough to sit near occupancy 1.
   return Math.min(load, ZEROG_THERMAL_LOAD_MAX);
 }
+
+/** The Sun's standard gravitational parameter, m³/s² — needed only by the statite hover condition below; every orbit in this app carries its own mean motion instead. */
+const SUN_GM_M3_S2 = 1.32712440018e20;
+
+/** Solar flux at `distanceAU`, W/m² — the inverse-square fall-off from SOLAR_CONSTANT_W_M2 at 1 AU. */
+export function solarFluxWPerM2(distanceAU: number): number {
+  return SOLAR_CONSTANT_W_M2 / distanceAU ** 2;
+}
+
+/**
+ * Areal density at which a fully absorbing sail *hovers*, kg/m² — the defining property of a
+ * statite, and the one number that makes it one rather than a satellite.
+ *
+ * A sail facing the Sun feels radiation pressure over its area; gravity pulls it in at `GM/r²`.
+ * Setting those equal, for an absorber (each photon deposits `p = E/c` once):
+ *
+ *     S·(1 AU)²·A / (m·c·r²) = GM / r²   →   m/A = S·(1 AU)² / (GM·c)
+ *
+ * **The `r²` cancels.** Both forces fall off as the inverse square, so a sail that hovers anywhere
+ * hovers everywhere — which is what makes a statite possible at all, and why these arrays need no
+ * altitude-keeping and have no orbital period.
+ *
+ * **Absorbing, not reflecting, because the sail is graphene** — which transmits 97.7% per layer and
+ * reflects essentially nothing, so a graphene membrane is black rather than mirrored. A mirror would
+ * get `2S/c` and so need twice this; the absorber gets `S/c` and needs **0.77 g/m²**. That is the
+ * cheaper requirement, and it is the honest one for this material: quoting the textbook mirror
+ * figure while assuming a carbon sail would be using two different reflectivities at once.
+ *
+ * 0.77 g/m² is the sanity check on the whole idea: demanding against IKAROS's ~10 g/m² sail, but an
+ * order of magnitude off aluminium film's ~0.1 g/m² floor, so it sits inside what is physically
+ * possible rather than beyond it. In graphene it is ~1,000 layers, 333 nm — see
+ * STATITE_MIN_DISTANCE_AU for why that thinness, not the material's melting point, is what decides
+ * how close in a statite can be sited.
+ */
+export const STATITE_AREAL_DENSITY_KG_PER_M2 =
+  (SOLAR_CONSTANT_W_M2 * (AU_KM * 1000) ** 2) / (SUN_GM_M3_S2 * SPEED_OF_LIGHT_M_S);
+
+/** Carbon's sublimation point at one atmosphere, K — the highest of any element, which is why a sail gets built of it. Only the *reference point* for the vapour-pressure curve below; nothing is ever operated near it. */
+const CARBON_SUBLIMATION_POINT_K = 3915;
+/** Enthalpy of sublimation of graphite, J/mol. */
+const CARBON_SUBLIMATION_ENTHALPY_J_PER_MOL = 716_700;
+const CARBON_MOLAR_MASS_KG_PER_MOL = 0.012;
+const GAS_CONSTANT_J_PER_MOL_K = 8.314462618;
+const STANDARD_ATMOSPHERE_PA = 101_325;
+/** How long a statite is expected to hold station, s. A megastructure, so a millennium rather than a mission. The floor it implies is extremely insensitive to this: 100 / 1,000 / 10,000 years give 10.6 / 11.4 / 12.3 solar radii. */
+const STATITE_DESIGN_LIFE_S = 1000 * 365.25 * 86_400;
+/** Fraction of its own mass a sail may sublime away over that life before it stops hovering at the density it was built for. */
+const STATITE_ALLOWED_MASS_LOSS = 0.1;
+
+/**
+ * Hottest a graphene sail can run, K — and the surprise is how low it is: **~1,435 K**, against
+ * carbon's 3,915 K sublimation point.
+ *
+ * The sail's thinness is what bites. At 0.77 g/m² it is 333 nm of graphene, so it cannot afford to
+ * lose much material at all: shedding a tenth of its mass over a millennium means a Langmuir
+ * evaporation flux of only ~1.2×10⁻¹⁵ kg/m²/s per face,
+ *
+ *     J = p_vap · √(M / 2πRT)
+ *
+ * which needs a carbon vapour pressure under ~3×10⁻¹² Pa. Clausius–Clapeyron from the sublimation
+ * point puts that at 1,435 K. So what limits a statite is the sublimation *rate*, not the
+ * sublimation *point* — the same shape of result as the Millennial Sphere, where the binding
+ * constraint also turned out not to be the one the material datasheet suggests.
+ *
+ * Solved by iteration because the flux carries its own `√T`; it converges in a few passes, the `T`
+ * dependence being weak next to the exponential.
+ */
+function statiteMaxTemperatureK(): number {
+  const allowedFluxKgPerM2S =
+    (STATITE_AREAL_DENSITY_KG_PER_M2 * STATITE_ALLOWED_MASS_LOSS) / STATITE_DESIGN_LIFE_S / 2;
+  let temperatureK = 1500;
+  for (let iteration = 0; iteration < 100; iteration++) {
+    const vapourPressurePa =
+      allowedFluxKgPerM2S /
+      Math.sqrt(CARBON_MOLAR_MASS_KG_PER_MOL / (2 * Math.PI * GAS_CONSTANT_J_PER_MOL_K * temperatureK));
+    temperatureK =
+      1 /
+      (1 / CARBON_SUBLIMATION_POINT_K -
+        (GAS_CONSTANT_J_PER_MOL_K / CARBON_SUBLIMATION_ENTHALPY_J_PER_MOL) *
+          Math.log(vapourPressurePa / STANDARD_ATMOSPHERE_PA));
+  }
+  return temperatureK;
+}
+
+export const STATITE_MAX_TEMPERATURE_K = statiteMaxTemperatureK();
+
+/**
+ * How close to the Sun a statite can be sited, AU — **0.053 AU, 11.4 solar radii**, just outside
+ * Parker Solar Probe's perihelion.
+ *
+ * This is the statite's only real constraint, and the one place it resembles the other types. A
+ * black sail absorbs everything it intercepts and re-radiates from both faces, so
+ *
+ *     S/d² = 2·σ·T⁴   →   d = √(S / 2σT⁴)
+ *
+ * at `T` = STATITE_MAX_TEMPERATURE_K, with ε taken as 1 (a 333 nm graphene stack is opaque in the
+ * thermal infrared as well as the visible, graphene's 2.3%-per-layer absorption being near
+ * frequency-independent).
+ *
+ * **No area term.** Like the Solar Datacenter's panel floor, both sides of the balance scale with
+ * the sail's own area, so this cannot be bought off by building bigger — and unlike the datacenter
+ * there is no optimum further out to retreat to, because power per kg rises monotonically inward.
+ * A statite array therefore belongs *at* this floor, in one shell, and nowhere else.
+ */
+export const STATITE_MIN_DISTANCE_AU = Math.sqrt(
+  SOLAR_CONSTANT_W_M2 / (2 * STEFAN_BOLTZMANN * STATITE_MAX_TEMPERATURE_K ** 4),
+);
 
 /**
  * What a computronium skin radiates per m² at temperature `T` — `εσT⁴`, the whole of what caps a Moon
@@ -1118,6 +1227,23 @@ export function habitatDesign(
           operatingTemperatureK: COMPUTRONIUM_TEMPERATURE_K,
           powerW: surfaceAreaM2 * computroniumFluxWPerM2(COMPUTRONIUM_TEMPERATURE_K),
           massKg: (4 / 3) * Math.PI * radiusM ** 3 * COMPUTRONIUM_DENSITY_KG_M3,
+        },
+      };
+    }
+
+    case 'dysonStatite': {
+      // A given mass of foil makes a sail of exactly one area, since the hover condition fixes the
+      // ratio — so for once the host's mass picks the *area* rather than a radius. Authored-only in
+      // practice (SYNTHETIC_ONLY_TYPES), but a real derivation rather than a stub.
+      const sailAreaM2 = composition.massKg / STATITE_AREAL_DENSITY_KG_PER_M2;
+      return {
+        type,
+        geometry: {
+          kind: 'statite',
+          sailAreaM2,
+          massKg: sailAreaM2 * STATITE_AREAL_DENSITY_KG_PER_M2,
+          interceptedPowerW: sailAreaM2 * solarFluxWPerM2(distanceAU),
+          referenceDistanceAU: distanceAU,
         },
       };
     }

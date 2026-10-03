@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Attachment, RingAttachment } from '../data/CelestialObject';
+import type { Attachment, ElevatorAttachment, RingAttachment } from '../data/CelestialObject';
 import { AU_KM } from '../orbital-mechanics/coordinates';
 import type { OrbitalElements } from '../orbital-mechanics/elements';
 import type { CelestialPole } from '../orbital-mechanics/orientation';
@@ -32,6 +32,13 @@ export interface AttachmentContext {
    * re-deriving per frame.
    */
   sunDirectionScene: THREE.Vector3;
+  /**
+   * The owning body's synchronous-orbit radius in scene units (AU), or undefined if it has no
+   * published rotation period or GM. What a space elevator reaches to, by definition — see
+   * `synchronousOrbitRadiusKm`, which the geosynchronous habitat rings size themselves from too, so
+   * the tethers end exactly where that ring runs.
+   */
+  synchronousRadiusSceneUnits?: number;
 }
 
 /**
@@ -46,7 +53,69 @@ export function buildAttachmentMesh(attachment: Attachment, context: AttachmentC
   switch (attachment.kind) {
     case 'ring':
       return buildRing(attachment, context);
+    case 'elevator':
+      return buildElevators(attachment, context);
   }
+}
+
+/** Pale and faintly translucent: a tether is a few metres across and tens of thousands of km long, so what reads at this scale is a hairline, not a structure. */
+const ELEVATOR_COLOR = 0xbcd2e8;
+const ELEVATOR_OPACITY = 0.55;
+
+/**
+ * One `LineSegments` holding every tether, as 1D lines — no width at all, which is the honest
+ * rendering: an elevator's ribbon is metres across against a length of tens of thousands of km, so
+ * any geometry with real thickness would be inventing several orders of magnitude of width.
+ *
+ * Each runs radially from the equator out to synchronous orbit, `count` of them spaced evenly in
+ * longitude. Built flat in the local XY plane and then rotated by the same quaternion a ring uses, so
+ * the whole set lands in the body's true equatorial plane — which is where a synchronous tether has
+ * to be, since its anchor must stay over one spot on the surface.
+ */
+function buildElevators(elevator: ElevatorAttachment, context: AttachmentContext): THREE.Object3D {
+  const topRadius = context.synchronousRadiusSceneUnits;
+  // Nothing to draw rather than something wrong: a body with no known rotation period has no
+  // synchronous orbit to reach, so it cannot have an elevator either.
+  if (topRadius === undefined || topRadius <= context.parentRadiusSceneUnits) return new THREE.Group();
+
+  const positions = new Float32Array(elevator.count * 6);
+  for (let i = 0; i < elevator.count; i++) {
+    const longitude = (2 * Math.PI * i) / elevator.count;
+    const cos = Math.cos(longitude);
+    const sin = Math.sin(longitude);
+    // Anchor on the surface, tip at synchronous orbit — the two ends that define the thing.
+    positions[i * 6] = context.parentRadiusSceneUnits * cos;
+    positions[i * 6 + 1] = context.parentRadiusSceneUnits * sin;
+    positions[i * 6 + 2] = 0;
+    positions[i * 6 + 3] = topRadius * cos;
+    positions[i * 6 + 4] = topRadius * sin;
+    positions[i * 6 + 5] = 0;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+  // transparent: true for the same reason every other to-scale material sets it — see
+  // TO_SCALE_RENDER_ORDER. depthTest and depthWrite stay on (the defaults): a tether on the far side
+  // of the planet genuinely is behind it and should be hidden, which is the whole reason not to
+  // follow the orbit lines' depthTest:false convention here.
+  const material = new THREE.LineBasicMaterial({
+    color: ELEVATOR_COLOR,
+    transparent: true,
+    opacity: ELEVATOR_OPACITY,
+    fog: false,
+  });
+  const lines = new THREE.LineSegments(geometry, material);
+  lines.renderOrder = TO_SCALE_RENDER_ORDER;
+
+  // Same local-XY-to-equatorial-plane rotation buildRing applies, and for the same reason.
+  const normalAU = ringPlaneNormal(
+    context.parentElements.iDeg,
+    context.parentElements.omDeg,
+    context.axialTiltDeg,
+    context.pole,
+  );
+  lines.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), toSceneVector(normalAU).normalize());
+  return lines;
 }
 
 function buildRing(ring: RingAttachment, context: AttachmentContext): THREE.Mesh {

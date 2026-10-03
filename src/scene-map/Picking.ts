@@ -4,6 +4,9 @@ import { toInspectable } from '../data/CelestialObject';
 import { MinorMoonField } from './MinorMoonField';
 import type { MinorPlanetField } from './MinorPlanetField';
 import type { PlanetMarkers } from './PlanetMarkers';
+import type { SyntheticBodyField } from './SyntheticBodyField';
+import { toSceneVectorRelative } from './coordinateFrame';
+import type { Vector3AU } from '../orbital-mechanics/coordinates';
 
 export interface PickResult {
   inspectable: InspectableObject;
@@ -12,8 +15,8 @@ export interface PickResult {
 }
 
 /**
- * Resolves a pointer click against the planet/moon marker sprites, the minor-moon point cloud, and
- * the minor-planet point cloud, resolving a hit back to an InspectableObject. Planet markers are
+ * Resolves a pointer click against the planet/moon marker sprites and the three point clouds —
+ * minor moons, synthetic bodies and minor planets — resolving a hit back to an InspectableObject. Planet markers are
  * checked first via a CPU `Raycaster` sweep — there are only a handful of them, so an O(count)
  * sweep is trivial regardless of dataset size. The minor-moon field also uses a CPU raycast (a few
  * hundred points, still trivial) with a distance-scaled threshold — see MinorMoonField's class
@@ -44,20 +47,22 @@ export class Picking {
     planetMarkers: PlanetMarkers,
     minorMoonField: MinorMoonField | undefined,
     minorPlanetField: MinorPlanetField | undefined,
+    syntheticField: SyntheticBodyField | undefined,
+    /** The floating-origin offset, for turning a synthetic body's true AU position into a scene one. */
+    originAU: Vector3AU,
     fogNear: number,
     fogFar: number,
   ): PickResult | null {
     this.raycaster.setFromCamera(ndc, camera);
 
-    // Every hit in distance order, not just the nearest, and each one checked against
-    // `isPickable`. Three.js's raycaster tests only `layers` and never `visible`, so a marker the
-    // filter panel has hidden is still a solid click target unless it is skipped here — and taking
-    // only `spriteHits[0]` would let a hidden marker in front swallow a click meant for a visible one
-    // behind it, which is exactly what happens in a Lagrange swarm.
+    // Nearest sprite wins outright: every marker in this field is a planet or major moon, all of
+    // them always pickable. (They can be *invisible* — PlanetSphereField hides a marker once its
+    // to-scale sphere takes over — but the body is still there to be clicked, and three.js's
+    // raycaster ignores `visible` anyway, which is what makes that work.)
     const spriteHits = this.raycaster.intersectObjects(planetMarkers.group.children, false);
-    for (const hit of spriteHits) {
+    if (spriteHits.length > 0) {
+      const hit = spriteHits[0];
       const id = hit.object.userData.celestialId as string | undefined;
-      if (id === undefined || !planetMarkers.isPickable(id)) continue;
       const object = celestialBodies.find((p) => p.id === id);
       if (object) {
         return { inspectable: toInspectable(object), scenePosition: hit.object.position.clone() };
@@ -70,6 +75,21 @@ export class Picking {
       if (moonHits.length > 0 && moonHits[0].index !== undefined) {
         const index = moonHits[0].index;
         return { inspectable: minorMoonField.getInspectableAt(index), scenePosition: moonHits[0].point.clone() };
+      }
+    }
+
+    // Synthetic bodies before minor planets: there are three orders of magnitude fewer of them and
+    // they are deliberately placed, so a click near one is much more likely to have meant it. Both
+    // are GPU id-buffer picks, so each pass returns its own nearest and the first non-null wins —
+    // the same precedence the minor-moon pass above already has over this one.
+    if (syntheticField) {
+      const index = syntheticField.pickAt(renderer, camera, canvasPx.x, canvasPx.y, fogNear, fogFar);
+      if (index !== null) {
+        const object = syntheticField.objectAt(index);
+        return {
+          inspectable: toInspectable(object),
+          scenePosition: toSceneVectorRelative(syntheticField.getTruePositionAt(index), originAU),
+        };
       }
     }
 

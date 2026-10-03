@@ -311,7 +311,20 @@ export function InspectorSidebar() {
               </>
             )}
           </dl>
-          {selected.orbit && (
+          {selected.orbit && selected.hovers && (
+            <>
+              <h3>Station</h3>
+              <dl>
+                <dt>Distance from Sun</dt>
+                <dd>{formatOrbitDistance(selected.orbit.a, selected.parentId !== undefined)}</dd>
+              </dl>
+              <p className="inspector-sidebar__settlement-note">
+                Holds this position on sunlight pressure alone, rather than orbiting &mdash; so it has no
+                periapsis, eccentricity or period to quote.
+              </p>
+            </>
+          )}
+          {selected.orbit && !selected.hovers && (
             <>
               <h3>Orbit</h3>
               <dl>

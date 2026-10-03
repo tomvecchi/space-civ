@@ -161,6 +161,25 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
       return rows;
     }
 
+    case 'statite': {
+      rows.push({ label: 'Sail area', value: formatAreaM2(geometry.sailAreaM2) });
+      // A presentation reading of the area, like the solar array's span — not a second stored
+      // dimension that could disagree with it.
+      rows.push({ label: 'Sail span', value: formatLengthM(Math.sqrt(geometry.sailAreaM2)) });
+      // Derived, and the row that says why this is a statite at all: at 0.77 g/m² sunlight holds it
+      // up against the Sun's gravity exactly, at any distance. See STATITE_AREAL_DENSITY_KG_PER_M2.
+      rows.push({
+        label: 'Areal density',
+        value: `${((geometry.massKg / geometry.sailAreaM2) * 1000).toFixed(2)} g/m² (hovers)`,
+      });
+      rows.push({ label: 'Mass', value: formatMassKg(geometry.massKg) });
+      rows.push({
+        label: 'Intercepted power',
+        value: `${formatPowerW(geometry.interceptedPowerW)} at ${geometry.referenceDistanceAU} AU`,
+      });
+      return rows;
+    }
+
     case 'caves': {
       rows.push({ label: 'Macroporosity', value: `${Math.round(geometry.macroporosity * 100)}%` });
       rows.push({ label: 'Cavern volume', value: formatVolumeM3(geometry.cavernVolumeM3) });

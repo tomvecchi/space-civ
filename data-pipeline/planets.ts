@@ -97,6 +97,24 @@ const PLANET_RINGS: Record<string, Attachment[]> = {
   neptune: [{ kind: 'ring', innerRadiusKm: 42000, outerRadiusKm: 63000, color: 0x445566, opacity: 0.15 }],
 };
 
+/**
+ * Space elevators — the one artificial attachment in this table. Six around Earth's equator and
+ * three around Mars': enough to read as infrastructure rather than as a single showpiece, and
+ * matching the scale of the geosynchronous habitat rings they anchor (700 bodies at Earth, 300 at
+ * Mars — see data-pipeline/synthetic-bodies.json).
+ *
+ * No length here, deliberately: a tether reaches synchronous orbit by definition, and that radius is
+ * derived where the lines are built from the same helper the rings use. See ElevatorAttachment.
+ *
+ * Only these two because only these two are settled worlds with a surface to anchor to. Venus and
+ * the giants are excluded for different reasons — Venus' sidereal day is 243 days, which puts its
+ * synchronous orbit outside its own Hill sphere, and the giants have no surface at all.
+ */
+const PLANET_ELEVATORS: Record<string, Attachment[]> = {
+  earth: [{ kind: 'elevator', count: 6 }],
+  mars: [{ kind: 'elevator', count: 3 }],
+};
+
 export function buildPlanets(): CelestialObject[] {
   return Object.entries(PLANET_MEAN_ELEMENTS).map(([id, mean]) => ({
     id,
@@ -110,6 +128,8 @@ export function buildPlanets(): CelestialObject[] {
     shapeType: 'sphere',
     axialTiltDeg: PLANET_AXIAL_TILT_DEG[id],
     pole: PLANET_POLE[id],
-    ...(PLANET_RINGS[id] ? { attachments: PLANET_RINGS[id] } : {}),
+    ...(PLANET_RINGS[id] || PLANET_ELEVATORS[id]
+      ? { attachments: [...(PLANET_RINGS[id] ?? []), ...(PLANET_ELEVATORS[id] ?? [])] }
+      : {}),
   }));
 }

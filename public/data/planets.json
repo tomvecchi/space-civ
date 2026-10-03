@@ -69,7 +69,13 @@
     "pole": {
       "raDeg": 0,
       "decDeg": 90
-    }
+    },
+    "attachments": [
+      {
+        "kind": "elevator",
+        "count": 6
+      }
+    ]
   },
   {
     "id": "mars",
@@ -93,7 +99,13 @@
     "pole": {
       "raDeg": 317.269202,
       "decDeg": 54.432516
-    }
+    },
+    "attachments": [
+      {
+        "kind": "elevator",
+        "count": 3
+      }
+    ]
   },
   {
     "id": "jupiter",

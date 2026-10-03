@@ -1428,5 +1428,61 @@
       "wDeg": 0,
       "ma0Deg": 0
     }
+  },
+  {
+    "id": "sol-polar-statites-north",
+    "name": "North Polar Statite {n}",
+    "shapeType": "sphere",
+    "physical": {
+      "radiusKm": 100
+    },
+    "constellation": {
+      "count": 1050
+    },
+    "orbit": {
+      "kind": "statite",
+      "pole": "north",
+      "distanceAU": 0.055,
+      "capAngleDeg": 35
+    },
+    "habitat": {
+      "type": "dysonStatite",
+      "structuralMaterial": "Graphene",
+      "geometry": {
+        "kind": "statite",
+        "sailAreaM2": 31415926535.89793,
+        "massKg": 24050631.544712912,
+        "interceptedPowerW": 14134570583589118,
+        "referenceDistanceAU": 0.055
+      }
+    }
+  },
+  {
+    "id": "sol-polar-statites-south",
+    "name": "South Polar Statite {n}",
+    "shapeType": "sphere",
+    "physical": {
+      "radiusKm": 100
+    },
+    "constellation": {
+      "count": 1050
+    },
+    "orbit": {
+      "kind": "statite",
+      "pole": "south",
+      "distanceAU": 0.055,
+      "capAngleDeg": 35
+    },
+    "habitat": {
+      "type": "dysonStatite",
+      "structuralMaterial": "Graphene",
+      "geometry": {
+        "kind": "statite",
+        "sailAreaM2": 31415926535.89793,
+        "massKg": 24050631.544712912,
+        "interceptedPowerW": 14134570583589118,
+        "referenceDistanceAU": 0.055
+      }
+    }
   }
 ]
