@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { SUN_DIRECTION } from './habitatMaterials';
+import { hash } from './noise';
 
 /**
  * A habitat's 3D model, as both viewers (InspectorScene, the map's SelectedBodySphere) consume it.
@@ -15,8 +17,41 @@ export interface HabitatModel {
   update(elapsedS: number): void;
   /** Disposes every geometry and material the model created — never the shared environment map. */
   dispose(): void;
-  /** Direction the inspector's camera frames from, in model space — a ring reads as nothing edge-on. Defaults to +Z, the same as every natural body. */
+  /** Direction the inspector's camera frames from, in model space (before `orient`) — a ring reads as nothing edge-on. Defaults to +Z, the same as every natural body. */
   viewDirection?: THREE.Vector3;
+  /**
+   * Turns the model to face the Sun, per its type's {@link SunAlignment}, by setting `object`'s
+   * quaternion — and turns its reflections to match, so the sun its mirrors and hull reflect is the one
+   * lighting it. Both directions are unit vectors in `object`'s parent frame: `sun` toward the Sun,
+   * `north` the "up" a horizontally-mounted design keeps its axis on (ecliptic north on the map).
+   */
+  orient(sun: THREE.Vector3, north: THREE.Vector3): void;
+}
+
+/**
+ * How a habitat type sits relative to the Sun. Every model is built with its spin axis along +Y.
+ *  - 'axis': the spin axis points at the Sun (+Y → sun) — the O'Neill cylinder and the Bernal
+ *    sphere, which take their light in along the axis.
+ *  - 'azimuth': the spin axis stays on `north`, and the model turns about it to put its +X toward
+ *    the Sun's direction across that plane — the Stanford torus, whose stationary mirror faces +X
+ *    and assumes sunlight across the axis, not down it.
+ */
+export type SunAlignment = 'axis' | 'azimuth';
+
+const UP = new THREE.Vector3(0, 1, 0);
+const ACROSS = new THREE.Vector3(1, 0, 0);
+
+/** The rotation `orient` applies — see SunAlignment. */
+export function sunOrientation(alignment: SunAlignment, sun: THREE.Vector3, north: THREE.Vector3): THREE.Quaternion {
+  if (alignment === 'axis') return new THREE.Quaternion().setFromUnitVectors(UP, sun);
+  const upright = new THREE.Quaternion().setFromUnitVectors(UP, north);
+  const facing = ACROSS.clone().applyQuaternion(upright);
+  const sunAcross = sun.clone().addScaledVector(north, -sun.dot(north));
+  // Sun straight along the axis: no direction across it to face, so any heading is as good as another.
+  if (sunAcross.lengthSq() < 1e-12) return upright;
+  sunAcross.normalize();
+  const angle = Math.atan2(new THREE.Vector3().crossVectors(facing, sunAcross).dot(north), facing.dot(sunAcross));
+  return new THREE.Quaternion().setFromAxisAngle(north, angle).multiply(upright);
 }
 
 /** A part of a model that turns about its own local Y axis — a hull, a ring — at the habitat's spin rate. `direction` −1 counter-rotates it, as an O'Neill pair does to cancel out their angular momentum. */
@@ -40,8 +75,16 @@ export function finishModel(options: {
   spinners?: Spinner[];
   spinRateRpm?: number;
   viewDirection?: THREE.Vector3;
+  sunAlignment: SunAlignment;
 }): HabitatModel {
-  const { content, kmPerUnit, spinners = [], spinRateRpm = 0, viewDirection } = options;
+  const { content, kmPerUnit, spinners = [], spinRateRpm = 0, viewDirection, sunAlignment } = options;
+  const reflective = new Set<THREE.MeshStandardMaterial>();
+  content.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+      if (material instanceof THREE.MeshStandardMaterial && material.envMap) reflective.add(material);
+    }
+  });
   const radiusUnits = farthestReach(content, spinners.map((spinner) => spinner.object));
   const normaliser = new THREE.Group();
   normaliser.scale.setScalar(1 / radiusUnits);
@@ -58,6 +101,13 @@ export function finishModel(options: {
     },
     dispose() {
       disposeTree(content);
+    },
+    orient(sun, north) {
+      object.quaternion.copy(sunOrientation(sunAlignment, sun, north));
+      // The environment map draws its sun at SUN_DIRECTION; turn the lookup so it lands on `sun`.
+      // Three samples at envMapRotationᵀ · direction, so this is the rotation carrying one onto the other.
+      const rotation = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(SUN_DIRECTION, sun));
+      for (const material of reflective) material.envMapRotation.copy(rotation);
     },
   };
 }
@@ -169,6 +219,8 @@ export interface SurfacePoint {
   position: THREE.Vector3;
   /** The side the surface faces — the side lit as its front. */
   normal: THREE.Vector3;
+  /** For land: (along 0…1, across 0…1, strip index), written to the `landUV` attribute landMaterial paints from. */
+  land?: THREE.Vector3;
 }
 
 /**
@@ -194,6 +246,7 @@ export function gridSurface(
   const positions = new Float32Array(quadCount * 18);
   const normals = new Float32Array(quadCount * 18);
   const colors = cellColor ? new Float32Array(quadCount * 18) : undefined;
+  const land = grid[0].land ? new Float32Array(quadCount * 18) : undefined;
   const edgeA = new THREE.Vector3();
   const edgeB = new THREE.Vector3();
   let offset = 0;
@@ -213,6 +266,7 @@ export function gridSurface(
         vertex.position.toArray(positions, offset);
         vertex.normal.toArray(normals, offset);
         if (colors && color) color.toArray(colors, offset);
+        if (land && vertex.land) vertex.land.toArray(land, offset);
         offset += 3;
       }
     }
@@ -221,6 +275,7 @@ export function gridSurface(
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   if (colors) geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (land) geometry.setAttribute('landUV', new THREE.BufferAttribute(land, 3));
   return geometry;
 }
 
@@ -236,59 +291,6 @@ export function hullPlating(seed: number): (i: number, j: number) => THREE.Color
     let value = 0.9 + 0.12 * hash(plateColumn, plateRow, seed);
     if (j % 4 === 0) value *= 0.9;
     return new THREE.Color().setScalar(value);
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Materials
-// ---------------------------------------------------------------------------
-
-/** The palette every habitat model draws from, so a torus's hull and an O'Neill's read as the same engineering. Each model gets its own instances, disposed with it. */
-export interface HabitatMaterials {
-  /** Opaque shielded hull — vertex-coloured by hullPlating, double-sided so its inside reads through windows. */
-  hull: THREE.MeshStandardMaterial;
-  /** Trusses, spokes, hoops, mullions. */
-  frame: THREE.MeshStandardMaterial;
-  glass: THREE.MeshStandardMaterial;
-  /** Land: vertex-coloured by landUse, glowing faintly in its own colours (see addVertexColorGlow). */
-  floor: THREE.MeshStandardMaterial;
-  mirror: THREE.MeshStandardMaterial;
-  mirrorBack: THREE.MeshStandardMaterial;
-  /** Dark, matte heat radiators. */
-  radiator: THREE.MeshStandardMaterial;
-}
-
-export function habitatMaterials(): HabitatMaterials {
-  const env = habitatEnvironmentMap();
-  const floor = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true });
-  // The interior is lit by mirrors and windows, not by whichever way the viewer's key light happens to fall.
-  addVertexColorGlow(floor, 0.35);
-  return {
-    hull: new THREE.MeshStandardMaterial({
-      color: 0xc3c7cf,
-      roughness: 0.55,
-      metalness: 0.35,
-      vertexColors: true,
-      side: THREE.DoubleSide,
-      envMap: env,
-      envMapIntensity: 0.8,
-    }),
-    frame: new THREE.MeshStandardMaterial({ color: 0x8e949e, roughness: 0.4, metalness: 0.7, envMap: env }),
-    glass: new THREE.MeshStandardMaterial({
-      color: 0xb4d6f2,
-      roughness: 0.04,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      envMap: env,
-      envMapIntensity: 2.5,
-    }),
-    floor,
-    mirror: new THREE.MeshStandardMaterial({ color: 0xe9eef6, roughness: 0.07, metalness: 1, envMap: env, side: THREE.DoubleSide }),
-    mirrorBack: new THREE.MeshStandardMaterial({ color: 0x30343c, roughness: 0.8, metalness: 0.2 }),
-    radiator: new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.6, metalness: 0.3, envMap: env, envMapIntensity: 0.5 }),
   };
 }
 
@@ -313,113 +315,19 @@ export function horizontalRing(radius: number, y: number, tube: number, segments
   return ring;
 }
 
+/** A round strut from `from` to `to`. */
+export function strut(from: THREE.Vector3, to: THREE.Vector3, radius: number, segments = 6): THREE.BufferGeometry {
+  const span = new THREE.Vector3().subVectors(to, from);
+  const cylinder = new THREE.CylinderGeometry(radius, radius, span.length(), segments);
+  cylinder.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), span.clone().normalize()));
+  cylinder.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+  return cylinder;
+}
+
 /** mergeGeometries needs every input indexed or every input not; normalise to the latter, and drop UVs, which no habitat model uses. */
 export function toNonIndexed(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;
   flat.deleteAttribute('uv');
   if (flat !== geometry) geometry.dispose();
   return flat;
-}
-
-// ---------------------------------------------------------------------------
-// Deterministic noise — so the same habitat always gets the same fields and plating
-// ---------------------------------------------------------------------------
-
-/** Integer hash to [0, 1). */
-export function hash(...values: number[]): number {
-  let h = 0x811c9dc5;
-  for (const value of values) {
-    h = Math.imul(h ^ (value | 0), 0x01000193);
-    h ^= h >>> 15;
-    h = Math.imul(h, 0x2c1b3c6d);
-    h ^= h >>> 12;
-  }
-  return (h >>> 0) / 4294967296;
-}
-
-/** 2D value noise in [0, 1), periodic in x with integer `periodX` — so it wraps seamlessly around a ring. */
-export function periodicNoise(x: number, y: number, periodX: number, seed: number): number {
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
-  const fx = smooth(x - xi);
-  const fy = smooth(y - yi);
-  const wrap = (value: number): number => ((value % periodX) + periodX) % periodX;
-  const corner = (dx: number, dy: number): number => hash(wrap(xi + dx), yi + dy, seed);
-  const bottom = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * fx;
-  const top = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * fx;
-  return bottom + (top - bottom) * fy;
-}
-
-function smooth(t: number): number {
-  return t * t * (3 - 2 * t);
-}
-
-// ---------------------------------------------------------------------------
-// Environment
-// ---------------------------------------------------------------------------
-
-/** Same direction as both viewers' key light (InspectorScene's keyLight, SelectedBodySphere's KEY_LIGHT_DIRECTION) — the sun the reflections show has to be where the shading says it is. */
-export const SUN_DIRECTION = new THREE.Vector3(3, 2, 4).normalize();
-const FILL_DIRECTION = new THREE.Vector3(-4, -1, -2).normalize();
-
-const ENVIRONMENT_WIDTH = 256;
-const ENVIRONMENT_HEIGHT = 128;
-
-let environmentMap: THREE.DataTexture | undefined;
-
-/**
- * What a habitat's metal and glass reflect: black space, a scatter of stars, the Sun (matching the
- * key light), and a faint blue glow on the fill side. Without one, a metallic MeshStandardMaterial
- * has nothing to reflect and renders as a flat black disc — which is what a real mirror in space
- * does at most angles, but not what makes a model legible.
- *
- * An HDR equirectangular DataTexture: the renderer turns it into the prefiltered form standard
- * materials need on first use, per renderer, so one texture serves both viewers. Built once, lazily
- * (it needs no renderer), and never disposed.
- */
-export function habitatEnvironmentMap(): THREE.Texture {
-  if (environmentMap) return environmentMap;
-  const data = new Uint16Array(ENVIRONMENT_WIDTH * ENVIRONMENT_HEIGHT * 4);
-  const direction = new THREE.Vector3();
-  for (let row = 0; row < ENVIRONMENT_HEIGHT; row++) {
-    // Three's equirect lookup: v = asin(y)/π + 0.5, u = atan2(z, x)/2π + 0.5; DataTexture row 0 is v = 0.
-    const latitude = ((row + 0.5) / ENVIRONMENT_HEIGHT - 0.5) * Math.PI;
-    for (let column = 0; column < ENVIRONMENT_WIDTH; column++) {
-      const longitude = ((column + 0.5) / ENVIRONMENT_WIDTH - 0.5) * 2 * Math.PI;
-      direction.set(Math.cos(latitude) * Math.cos(longitude), Math.sin(latitude), Math.cos(latitude) * Math.sin(longitude));
-      const sun = Math.max(direction.dot(SUN_DIRECTION), 0);
-      const fill = Math.max(direction.dot(FILL_DIRECTION), 0);
-      const sunCore = 60 * sun ** 4000;
-      const sunHalo = 0.5 * sun ** 12;
-      const fillGlow = 0.12 * fill ** 3;
-      const starSeed = hash(row, column, 7);
-      const star = starSeed > 0.994 ? 0.4 + 3 * hash(row, column, 11) ** 3 : 0;
-      const index = (row * ENVIRONMENT_WIDTH + column) * 4;
-      data[index] = THREE.DataUtils.toHalfFloat(0.012 + sunCore + sunHalo + fillGlow * 0.6 + star);
-      data[index + 1] = THREE.DataUtils.toHalfFloat(0.014 + sunCore + sunHalo * 0.95 + fillGlow * 0.75 + star);
-      data[index + 2] = THREE.DataUtils.toHalfFloat(0.022 + sunCore + sunHalo * 0.85 + fillGlow + star);
-      data[index + 3] = THREE.DataUtils.toHalfFloat(1);
-    }
-  }
-  environmentMap = new THREE.DataTexture(data, ENVIRONMENT_WIDTH, ENVIRONMENT_HEIGHT, THREE.RGBAFormat, THREE.HalfFloatType);
-  environmentMap.mapping = THREE.EquirectangularReflectionMapping;
-  environmentMap.magFilter = THREE.LinearFilter;
-  environmentMap.minFilter = THREE.LinearFilter;
-  environmentMap.needsUpdate = true;
-  return environmentMap;
-}
-
-/**
- * Makes a vertex-coloured material also *glow* at a fraction of its vertex colour, so an interior
- * lit by its own mirrors and windows stays readable on the side of the ring facing away from the
- * viewer's key light. Uniform `emissive` can't do this — it would wash every field the same tint.
- */
-export function addVertexColorGlow(material: THREE.MeshStandardMaterial, strength: number): void {
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * ${strength.toFixed(3)};`,
-    );
-  };
-  material.customProgramCacheKey = () => `vertex-color-glow-${strength}`;
 }

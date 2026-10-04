@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { habitatEnvelope, type HabitatEnvelope } from '../../data/habitatEnvelope';
 import type { HabitatAssignment } from '../../data/proceduralHabitat';
-import { finishModel, hash, type HabitatModel } from './habitats/habitatModel';
+import { finishModel, type HabitatModel } from './habitats/habitatModel';
+import { structuralFinish } from './habitats/habitatMaterials';
+import { hash } from './habitats/noise';
+import { buildBernalSphere } from './habitats/bernalSphere';
 import { buildOneillCylinder } from './habitats/oneillCylinder';
 import { buildStanfordTorus } from './habitats/stanfordTorus';
 
@@ -14,6 +17,9 @@ const CYLINDER_SEGMENTS = 48;
  * ./habitats/, each returning a HabitatModel (see habitatModel.ts for the contract both viewers rely
  * on). Types without a model of their own yet get a placeholder cylinder sized from their envelope.
  *
+ * Structure is finished according to the design's structural material (see structuralFinish), and
+ * each type declares how it sits relative to the Sun (see SunAlignment) — callers then `orient` it.
+ *
  * `hostRadiusKm` sizes the types whose habitat is the host body itself (see habitatEnvelope). Null
  * for an undeveloped body — callers gate on `resolveBodyView` first, so that never reaches here.
  */
@@ -21,15 +27,18 @@ export function buildHabitatModel(habitat: HabitatAssignment, hostRadiusKm: numb
   const envelope = habitatEnvelope(habitat.design, hostRadiusKm);
   if (!envelope) return null;
   const geometry = habitat.design.geometry;
+  const finish = structuralFinish(habitat.design.structuralMaterial);
   switch (habitat.type) {
     case 'stanfordTorus':
-      if (geometry.kind === 'rotating') return buildStanfordTorus(geometry, designSeed(habitat));
+      if (geometry.kind === 'rotating') return buildStanfordTorus(geometry, designSeed(habitat), finish);
       return placeholderCylinder(envelope);
     case 'oneillClassic':
-      if (geometry.kind === 'rotating') return buildOneillCylinder(geometry, designSeed(habitat));
+      if (geometry.kind === 'rotating') return buildOneillCylinder(geometry, designSeed(habitat), finish);
+      return placeholderCylinder(envelope);
+    case 'bernalSphere':
+      if (geometry.kind === 'rotating') return buildBernalSphere(geometry, designSeed(habitat), finish);
       return placeholderCylinder(envelope);
     case 'dumbbell':
-    case 'bernalSphere':
     case 'kalpana':
     case 'hempsell':
     case 'diskworld':
@@ -66,5 +75,5 @@ function designSeed(habitat: HabitatAssignment): number {
 function placeholderCylinder(envelope: HabitatEnvelope): HabitatModel {
   const geometry = new THREE.CylinderGeometry(envelope.radiusKm, envelope.radiusKm, envelope.lengthKm, CYLINDER_SEGMENTS);
   const material = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, roughness: 0.45, metalness: 0.6 });
-  return finishModel({ content: new THREE.Mesh(geometry, material), kmPerUnit: 1 });
+  return finishModel({ content: new THREE.Mesh(geometry, material), kmPerUnit: 1, sunAlignment: 'azimuth' });
 }

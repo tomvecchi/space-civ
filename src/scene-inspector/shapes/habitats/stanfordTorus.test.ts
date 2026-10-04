@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { RotatingDesign } from '../../../data/habitatDesign';
+import type { LandscapeParameters } from './landscape';
 import { buildStanfordTorus } from './stanfordTorus';
 
 function design(overrides: Partial<RotatingDesign> = {}): RotatingDesign {
@@ -58,23 +59,17 @@ describe('buildStanfordTorus', () => {
     model.dispose();
   });
 
-  it('lays out more town at higher density', () => {
-    const greyShare = (densityPerKm2: number): number => {
-      const model = buildStanfordTorus(design({ densityPerKm2 }), 3);
-      // The floor is the one mesh whose material glows its vertex colours.
-      const floor = meshes(model.object).find((mesh) => (mesh.material as THREE.Material).customProgramCacheKey().startsWith('vertex-color-glow'))!;
-      const colors = floor.geometry.getAttribute('color');
-      let grey = 0;
-      for (let index = 0; index < colors.count; index += 6) {
-        const [red, green] = [colors.getX(index), colors.getY(index)];
-        if (red > green * 0.9) grey++;
-      }
+  it('paints its deck at the real size: ten times the radius, ten times the cells across', () => {
+    const cellsAcross = (spinRadiusM: number): number => {
+      const model = buildStanfordTorus(design({ spinRadiusM }), 3);
+      const floor = meshes(model.object).find((mesh) => (mesh.material as THREE.Material).customProgramCacheKey() === 'habitat-land')!;
+      const { acrossCells } = (floor.material as THREE.Material).userData.landscape as LandscapeParameters;
       model.dispose();
-      return grey / (colors.count / 6);
+      return acrossCells;
     };
-    const sparse = greyShare(50);
-    const dense = greyShare(25_000);
-    expect(sparse).toBeLessThan(0.05);
-    expect(dense).toBeGreaterThan(0.2);
+    // The deck is the tube's width, 0.2R, less a little where the valley's edges curve up into the hull.
+    expect(cellsAcross(1_000)).toBeGreaterThan(19);
+    expect(cellsAcross(1_000)).toBeLessThan(20);
+    expect(cellsAcross(10_000) / cellsAcross(1_000)).toBeCloseTo(10);
   });
 });

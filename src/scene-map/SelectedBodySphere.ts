@@ -6,7 +6,7 @@ import type { HabitatAssignment } from '../data/proceduralHabitat';
 import { spectralTypeAppearance, type SpectralTypeAppearance } from '../data/spectralTypeColor';
 import { AU_KM, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { MIN_RESOLVED_DIAMETER_PX, projectedDiameterPx } from './apparentSize';
-import { toSceneVectorRelative } from './coordinateFrame';
+import { toSceneVector, toSceneVectorRelative } from './coordinateFrame';
 import { UNIT_SPHERE_GEOMETRY } from './toScaleRendering';
 
 /**
@@ -15,10 +15,12 @@ import { UNIT_SPHERE_GEOMETRY } from './toScaleRendering';
  * large enough to stay clear of the mesh itself.
  */
 const LIGHT_OFFSET_RADII = 4;
-/** Same relative direction as InspectorScene's keyLight.position (3, 2, 4) — see class doc comment. */
+/** InspectorScene's keyLight.position (3, 2, 4) — the reference the fill light is placed relative to, see `sunRig`. */
 const KEY_LIGHT_DIRECTION = new THREE.Vector3(3, 2, 4).normalize();
-/** Same relative direction as InspectorScene's fillLight.position (-4, -1, -2) — see class doc comment. */
+/** InspectorScene's fillLight.position (-4, -1, -2) — see `sunRig`. */
 const FILL_LIGHT_DIRECTION = new THREE.Vector3(-4, -1, -2).normalize();
+/** Ecliptic north in scene space (see coordinateFrame) — the "up" a torus keeps its axis on. */
+const ECLIPTIC_NORTH = new THREE.Vector3(0, 1, 0);
 /** How far past the object's own bounding radius the dedicated camera's `far` clip plane sits — see `render`'s doc comment. Generous since the displaced surface can bulge somewhat past radius 1 (macro bumps especially — see asteroidShapeMath.ts). */
 const CAMERA_MARGIN_RADII = 4;
 /**
@@ -79,9 +81,11 @@ export interface ShapeSeed {
  * canvas, same WebGL context, just a second `render()` call) failed to eliminate a stippled,
  * z-fighting-looking artifact near concave (crater) geometry at the limb of a selected asteroid —
  * an artifact that never appears in the inspector sidebar's completely separate renderer/canvas
- * (InspectorScene). `keyLight`/`fillLight` also exactly mirror InspectorScene's own lighting rig
- * (same colors, intensities, relative directions, no shadows) for the same reason: eliminate every
- * possible difference from the one rendering path that's never shown this bug.
+ * (InspectorScene). `keyLight`/`fillLight` also mirror InspectorScene's own lighting rig (same
+ * colors, intensities, no shadows) for the same reason: eliminate every possible difference from the
+ * one rendering path that's never shown this bug. The one deliberate difference is direction: here
+ * the key light comes from the real Sun, with the fill kept where it sits relative to the key in the
+ * inspector — a habitat turned to face the Sun (see HabitatModel.orient) has to be lit from it too.
  *
  * `render()` (called once per frame from MapScene, after the main scene's own render) syncs this
  * class's own camera to the main camera's position/orientation/fov/aspect every frame — so the
@@ -120,6 +124,9 @@ export class SelectedBodySphere {
   private material: THREE.MeshStandardMaterial;
   /** Radius of whichever face is showing — drives the mesh's scale, the lights' offset, the resolve check and the camera's depth range. */
   private radiusSceneUnits = 0;
+  /** Unit vectors toward the Sun and for the fill light, from the selected body — see `sunRig`. */
+  private sunDirection = KEY_LIGHT_DIRECTION.clone();
+  private fillDirection = FILL_LIGHT_DIRECTION.clone();
   private naturalRadiusSceneUnits = 0;
   /** The current selection's habitat model (unit-sized, see HabitatModel) — null when it has none. */
   private habitatModel: HabitatModel | null = null;
@@ -191,8 +198,10 @@ export class SelectedBodySphere {
     this.material.metalness = appearance.metalness;
     this.naturalRadiusSceneUnits = radiusKm / AU_KM;
     this.mesh.scale.setScalar(this.naturalRadiusSceneUnits);
+    this.sunRig(truePositionAU);
     this.habitatModel = habitat ? buildHabitatModel(habitat, radiusKm) : null;
     if (this.habitatModel) {
+      this.habitatModel.orient(this.sunDirection, ECLIPTIC_NORTH);
       this.habitatModel.object.scale.setScalar(this.habitatModel.boundingRadiusKm / AU_KM);
       this.root.add(this.habitatModel.object);
     }
@@ -254,9 +263,21 @@ export class SelectedBodySphere {
   private repositionLights(): void {
     const offset = this.radiusSceneUnits * LIGHT_OFFSET_RADII;
     this.keyLight.target.position.copy(this.root.position);
-    this.keyLight.position.copy(this.root.position).addScaledVector(KEY_LIGHT_DIRECTION, offset);
+    this.keyLight.position.copy(this.root.position).addScaledVector(this.sunDirection, offset);
     this.fillLight.target.position.copy(this.root.position);
-    this.fillLight.position.copy(this.root.position).addScaledVector(FILL_LIGHT_DIRECTION, offset);
+    this.fillLight.position.copy(this.root.position).addScaledVector(this.fillDirection, offset);
+  }
+
+  /**
+   * Points the key light from the Sun — which sits at the heliocentric origin, so the direction is
+   * just the body's position reversed — and carries the fill light round with it, keeping the angle
+   * between the two that the inspector's rig has. The epoch is fixed, so this only changes with the
+   * selection.
+   */
+  private sunRig(truePositionAU: Vector3AU): void {
+    this.sunDirection.copy(toSceneVector({ x: -truePositionAU.x, y: -truePositionAU.y, z: -truePositionAU.z })).normalize();
+    const turn = new THREE.Quaternion().setFromUnitVectors(KEY_LIGHT_DIRECTION, this.sunDirection);
+    this.fillDirection.copy(FILL_LIGHT_DIRECTION).applyQuaternion(turn);
   }
 
   /** Re-projects onto a new floating-origin offset. No-op while nothing's selected. */

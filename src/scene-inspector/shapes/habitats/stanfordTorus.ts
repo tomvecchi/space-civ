@@ -5,16 +5,14 @@ import type { RotatingDesign } from '../../../data/habitatDesign';
 import {
   finishModel,
   gridSurface,
-  habitatEnvironmentMap,
-  habitatMaterials,
   horizontalRing,
   hullPlating,
   radialCylinder,
-  SUN_DIRECTION,
   toNonIndexed,
   type HabitatModel,
 } from './habitatModel';
-import { landUse, townFraction } from './landscape';
+import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
+import { landMaterial } from './landscape';
 
 /**
  * The Stanford torus, after the 1975 NASA/Stanford summer study (NASA SP-413): a ring-shaped tube
@@ -30,7 +28,8 @@ import { landUse, townFraction } from './landscape';
  *  - and the rim turns at the design's own spin rate.
  *
  * The light path, which is most of what's visible from outside:
- *   sunlight (horizontal, from SUN_DIRECTION) → the **primary mirror**, stationary above the hub and
+ *   sunlight (across the spin axis, from +X — `orient` turns the model so +X faces the Sun) → the
+ *   **primary mirror**, stationary above the hub and
  *   tilted 45° → straight down the spin axis → the **secondary mirrors**, a 45° conical ring between
  *   hub and rim → radially outward → through the **window band** on the tube's axis-facing side →
  *   onto the floor. Everything outward of that band is opaque, shielded hull.
@@ -39,28 +38,18 @@ import { landUse, townFraction } from './landscape';
  * hide everything else here), and individual buildings, which a ring of any real size would have
  * millions of.
  */
-export function buildStanfordTorus(design: RotatingDesign, seed: number): HabitatModel {
+export function buildStanfordTorus(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {
   const R = 1;
   const r = (ROTATING_GEOMETRY.stanfordTorus.shieldedCoefficient / (4 * Math.PI * Math.PI)) * R;
 
-  const materials = {
-    ...habitatMaterials(),
-    facetMirror: new THREE.MeshStandardMaterial({
-      color: 0xdfe6f0,
-      roughness: 0.1,
-      metalness: 1,
-      envMap: habitatEnvironmentMap(),
-      side: THREE.DoubleSide,
-      flatShading: true,
-    }),
-  };
+  const materials = habitatMaterials(finish);
 
   // The rotor turns; the primary mirror and its mast don't.
   const rotor = new THREE.Group();
   rotor.add(
     new THREE.Mesh(buildHull(R, r, seed), materials.hull),
     new THREE.Mesh(buildWindowBand(R, r), materials.glass),
-    new THREE.Mesh(buildFloor(R, r, design, seed), materials.floor),
+    buildFloor(R, r, design, seed),
     new THREE.Mesh(buildRotorFrame(R, r), materials.frame),
     new THREE.Mesh(buildSecondaryMirror(r), materials.facetMirror),
   );
@@ -73,7 +62,9 @@ export function buildStanfordTorus(design: RotatingDesign, seed: number): Habita
     kmPerUnit: design.spinRadiusM / 1000 / R,
     spinners: [{ object: rotor, direction: 1 }],
     spinRateRpm: design.spinRateRpm,
-    viewDirection: new THREE.Vector3(0.35, 0.6, 1),
+    // From above, on the mirror's sunward side, where its reflecting face shows.
+    viewDirection: new THREE.Vector3(1, 0.6, 0.4),
+    sunAlignment: 'azimuth',
   });
 }
 
@@ -140,46 +131,34 @@ function buildWindowBand(R: number, r: number): THREE.BufferGeometry {
 /**
  * The deck: a cylindrical band around the spin axis (a "flat" floor, as spin gravity sees it) at the
  * tube's centre line, rising toward the axis at its edges into terraced valley sides that meet the
- * hull. Coloured cell by cell as land use — fields, woods on the terraces, a river, and patches of
- * town in proportion to the design's population density.
+ * hull. Painted by landMaterial at the habitat's real size — 2πR round by the tube's width across.
  */
-function buildFloor(R: number, r: number, design: RotatingDesign, seed: number): THREE.BufferGeometry {
+function buildFloor(R: number, r: number, design: RotatingDesign, seed: number): THREE.Mesh {
   // The valley's edge sits where the floor meets the hull: radial offset −rise·r at half-width w.
   const rise = VALLEY_RISE_R * r;
   const halfWidth = Math.sqrt(r * r - rise * rise);
   const offsetAt = (y: number): number => -rise * (y / halfWidth) ** 4;
   const slopeAt = (y: number): number => (-4 * rise * y ** 3) / halfWidth ** 4;
 
-  // Cells roughly square: the floor is 2πR around by 2·halfWidth across.
-  const across = 28;
-  const around = Math.round((across * TAU * R) / (2 * halfWidth));
-
-  const colors = landUse({
-    alongCells: around,
-    acrossCells: across,
-    aspect: (TAU * R) / (2 * halfWidth),
-    periodic: true,
-    urbanFraction: townFraction(design.densityPerKm2),
-    seed,
+  // Only as many triangles as the curvature needs: the land itself is painted per pixel.
+  const geometry = gridSurface(360, 12, (u, v) => {
+    const theta = u * TAU;
+    const y = (v * 2 - 1) * halfWidth;
+    const radialDirection = new THREE.Vector3(Math.cos(theta), 0, Math.sin(theta));
+    const position = radialDirection
+      .clone()
+      .multiplyScalar(R + offsetAt(y))
+      .setY(y);
+    // Facing the axis (up, to whoever stands on it), tilted by the valley's slope.
+    const normal = radialDirection.clone().negate().setY(slopeAt(y)).normalize();
+    return { position, normal, land: new THREE.Vector3(u, v, 0) };
   });
-
-  return gridSurface(
-    around,
-    across,
-    (u, v) => {
-      const theta = u * TAU;
-      const y = (v * 2 - 1) * halfWidth;
-      const radialDirection = new THREE.Vector3(Math.cos(theta), 0, Math.sin(theta));
-      const position = radialDirection
-        .clone()
-        .multiplyScalar(R + offsetAt(y))
-        .setY(y);
-      // Facing the axis (up, to whoever stands on it), tilted by the valley's slope.
-      const normal = radialDirection.clone().negate().setY(slopeAt(y)).normalize();
-      return { position, normal };
-    },
-    colors,
+  const metresPerUnit = design.spinRadiusM / R;
+  const material = landMaterial(
+    { lengthM: TAU * R * metresPerUnit, widthM: 2 * halfWidth * metresPerUnit, periodic: true },
+    { densityPerKm2: design.densityPerKm2, seed },
   );
+  return new THREE.Mesh(geometry, material);
 }
 
 // ---------------------------------------------------------------------------
@@ -263,8 +242,8 @@ function buildSecondaryMirror(r: number): THREE.BufferGeometry {
 // ---------------------------------------------------------------------------
 
 /**
- * A flat elliptical mirror on the spin axis, tilted 45° so sunlight arriving horizontally from
- * SUN_DIRECTION leaves straight down the axis. Its footprint seen from above is a circle just
+ * A flat elliptical mirror on the spin axis, tilted 45° so sunlight arriving across the axis from +X
+ * (the model's sunward side — see SunAlignment's 'azimuth') leaves straight down it. Its footprint seen from above is a circle just
  * covering the secondary ring, which makes it √2 longer along the tilt. Held on a mast from the hub's
  * bearing, with a cross of trusses on its back.
  */
@@ -276,8 +255,7 @@ function buildPrimaryMirror(
   const thickness = r * 0.08;
   const height = footprint + r * 2.8;
 
-  // Sun direction flattened onto the station's plane: the design assumes sunlight perpendicular to the spin axis.
-  const sun = new THREE.Vector3(SUN_DIRECTION.x, 0, SUN_DIRECTION.z).normalize();
+  const sun = new THREE.Vector3(1, 0, 0);
   // Reflecting −sun into −Y needs a normal halfway between them, i.e. along sun − Y.
   const normal = sun.clone().sub(new THREE.Vector3(0, 1, 0)).normalize();
   const along = sun.clone().add(new THREE.Vector3(0, 1, 0)).normalize();

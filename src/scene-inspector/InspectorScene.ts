@@ -4,6 +4,7 @@ import type { BodyView } from '../data/bodyView';
 import type { InspectableObject } from '../data/CelestialObject';
 import { AsteroidShapeGenerator, DEFAULT_ICY_SPECTRAL_TYPE } from './shapes/AsteroidGeometry';
 import { buildHabitatModel, type HabitatModel } from './shapes/HabitatShape';
+import { SUN_DIRECTION } from './shapes/habitats/habitatMaterials';
 import { boundingRadiusKm, buildIrregularBodyMaterial, buildShapeMesh } from './shapes/ShapeFactory';
 
 /** Camera distance as a multiple of the object's bounding radius — this is what makes framing "normalized": a 5km asteroid and a 60,000km planet both end up filling the viewport the same way. */
@@ -20,7 +21,13 @@ interface ShownFace {
 }
 
 /** How close the camera may get, as a fraction of the framing distance. A habitat gets much closer than a rock: its interesting detail (a torus's tube, its windows) is a small fraction of its bounding radius. */
-const MIN_DISTANCE_FRACTION = { natural: 0.2, habitat: 0.04 };
+const MIN_DISTANCE_FRACTION = { natural: 0.2, habitat: 0.002 };
+/**
+ * `near` as a fraction of the camera's distance to what it's looking at. Re-fitted every frame (see
+ * fitClipPlanes) rather than fixed at framing time: a habitat can be zoomed from whole-ring view down
+ * to its 10 m street grid, a range no single near/far pair holds without the depth buffer collapsing.
+ */
+const NEAR_FRACTION = 0.01;
 
 function naturalFace(mesh: THREE.Mesh, radiusKm: number): ShownFace {
   return {
@@ -72,6 +79,8 @@ export class InspectorScene {
   private lastKmPerPixel = 0;
   /** Bumped on every clear()/setObject() call so a since-superseded async generation (e.g. the user picked a different object, possibly not even an 'irregular' one, before the previous one's worker round-trip finished) can recognize itself as stale and discard its result instead of overwriting whatever's now showing. */
   private currentObjectToken = 0;
+  /** Bounding radius of whatever's on stage, km — what fitClipPlanes fits the depth range around. */
+  private framedRadiusKm = 1;
 
   // Declared as fields and assigned in the body rather than as constructor parameter properties:
   // tsconfig's `erasableSyntaxOnly` rules the latter out.
@@ -98,8 +107,9 @@ export class InspectorScene {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.1;
 
+    // The inspector's Sun: habitats orient to it (see setObject), and their reflections show it here.
     const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
-    keyLight.position.set(3, 2, 4);
+    keyLight.position.copy(SUN_DIRECTION);
     this.scene.add(keyLight);
     const fillLight = new THREE.DirectionalLight(0xaeccff, 0.5);
     fillLight.position.set(-4, -1, -2);
@@ -127,6 +137,8 @@ export class InspectorScene {
     if (object.habitat) {
       const model = buildHabitatModel(object.habitat, radiusKm);
       if (model) {
+        // Sun at the key light; "north" is screen-up, which is where a torus keeps its axis.
+        model.orient(SUN_DIRECTION, new THREE.Vector3(0, 1, 0));
         model.object.scale.setScalar(model.boundingRadiusKm);
         this.habitat = { object: model.object, radiusKm: model.boundingRadiusKm, dispose: () => model.dispose(), model };
       }
@@ -182,19 +194,22 @@ export class InspectorScene {
     this.shown = face;
     if (face) {
       this.scene.add(face.object);
-      this.frameCamera(face.radiusKm, face.model?.viewDirection, MIN_DISTANCE_FRACTION[face.model ? 'habitat' : 'natural']);
+      // The model's preferred view is in its own frame, so it turns with the model's orientation.
+      const direction = face.model?.viewDirection?.clone().applyQuaternion(face.model.object.quaternion);
+      this.frameCamera(face.radiusKm, direction, MIN_DISTANCE_FRACTION[face.model ? 'habitat' : 'natural']);
     }
     this.onLoadingChange?.(this.view === 'natural' && this.naturalPending);
   }
 
   private frameCamera(radiusKm: number, direction = DEFAULT_VIEW_DIRECTION, minDistanceFraction = MIN_DISTANCE_FRACTION.natural): void {
     const distance = radiusKm * FRAMING_DISTANCE_FACTOR;
-    this.camera.near = Math.max((distance * minDistanceFraction) / 100, 1e-6);
-    // maxDistance (5×) plus the object's own depth (1/FRAMING_DISTANCE_FACTOR) is as far as anything
-    // visible gets; any further only spends depth precision a habitat's nested shells need.
-    this.camera.far = distance * 8;
-    this.camera.updateProjectionMatrix();
+    this.framedRadiusKm = radiusKm;
     this.camera.position.copy(direction).setLength(distance);
+    // A habitat is explored rather than just turned over: zoom toward whatever's under the cursor, and
+    // faster, since there's three orders of magnitude between the whole ring and a city block.
+    const exploring = minDistanceFraction < MIN_DISTANCE_FRACTION.natural;
+    this.controls.zoomToCursor = exploring;
+    this.controls.zoomSpeed = exploring ? 2 : 1;
     this.controls.target.set(0, 0, 0);
     this.controls.minDistance = distance * minDistanceFraction;
     this.controls.maxDistance = distance * 5;
@@ -209,6 +224,23 @@ export class InspectorScene {
     for (const face of [this.natural, this.habitat]) face?.dispose();
     this.natural = undefined;
     this.habitat = undefined;
+  }
+
+  /**
+   * Fits near/far to where the camera is now (see NEAR_FRACTION): `near` a fraction of the way to the
+   * target — or, while the camera is still outside the object altogether, most of the way to its
+   * bounding sphere — and `far` just past the far side of that sphere.
+   */
+  private fitClipPlanes(): void {
+    const toCentre = this.camera.position.length();
+    const toTarget = this.camera.position.distanceTo(this.controls.target);
+    const clearance = toCentre - this.framedRadiusKm;
+    const near = Math.max(toTarget * NEAR_FRACTION, clearance * 0.9, 1e-7);
+    const far = toCentre + this.framedRadiusKm * 1.05;
+    if (near === this.camera.near && far === this.camera.far) return;
+    this.camera.near = near;
+    this.camera.far = far;
+    this.camera.updateProjectionMatrix();
   }
 
   private handleResize = (): void => {
@@ -242,6 +274,7 @@ export class InspectorScene {
   private animate = (): void => {
     this.animationHandle = requestAnimationFrame(this.animate);
     this.controls.update();
+    this.fitClipPlanes();
     this.shown?.model?.update(performance.now() / 1000);
     this.emitScale();
     this.renderer.render(this.scene, this.camera);

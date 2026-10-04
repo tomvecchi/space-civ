@@ -5,17 +5,15 @@ import type { RotatingDesign } from '../../../data/habitatDesign';
 import {
   finishModel,
   gridSurface,
-  habitatEnvironmentMap,
-  habitatMaterials,
   horizontalRing,
   hullPlating,
   radialCylinder,
   toNonIndexed,
-  type HabitatMaterials,
   type HabitatModel,
   type Spinner,
 } from './habitatModel';
-import { landUse, townFraction } from './landscape';
+import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
+import { landMaterial } from './landscape';
 
 /**
  * The O'Neill cylinder — "Island Three", after Gerard O'Neill's *The High Frontier* (1976) and the
@@ -38,23 +36,13 @@ import { landUse, townFraction } from './landscape';
  * farmed separately from the residential valleys under their own unfiltered sunlight; the far end
  * carries the heat **radiators**. A stationary frame joins the pair's end bearings.
  *
- * The axis points at the Sun by design, so unlike the torus's mirror nothing here is aimed at the
- * viewer's key light — the Sun is "up" (+Y).
+ * The axis points at the Sun by design: built with the Sun at +Y, and turned to it by `orient`
+ * (SunAlignment 'axis').
  */
-export function buildOneillCylinder(design: RotatingDesign, seed: number): HabitatModel {
+export function buildOneillCylinder(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {
   const R = 1;
   const L = (design.lengthM ?? (ROTATING_GEOMETRY.oneillClassic.lengthCoefficient ?? 8) * design.spinRadiusM) / design.spinRadiusM;
-  const materials = {
-    ...habitatMaterials(),
-    pod: new THREE.MeshStandardMaterial({
-      color: 0xb3dc98,
-      emissive: 0x3f7a2c,
-      emissiveIntensity: 0.7,
-      roughness: 0.25,
-      metalness: 0.1,
-      envMap: habitatEnvironmentMap(),
-    }),
-  };
+  const materials = habitatMaterials(finish);
 
   // One hull's worth of meshes, shared by every hull in the complex.
   const hullMeshes = buildHull(R, L, design, seed, materials);
@@ -89,6 +77,7 @@ export function buildOneillCylinder(design: RotatingDesign, seed: number): Habit
     spinners,
     spinRateRpm: design.spinRateRpm,
     viewDirection: new THREE.Vector3(0.6, 0.35, 1),
+    sunAlignment: 'axis',
   });
 }
 
@@ -138,14 +127,14 @@ function mirrorReach(R: number, L: number): number {
 // One hull
 // ---------------------------------------------------------------------------
 
-function buildHull(R: number, L: number, design: RotatingDesign, seed: number, materials: HabitatMaterials & { pod: THREE.Material }): THREE.Mesh[] {
+function buildHull(R: number, L: number, design: RotatingDesign, seed: number, materials: HabitatMaterials): THREE.Mesh[] {
   return [
     new THREE.Mesh(buildShell(R, L, seed), materials.hull),
     new THREE.Mesh(buildWindows(R, L), materials.glass),
-    new THREE.Mesh(buildLand(R, L, design, seed), materials.floor),
+    buildLand(R, L, design, seed),
     new THREE.Mesh(buildHullFrame(R, L), materials.frame),
     new THREE.Mesh(buildRadiators(R, L), materials.radiator),
-    new THREE.Mesh(buildAgriculturalPods(R, L), materials.pod),
+    new THREE.Mesh(buildAgriculturalPods(R, L), materials.greenhouse),
     ...buildMirrors(R, L, materials),
   ];
 }
@@ -216,29 +205,26 @@ function buildWindows(R: number, L: number): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
-/** The three land strips on the inside of the hull, facing the axis, each its own valley. */
-function buildLand(R: number, L: number, design: RotatingDesign, seed: number): THREE.BufferGeometry {
+/** The three land strips on the inside of the hull, facing the axis, each its own valley — painted by landMaterial at the habitat's real size, the strip index seeding each one differently. */
+function buildLand(R: number, L: number, design: RotatingDesign, seed: number): THREE.Mesh {
   const radius = LAND_RADIUS_R * R;
-  const acrossCells = 28;
-  const aspect = L / (radius * STRIP_ANGLE);
-  const alongCells = Math.round(acrossCells * aspect);
-  const urbanFraction = townFraction(design.densityPerKm2);
   const parts: THREE.BufferGeometry[] = [];
   for (let k = 0; k < STRIP_COUNT; k++) {
     const start = landStripCentre(k) - STRIP_ANGLE / 2;
+    // Straight along the axis, so a single segment that way; across, enough to follow the curve.
     parts.push(
-      gridSurface(
-        alongCells,
-        acrossCells,
-        (u, v) => {
-          const angle = start + v * STRIP_ANGLE;
-          return { position: cylinderPoint(radius, angle, (u - 0.5) * L), normal: outward(angle).negate() };
-        },
-        landUse({ alongCells, acrossCells, aspect, periodic: false, urbanFraction, seed: seed + 100 * (k + 1), forestEdge: 0.84 }),
-      ),
+      gridSurface(1, 16, (u, v) => {
+        const angle = start + v * STRIP_ANGLE;
+        return { position: cylinderPoint(radius, angle, (u - 0.5) * L), normal: outward(angle).negate(), land: new THREE.Vector3(u, v, k) };
+      }),
     );
   }
-  return mergeGeometries(parts);
+  const metresPerUnit = design.spinRadiusM / R;
+  const material = landMaterial(
+    { lengthM: L * metresPerUnit, widthM: radius * STRIP_ANGLE * metresPerUnit, periodic: false },
+    { densityPerKm2: design.densityPerKm2, seed },
+  );
+  return new THREE.Mesh(mergeGeometries(parts), material);
 }
 
 /** Hoops round the hull, window mullions along it, the hinge rail, and both end spindles and bearings. */
