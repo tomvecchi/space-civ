@@ -437,27 +437,28 @@ which is the sphere's full capacity only when mass, not heat, is the binding con
   * With α ≈ 0.9, η ≈ 0.30, ε_p ≈ 0.9 (both faces): 131 K at 5.2 AU, 182 K at 2.7 AU, **299 K at 1 AU**, 357 K at 0.7 AU, 423 K at 0.5 AU, 546 K at 0.3 AU. (The ~300 K at 1 AU is a good sanity check — it's the temperature real spacecraft arrays actually run at.)
 * That gives the type a **hard floor distance set by the photovoltaics, not the radiator** — the point where the panel reaches its own maximum operating temperature. PV degrades steeply with temperature and cells eventually fail outright; taking `T_panel,max ≈ 375 K` (~100 °C, generous, concentrator-cell tier):
   * **`d_min ≈ 0.64 AU`** — outside Venus. This is a far more restrictive floor than the radiator's, and unlike the radiator it is *intensive*: it cannot be bought off with more area, better geometry, or a bigger spine, because both sides of the equation scale with the same `A_panel`. Same character as the Millennial Sphere's "sunlight alone exceeds room temperature" limit.
-  * For comparison, the compute radiator's own floor — residual solar exposure `α_r ≈ 0.05` on an edge-on, double-sided radiator at 400 K — sits at only **~0.16 AU**. The array hits its limit ~4× farther out, so the radiator floor never binds in practice.
+  * For comparison, the compute radiator's own floor — residual solar exposure `α_r ≈ 0.05` on an edge-on, double-sided radiator at 330 K — sits at only **~0.24 AU**. The array hits its limit ~2.7× farther out, so the radiator floor never binds in practice.
 * Inside `d_min` the array can still function, but only by *de-rating its own illumination* — tilting off normal incidence, partial shading, or spectrally selective cells that reflect out-of-band photons instead of absorbing them. All of these cap the intercepted flux at `S_eff,max = 2·ε_p·σ·T_panel,max⁴ / (α−η) ≈ 3,360 W/m²` (~2.5 suns), so **power per m² of panel saturates at ~1 kW regardless of how close you get.** Going closer buys no extra power density at all — it only costs more radiator.
 * Radiator sizing, corrected for both points above (only `η·S` needs rejecting, and a radiator sheet also radiates from two faces, with residual solar `α_r·S` subtracted from its budget):
   * `A_radiator / A_panel = η·S_eff / (2·ε_r·σ·T_r⁴ − α_r·S)`
-  * At `T_r = 400 K` (no human-comfort constraint, so the spine runs hot — `2εσT⁴ ≈ 2,610 W/m²` gross): **~0.6%** at 5.2 AU (Trojans), **~2%** at 2.7 AU (main belt), **~16%** at 1 AU (NEO), **~41%** at the 0.64 AU floor.
+  * At `T_r = 330 K` (`2εσT⁴ ≈ 1,210 W/m²` gross): **~1.3%** at 5.2 AU (Trojans), **~4.7%** at 2.7 AU (main belt), **~36%** at 1 AU (NEO), **~97%** at the 0.64 AU floor.
+  * **Why 330 K.** It's what conventional electronics' coolant runs at, piped straight to the radiator. This was 400 K, which was implicitly hot-running hardware (silicon carbide and the like) with nothing saying so. The other way to reach 400 K, a **heat pump** lifting 320 K coolant, never pays. Its work `Q·(T_h/T_c − 1)/f` is ~50% of the compute load at half the Carnot efficiency (f = 0.5), and has to come from more panel and leave as more heat. Per kW of compute, at equal 5 kg/m² for panel and radiator, that's 4.27 m² against 3.45 m² unpumped at 1 AU, and 23.6 against 16.3 in the main belt. In general, raising the radiator's temperature only helps while its flux at the coolant temperature is under `(4f − 1)` times the panel's electrical output per m². That's 1× at f = 0.5, against ~2.5× at 1 AU and ~19× in the belt, where the panel dominates and the radiator hardly matters. Even an ideal Carnot pump only gains ~2% at 1 AU, pumping to ~335 K.
   * These are ~5× thinner than a naive "radiator sheds everything the panel collects, from one face" estimate. The visual conclusion survives and gets stronger: a big square panel with a genuinely slender spine, thinning further with distance — near-invisible at Trojan distance, still clearly minor at 1 AU, and only approaching "panel plus half a panel" for a habitat sitting at the inner optimum.
-* Since mass never binds, total output is just a function of however large a panel is chosen (reasonably scaled to some multiple of the host asteroid's own cross-section, a construction-practicality assumption rather than a hard physical limit) and its solar distance: `P_electrical = A_panel × min(S(d), S_eff,max) × η`, with the radiator sized from the ratio above.
+* Since mass never binds, total output is just a function of however large an array is chosen (1% of the host's mass, a construction-practicality assumption rather than a hard physical limit) and its solar distance: `P_electrical = A_panel × min(S(d), S_eff,max) × η`, with the radiator sized from the ratio above. **The radiator comes out of the same 1%**, at the same 5 kg/m², so `A_panel = 0.01·M_host / (5 kg/m² · (1 + A_r/A_p))`. It used to come on top, uncharged, which was negligible in the belt but a free ~16% at 1 AU (and would be ~36% at 330 K).
 * Bonus, since the notes call the Beamed Energy Complex "similar in appearance": it should need a *smaller* radiator than a Datacenter of the same panel size, not the same one — a datacenter converts ~100% of its electrical power into local waste heat, while a beamed-energy system deliberately *exports* most of it as a coherent beam aimed elsewhere, so only conversion inefficiency stays home. Its spine should read visibly thinner. But the panel floor at ~0.64 AU applies to it identically — that limit comes from the array, which the two types share, so neither can be sited closer.
 * **Optimal orbital distance for compute-per-mass:** with array cooling included this stops being an interior optimum and becomes a **corner solution sitting right at the panel floor**. Outside `d_min`, power per panel m² rises as `1/d²` while radiator mass stays a small fraction, so W/kg climbs steadily inward. Inside `d_min`, power per panel m² is pinned at the saturation value while the radiator keeps growing against rising residual solar — so W/kg only declines. With `m_p = m_r ≈ 5 kg/m²`:
 
   | Distance | W per m² panel | A_r/A_p | W/kg |
   |---|---|---|---|
-  | 5.2 AU (Trojans) | 15 | 0.6% | 3.0 |
-  | 2.7 AU (main belt) | 56 | 2.2% | 11.0 |
-  | 1.0 AU (NEO) | 408 | 16% | 70 |
-  | **0.64 AU (panel floor)** | **1,009** | **41%** | **143** |
-  | 0.5 AU | 1,009 | 43% | 141 |
-  | 0.3 AU | 1,009 | 54% | 131 |
-  | 0.2 AU | 1,009 | 111% | 96 |
+  | 5.2 AU (Trojans) | 15 | 1.3% | 3.0 |
+  | 2.7 AU (main belt) | 56 | 4.7% | 10.7 |
+  | 1.0 AU (NEO) | 408 | 36% | 60 |
+  | **0.64 AU (panel floor)** | **1,009** | **97%** | **103** |
+  | 0.5 AU | 1,009 | 108% | 97 |
+  | 0.3 AU | 1,009 | 222% | 63 |
+  | 0.2 AU | 1,009 | — | 0 (inside the radiator floor) |
 
-  * The peak is ~143 W/kg at the floor, but the curve inside it is a **broad, nearly flat plateau** — anywhere from ~0.3 to ~0.7 AU is within ~10% of optimal. The penalty for sitting too close is mild; the penalty for sitting too far is severe (13× worse at the main belt).
+  * The peak is ~103 W/kg at the floor (it was ~143 at a 400 K radiator). The curve inside it is a **plateau**, though a narrower one than the hotter radiator gave: ~0.44 to ~0.71 AU is within 10% of optimal. Closer than that, the cooler radiator's bigger share starts to bite, and it can't reject anything inside ~0.24 AU. The penalty for sitting too far is still the severe one (~10× worse at the main belt).
   * Sensitive mainly to cell temperature tolerance, which is now the single most important parameter in the whole model: `T_panel,max` of 350 K pushes the optimum out to 0.73 AU, 400 K pulls it to 0.56 AU, 420 K to 0.51 AU. Higher conversion efficiency helps twice over (more power exported *and* less heat retained): η = 0.40 moves the floor to 0.58 AU. Spectrally selective cells that cut absorptance to α ≈ 0.7 without losing conversion efficiency move it to 0.52 AU — the strongest single lever short of active cooling.
   * Practical implication, unchanged in direction but sharpened: main-belt objects (2.1–3.3 AU) sit permanently far down the declining tail, never remotely close to optimal, and only NEOs can reach the sweet spot — an NEO-sited Datacenter should outperform even the best-placed MBO one by roughly an order of magnitude in compute-per-mass. But the siting rule is now **perihelion-driven**: an eccentric NEO's array must survive its closest approach, so the relevant number isn't semi-major axis but `q`, and an NEO with `q` well inside ~0.64 AU is *worse* placed than one parked at it, not better. The ideal host is a low-eccentricity NEO with `q ≈ 0.6–0.7 AU` — a fairly specific and uncommon orbit, which is a nice reason for this habitat type to be rare and for its siting to look deliberate.
 
@@ -525,7 +526,7 @@ which is the sphere's full capacity only when mass, not heat, is the binding con
     diameters (270,000 km). The sails are nowhere near each other.
 * **Compare the Solar Datacenter, which shares "mass never binds" and almost nothing else.** Both
   limits are intensive — area appears on both sides of each thermal balance, so neither can be bought
-  off by building bigger. But the datacenter's floor comes with a broad W/kg plateau to sit in, and a
+  off by building bigger. But the datacenter's floor comes with a W/kg plateau to sit in, and a
   perihelion-driven siting rule; the statite's constrains *mass per area*, so distance drops out of
   the hover condition entirely and the array simply belongs at its floor. The statite can also be
   built arbitrarily large, which the datacenter cannot — what the model never prices is making 66

@@ -11,7 +11,7 @@ import {
 } from './habitatDesign';
 import { validateHabitatDesign } from './habitatDesignValidation';
 import { habitatRows } from './habitatRows';
-import { habitatDesign } from './habitatSizing';
+import { computroniumFluxWPerM2, dropletSheetFluxWPerM2, habitatDesign, moonBrainSolarBalanceAU, moonBrainStreams } from './habitatSizing';
 
 /**
  * These pin the property the design record exists to guarantee: **a hand-authored habitat and a
@@ -90,7 +90,7 @@ describe('design records survive being authored', () => {
     const brain = authoredBodies().find((body) => body.habitat?.type === 'moonBrain');
     expect(brain, 'a moonBrain in the shipped source').toBeDefined();
     expect(habitatRows(brain!.habitat!).map((row) => row.label)).toEqual([
-      'Radius', 'Surface temperature', 'Power', 'Signal latency', 'Mass', 'Limiting factor',
+      'Radius', 'Surface temperature', 'Radiator streams', 'Stream area', 'Power', 'Signal latency', 'Mass', 'Limiting factor',
     ]);
     // No population and no floor, so neither an energy row nor a density row: a computer is not a
     // habitat, and the rows are what say so.
@@ -314,5 +314,54 @@ describe('Hempsell ceiling cap', () => {
     if (design.geometry.kind !== 'rotating') throw new Error('not rotating');
     design.geometry.ceilingHeightM = design.geometry.spinRadiusM * 0.3;
     expect(validateHabitatDesign(design).errors.join()).toContain('0.25 × spinRadiusM');
+  });
+});
+
+describe('solar array mass budget', () => {
+  it.each([
+    ['solarDatacenter', 1.0],
+    ['solarDatacenter', 2.7],
+    ['beamedEnergyComplex', 1.0],
+  ] as const)('charges %s panels and radiator alike to 1%% of the host at %d AU', (type, distanceAU) => {
+    const composition = asteroidComposition('array-fixture', 'S', 0.8);
+    const design = habitatDesign('array-fixture', type, composition, distanceAU, distanceAU);
+    if (design.geometry.kind !== 'solarArray') throw new Error('not an array');
+    const { panelAreaM2, radiatorAreaM2 } = design.geometry;
+    // 5 kg/m² for both, out of 1% of the host's mass.
+    expect(((panelAreaM2 + radiatorAreaM2) * 5) / (composition.massKg * 0.01)).toBeCloseTo(1, 9);
+  });
+
+  it('sizes a 1 AU datacenter’s radiator at about a third of its panels, for a 330 K spine', () => {
+    const design = habitatDesign('array-fixture', 'solarDatacenter', asteroidComposition('array-fixture', 'S', 0.8), 1, 1);
+    if (design.geometry.kind !== 'solarArray') throw new Error('not an array');
+    expect(design.geometry.radiatorAreaM2 / design.geometry.panelAreaM2).toBeCloseTo(0.357, 2);
+  });
+});
+
+describe('Moon Brain streams', () => {
+  it('radiates ~52 kW per m² of droplet sheet, cooling from 1,300 K to 900 K — sixteen times its 500 K skin', () => {
+    expect(dropletSheetFluxWPerM2(1300, 900)).toBeCloseTo(51_967, -1);
+    expect(dropletSheetFluxWPerM2(1300, 900) / computroniumFluxWPerM2(500)).toBeCloseTo(16.3, 1);
+  });
+
+  it('gives its streams half the skin’s area, carrying 8.5× its heat', () => {
+    const radiusM = 1_737_400;
+    const streams = moonBrainStreams(radiusM);
+    const skinAreaM2 = 4 * Math.PI * radiusM ** 2;
+    expect(streams.count).toBe(60);
+    expect(streams.areaM2 / skinAreaM2).toBeCloseTo(0.521, 3);
+    const streamPowerW = streams.areaM2 * dropletSheetFluxWPerM2(1300, 900);
+    expect(streamPowerW / (skinAreaM2 * computroniumFluxWPerM2(500))).toBeCloseTo(8.49, 2);
+  });
+
+  it('breaks even on sunlight at 0.106 AU, and the authored brains sit just inside it', () => {
+    expect(moonBrainSolarBalanceAU()).toBeCloseTo(0.106, 3);
+    const entries = syntheticBodiesSource as unknown as { orbit?: { a?: number }; constellation?: { variants?: { habitat?: HabitatDesign }[] } }[];
+    const brains = entries.filter((entry) => entry.constellation?.variants?.some((variant) => variant.habitat?.type === 'moonBrain'));
+    expect(brains.length).toBeGreaterThan(0);
+    for (const brain of brains) {
+      expect(brain.orbit!.a!).toBeLessThan(moonBrainSolarBalanceAU());
+      expect(brain.orbit!.a!).toBeGreaterThan(moonBrainSolarBalanceAU() * 0.9);
+    }
   });
 });

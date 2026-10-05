@@ -443,6 +443,7 @@ export class MapScene {
           spectralType: this.minorPlanetField.getSpectralTypeAt(minorPlanetIndex, elements.a),
         },
         selected?.habitat,
+        selected?.id,
       );
     } else if (minorMoonIndex !== null && this.minorMoonField) {
       const elements = this.minorMoonField.getOrbitalElementsAt(minorMoonIndex);
@@ -460,6 +461,7 @@ export class MapScene {
           spectralType: DEFAULT_ICY_SPECTRAL_TYPE,
         },
         selected?.habitat,
+        selected?.id,
       );
     } else if (selected?.kind === 'synthetic') {
       // Rendered like a minor planet, not a planet/moon (see PlanetMarkers/PlanetSphereField): no
@@ -477,6 +479,7 @@ export class MapScene {
         this.floatingOrigin.origin,
         undefined,
         selected.habitat,
+        selected.id,
       );
     } else if (selected?.kind === 'moon') {
       this.selectParentRelativeOrbit(selected.id);

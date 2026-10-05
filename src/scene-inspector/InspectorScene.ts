@@ -140,7 +140,7 @@ export class InspectorScene {
     const radiusKm = boundingRadiusKm(object);
 
     if (object.habitat) {
-      const model = buildHabitatModel(object.habitat, radiusKm);
+      const model = buildHabitatModel(object.habitat, radiusKm, object.id);
       if (model) {
         // Sun at the key light; "north" is screen-up, which is where a torus keeps its axis.
         model.orient(SUN_DIRECTION, new THREE.Vector3(0, 1, 0));

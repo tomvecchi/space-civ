@@ -439,7 +439,7 @@ Spectral type is itself distance-correlated (`generateSpectralType`), so these w
 
 * Inner belt (~2.2 AU): 55% S, 12% X, 6% V → **industrial and mining heartland**, habitats on the C/K minority.
 * Outer belt (~3.3 AU): 30% C, 12% P, 10% D, 8% B → **the population centre**, and simultaneously where sunlight is still workable for windowed designs.
-* Trojans (5.2 AU): 50% D, 20% P → volatile-rich but artificially lit, and Datacenters essentially absent (both because D/P can't make cells and because 5.2 AU is 13× off the compute-per-mass optimum).
+* Trojans (5.2 AU): 50% D, 20% P → volatile-rich but artificially lit, and Datacenters essentially absent (both because D/P can't make cells and because 5.2 AU is ~34× off the compute-per-mass optimum).
 * KBO/SDO: D/P only, no solar, decades of transit → tented and cave types on huge bodies, nothing industrial.
 
 ---
@@ -449,7 +449,7 @@ Spectral type is itself distance-correlated (`generateSpectralType`), so these w
 These are the only types with a real *optimal* location rather than a preference, per `sizing.md`'s array-cooling result, and they should be sited on `q`, not `a`:
 
 * **Hard gate: `q ≥ 0.64 AU`** — inside that the array exceeds its own maximum operating temperature no matter how it's built. This is the one genuinely hard orbital gate in the whole model.
-* **Peak compute-per-mass at `q ≈ 0.64 AU`**, on a broad plateau: within ~10% of optimal anywhere from 0.3–0.7 AU, ~2× worse at 1 AU, **13× worse at the main belt**.
+* **Peak compute-per-mass at `q ≈ 0.64 AU`**, on a plateau: within ~10% of optimal anywhere from 0.44–0.71 AU, ~1.7× worse at 1 AU, **~10× worse at the main belt** (with the 330 K compute radiator; see `sizing.md`).
 * So the ideal host is a **low-eccentricity NEO with `q ≈ 0.6–0.8 AU`** — specific enough to be uncommon, which suits infrastructure that should look deliberately placed. Weight by `q`: ×1.0 for 0.64–0.9 AU, ×0.6 at 1.0–1.3 AU, ×0.15 for MBOs, ~0 beyond 4 AU.
 * Both types keep the existing `< 1 km` and dry-silicate restrictions. Between them, split by region: Datacenters cluster at the optimum, Beamed Energy Complexes spread wider (they're aiming at customers, so proximity to inhabited regions matters more than raw efficiency) — a Beamed Energy Complex at 1.5 AU makes sense in a way a Datacenter there doesn't.
 

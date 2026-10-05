@@ -88,7 +88,7 @@
         "panelAreaM2": 78539816.33974482,
         "panelTemperatureK": 375,
         "electricalPowerW": 79262761379.40004,
-        "radiatorAreaM2": 4905115.148445167
+        "radiatorAreaM2": 11640275.977896396
       }
     }
   },
@@ -117,7 +117,7 @@
         "panelAreaM2": 1000000,
         "panelTemperatureK": 299.07580713358914,
         "electricalPowerW": 408300000,
-        "radiatorAreaM2": 160441.13840582108
+        "radiatorAreaM2": 357411.4383632086
       }
     }
   },
@@ -798,7 +798,7 @@
         "panelAreaM2": 4000000,
         "panelTemperatureK": 352.84819509077107,
         "electricalPowerW": 3121473261.363401,
-        "radiatorAreaM2": 1257215.2361083366
+        "radiatorAreaM2": 2889264.483743922
       }
     }
   },
@@ -829,7 +829,7 @@
         "panelAreaM2": 4000000,
         "panelTemperatureK": 352.84819509077107,
         "electricalPowerW": 3121473261.363401,
-        "radiatorAreaM2": 1257215.2361083366
+        "radiatorAreaM2": 2889264.483743922
       }
     }
   },
@@ -1406,7 +1406,12 @@
               "radiusM": 1737400,
               "surfaceAreaM2": 37932328099380.46,
               "operatingTemperatureK": 500,
-              "powerW": 120988407885661040,
+              "streamCount": 60,
+              "streamAreaM2": 19762608678429.07,
+              "streamLaunchTemperatureK": 1300,
+              "streamCatchTemperatureK": 900,
+              "streamPowerW": 1026991439537810000,
+              "powerW": 1147979847423471100,
               "massKg": 6.5903626839863595e+22
             }
           }
@@ -1415,7 +1420,7 @@
     },
     "orbit": {
       "kind": "heliocentric",
-      "a": 0.3,
+      "a": 0.1,
       "e": 0,
       "iDeg": 7,
       "omDeg": 0,

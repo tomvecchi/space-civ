@@ -155,6 +155,11 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
     case 'computronium': {
       rows.push({ label: 'Radius', value: formatLengthM(geometry.radiusM) });
       rows.push({ label: 'Surface temperature', value: `${Math.round(geometry.operatingTemperatureK)} K` });
+      rows.push({
+        label: 'Radiator streams',
+        value: `${geometry.streamCount}, ${Math.round(geometry.streamLaunchTemperatureK).toLocaleString()} → ${Math.round(geometry.streamCatchTemperatureK).toLocaleString()} K`,
+      });
+      rows.push({ label: 'Stream area', value: formatAreaM2(geometry.streamAreaM2) });
       rows.push({ label: 'Power', value: formatPowerW(geometry.powerW) });
       // Derived, not stored: light takes this long to cross the thing, which is the other constraint
       // the literature names on a computer this size — a brain 3,475 km across cannot have a thought
@@ -349,8 +354,9 @@ function formatMassKg(massKg: number): string {
 }
 
 function formatPowerW(watts: number): string {
-  // Petawatts exist for exactly one type: a Moon Brain runs at 121 PW, which reads as "120988.4 TW"
-  // without this and is unreadable.
+  // Petawatts and exawatts exist for exactly one type: a stream-cooled Moon Brain runs at ~1.1 EW,
+  // which reads as "1112345.6 TW" without these and is unreadable.
+  if (watts >= 1e18) return `${(watts / 1e18).toFixed(2)} EW`;
   if (watts >= 1e15) return `${(watts / 1e15).toFixed(1)} PW`;
   if (watts >= 1e12) return `${(watts / 1e12).toFixed(1)} TW`;
   if (watts >= 1e9) return `${(watts / 1e9).toFixed(1)} GW`;

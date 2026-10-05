@@ -181,7 +181,8 @@ export class SelectedBodySphere {
    * moon (planets/major moons are handled by PlanetSphereField instead, unconditionally on zoom
    * rather than on selection). Pass `shapeSeed` only for a minor planet/minor moon — its presence,
    * not `kind`, is what decides whether this gets a unique deformed shape or stays the shared plain
-   * sphere. Pass `habitat` for anything with one; which face actually shows is `setView`'s call.
+   * sphere. Pass `habitat` for anything with one, with the body's `id` (which seeds its look — see
+   * buildHabitatModel); which face actually shows is `setView`'s call.
    */
   setSelection(
     radiusKm: number,
@@ -189,6 +190,7 @@ export class SelectedBodySphere {
     originAU: Vector3AU,
     shapeSeed?: ShapeSeed,
     habitat?: HabitatAssignment,
+    id = '',
   ): void {
     this.truePositionAU = truePositionAU;
     const token = ++this.selectionToken;
@@ -204,7 +206,7 @@ export class SelectedBodySphere {
     this.naturalRadiusSceneUnits = radiusKm / AU_KM;
     this.mesh.scale.setScalar(this.naturalRadiusSceneUnits);
     this.sunRig(truePositionAU);
-    this.habitatModel = habitat ? buildHabitatModel(habitat, radiusKm) : null;
+    this.habitatModel = habitat ? buildHabitatModel(habitat, radiusKm, id) : null;
     if (this.habitatModel) {
       this.habitatModel.orient(this.sunDirection, ECLIPTIC_NORTH);
       this.habitatModel.object.scale.setScalar(this.habitatModel.boundingRadiusKm / AU_KM);

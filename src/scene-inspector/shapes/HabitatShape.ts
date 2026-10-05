@@ -11,8 +11,10 @@ import { buildHempsellCylinder, buildKalpanaCylinder } from './habitats/deckedCy
 import { buildDiskworld } from './habitats/diskworld';
 import { buildDumbbell } from './habitats/dumbbell';
 import { buildMcKendreeCylinder } from './habitats/mckendreeCylinder';
+import { buildMoonBrain } from './habitats/moonBrain';
 import { buildOneillCylinder } from './habitats/oneillCylinder';
 import { buildRobinsonTerrarium } from './habitats/robinsonTerrarium';
+import { buildBeamedEnergyComplex, buildDysonStatite, buildSolarDatacenter } from './habitats/solarCollectors';
 import { buildStanfordTorus } from './habitats/stanfordTorus';
 
 export type { HabitatModel } from './habitats/habitatModel';
@@ -29,54 +31,66 @@ const CYLINDER_SEGMENTS = 48;
  *
  * `hostRadiusKm` sizes the types whose habitat is the host body itself (see habitatEnvelope). Null
  * for an undeveloped body — callers gate on `resolveBodyView` first, so that never reaches here.
+ *
+ * `identity` is the body's own id, which seeds the model's cosmetic variation along with its design —
+ * see designSeed.
  */
-export function buildHabitatModel(habitat: HabitatAssignment, hostRadiusKm: number): HabitatModel | null {
+export function buildHabitatModel(habitat: HabitatAssignment, hostRadiusKm: number, identity: string): HabitatModel | null {
   const envelope = habitatEnvelope(habitat.design, hostRadiusKm);
   if (!envelope) return null;
+  const seed = designSeed(habitat, identity);
   const geometry = habitat.design.geometry;
   const finish = structuralFinish(habitat.design.structuralMaterial);
   switch (habitat.type) {
     case 'stanfordTorus':
-      if (geometry.kind === 'rotating') return buildStanfordTorus(geometry, designSeed(habitat), finish);
+      if (geometry.kind === 'rotating') return buildStanfordTorus(geometry, seed, finish);
       return placeholderCylinder(envelope);
     case 'oneillClassic':
-      if (geometry.kind === 'rotating') return buildOneillCylinder(geometry, designSeed(habitat), finish);
+      if (geometry.kind === 'rotating') return buildOneillCylinder(geometry, seed, finish);
       return placeholderCylinder(envelope);
     case 'bernalSphere':
-      if (geometry.kind === 'rotating') return buildBernalSphere(geometry, designSeed(habitat), finish);
+      if (geometry.kind === 'rotating') return buildBernalSphere(geometry, seed, finish);
       return placeholderCylinder(envelope);
     case 'kalpana':
-      if (geometry.kind === 'rotating') return buildKalpanaCylinder(geometry, designSeed(habitat), finish);
+      if (geometry.kind === 'rotating') return buildKalpanaCylinder(geometry, seed, finish);
       return placeholderCylinder(envelope);
     case 'hempsell':
-      if (geometry.kind === 'rotating') return buildHempsellCylinder(geometry, designSeed(habitat), finish);
+      if (geometry.kind === 'rotating') return buildHempsellCylinder(geometry, seed, finish);
       return placeholderCylinder(envelope);
     case 'diskworld':
-      if (geometry.kind === 'rotating') return buildDiskworld(geometry, designSeed(habitat), finish);
+      if (geometry.kind === 'rotating') return buildDiskworld(geometry, seed, finish);
       return placeholderCylinder(envelope);
     case 'dumbbell':
-      if (geometry.kind === 'dumbbell') return buildDumbbell(geometry, designSeed(habitat), maxSpinRadiusM(structuralTier(habitat)), finish);
+      if (geometry.kind === 'dumbbell') return buildDumbbell(geometry, seed, maxSpinRadiusM(structuralTier(habitat)), finish);
       return placeholderCylinder(envelope);
     case 'bishopRing':
-      if (geometry.kind === 'rotating') return buildBishopRing(geometry, designSeed(habitat), finish);
+      if (geometry.kind === 'rotating') return buildBishopRing(geometry, seed, finish);
       return placeholderCylinder(envelope);
     case 'mckendreeCylinder':
-      if (geometry.kind === 'rotating') return buildMcKendreeCylinder(geometry, designSeed(habitat), finish);
+      if (geometry.kind === 'rotating') return buildMcKendreeCylinder(geometry, seed, finish);
       return placeholderCylinder(envelope);
     case 'robinsonTerrarium':
-      if (geometry.kind === 'terrarium') return buildRobinsonTerrarium(geometry, hostRadiusKm, habitat.composition?.spectralType ?? 'C', designSeed(habitat), finish);
+      if (geometry.kind === 'terrarium') return buildRobinsonTerrarium(geometry, hostRadiusKm, habitat.composition?.spectralType ?? 'C', seed, finish);
+      return placeholderCylinder(envelope);
+    case 'solarDatacenter':
+      if (geometry.kind === 'solarArray') return buildSolarDatacenter(geometry, seed, finish);
+      return placeholderCylinder(envelope);
+    case 'beamedEnergyComplex':
+      if (geometry.kind === 'solarArray') return buildBeamedEnergyComplex(geometry, seed, finish);
+      return placeholderCylinder(envelope);
+    case 'dysonStatite':
+      if (geometry.kind === 'statite') return buildDysonStatite(geometry, seed, finish);
+      return placeholderCylinder(envelope);
+    case 'moonBrain':
+      if (geometry.kind === 'computronium') return buildMoonBrain(geometry, seed, finish);
       return placeholderCylinder(envelope);
     case 'virgaSphere':
     case 'millennialSphere':
     case 'tentedCraters':
     case 'tentedAsteroid':
     case 'asteroidCaves':
-    case 'solarDatacenter':
-    case 'beamedEnergyComplex':
     case 'miningComplex':
     case 'miningRemains':
-    case 'moonBrain':
-    case 'dysonStatite':
     case 'undeveloped':
       return placeholderCylinder(envelope);
   }
@@ -97,13 +111,16 @@ function structuralTier(habitat: HabitatAssignment): MaterialTier {
 }
 
 /**
- * A stable per-habitat seed for a model's cosmetic variation (field layout, plating). Taken from the
- * design record rather than the host's name, since an authored habitat has no host — and the design
- * is what the model draws, so two habitats that look alike are two that *are* alike.
+ * A stable per-habitat seed for a model's cosmetic variation (field layout, plating, a Bishop ring's
+ * continents). From the design record — so two habitats that look alike are mostly two that *are*
+ * alike — and the body's own id, without which identical designs look identical: a constellation's
+ * members are drawn from a few shared variants, so a dozen Bishop rings had a dozen copies of the same
+ * world.
  */
-function designSeed(habitat: HabitatAssignment): number {
+function designSeed(habitat: HabitatAssignment, identity: string): number {
   const numbers = Object.values(habitat.design.geometry).filter((value): value is number => typeof value === 'number');
-  return Math.floor(hash(...numbers.map((value) => Math.round(value))) * 2 ** 31);
+  const characters = Array.from(identity, (character) => character.codePointAt(0) ?? 0);
+  return Math.floor(hash(...numbers.map((value) => Math.round(value)), ...characters) * 2 ** 31);
 }
 
 /** A plain cylinder filling the envelope, spin axis along Y. */

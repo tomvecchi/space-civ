@@ -55,7 +55,19 @@ describe('habitatEnvelope', () => {
   it('uses the sphere radius for the spherical types', () => {
     const envelope = habitatEnvelope(
       design(
-        { kind: 'computronium', radiusM: 10_000, surfaceAreaM2: 1, operatingTemperatureK: 500, powerW: 1, massKg: 1 },
+        {
+          kind: 'computronium',
+          radiusM: 10_000,
+          surfaceAreaM2: 1,
+          operatingTemperatureK: 500,
+          streamCount: 60,
+          streamAreaM2: 1,
+          streamLaunchTemperatureK: 1300,
+          streamCatchTemperatureK: 900,
+          streamPowerW: 1,
+          powerW: 1,
+          massKg: 1,
+        },
         'moonBrain',
       ),
       50,

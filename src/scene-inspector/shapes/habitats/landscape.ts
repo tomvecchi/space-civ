@@ -80,6 +80,8 @@ export interface LandscapeOptions {
  * coarsest of its octaves. Finer octaves, down to ~20 km, make coastlines, ranges and islands.
  */
 export const CONTINENT_SPACING_M = 600_000;
+/** How wide a continental coast's beach is, m — the sand between the waterline and whatever's inland of it. */
+export const BEACH_WIDTH_M = 200;
 /** Lattice spacing of the continental city field, m — a city every hundred kilometres or so, tens of kilometres across. */
 export const CITY_SPACING_M = 40_000;
 
@@ -239,6 +241,22 @@ const BIOMES = palette([
   0x9b968b, // 13 city, from afar
 ]);
 
+/** The mean of a palette — what a patch drawn from it averages out to, seen from too far to resolve. */
+function average(colours: THREE.Color[]): THREE.Color {
+  const sum = new THREE.Color(0, 0, 0);
+  for (const colour of colours) sum.add(colour);
+  return sum.multiplyScalar(1 / colours.length);
+}
+
+/**
+ * What continental farmland — the pastoral landscape — averages out to from afar, where the continental
+ * painter stops drawing its fields (see continentLand): mostly fields, some woods, a few towns.
+ */
+const FARM_AVERAGE = average(FIELD_GREENS)
+  .multiplyScalar(0.8)
+  .add(average(FOREST_GREENS).multiplyScalar(0.15))
+  .add(average(BLOCK_GREYS).multiplyScalar(0.05));
+
 /** How much of the light a thick cloud keeps off the land below it. */
 const CLOUD_SHADOW = 0.45;
 
@@ -361,6 +379,8 @@ uniform vec2 uStripM;
 uniform vec2 uContinentLattice;
 uniform vec2 uCityLattice;
 uniform vec3 uBiomes[${BIOMES.length}];
+uniform vec3 uFarmAverage;
+uniform vec3 uForestAverage;
 uniform float uCloudShadow;
 
 ${NOISE_GLSL}
@@ -448,56 +468,112 @@ float continentMoisture(vec2 p, uint seed) {
 }
 
 /**
- * The continental land at a level of detail, like landLevel: the cell containing base cell (i0, j0),
- * painted as the land at its centre. Each coarse cell gets a little hashed variation, so from afar the
- * biomes read as a pixelated mosaic rather than flat fills. Up close, farmland hands over to the
- * pastoral landscape (landLevel), cities to street grids, forests to stands of trees.
+ * A continental city at a level of detail, like landLevel: at full detail its street grid; coarser, a
+ * mosaic of lot greys with the street tone mixed in.
  */
-vec3 continentLevel(uint level, uint i0, uint j0, uint seed, vec2 cells, vec3 featuresAlong) {
+vec3 cityLevel(uint level, uint i0, uint j0, uint seed) {
   uint size = 1u << level;
   uint i = (i0 >> level) * size + (size >> 1u);
   uint j = (j0 >> level) * size + (size >> 1u);
-  vec2 p = (vec2(float(i), float(j)) + 0.5) / cells;
-  float jitter = landHash(i >> level, j >> level, seed + level, 61u);
-  float e = continentElevation(p, seed);
-
-  if (e < SEA_LEVEL) {
-    float depth = smoothstep(SEA_LEVEL - 0.08, SEA_LEVEL, e);
-    return mix(uBiomes[0], uBiomes[1], depth) * (0.97 + 0.06 * jitter);
+  if (level == 0u) {
+    if (i % 6u == 0u || j % 5u == 0u) return uStreet;
+    if (landHash(i / 6u, j / 5u, seed, 9u) < 0.08) return uPark;
+    return uBlockGreys[int(landHash(i, j, seed, 4u) * ${BLOCK_GREYS.length}.0)];
   }
-  if (e < SEA_LEVEL + 0.008) return uBiomes[2];
-  if (e > SNOW_LINE) return uBiomes[11];
-  if (e > ROCK_LINE) return uBiomes[jitter < 0.5 ? 9 : 10];
-
-  if (e < SEA_LEVEL + 0.12 && landFeature(p, uCityLattice.x, uCityLattice.y, seed + 71u) > 1.0 - uUrbanFraction * 0.45) {
-    if (level == 0u) {
-      if (i % 6u == 0u || j % 5u == 0u) return uStreet;
-      if (landHash(i / 6u, j / 5u, seed, 9u) < 0.08) return uPark;
-      return uBlockGreys[int(landHash(i, j, seed, 4u) * ${BLOCK_GREYS.length}.0)];
-    }
-    return mix(uBiomes[13], uBlockGreys[int(jitter * ${BLOCK_GREYS.length}.0)], 0.5);
-  }
-
-  float m = continentMoisture(p, seed);
-  if (m < 0.38) return uBiomes[jitter < 0.6 ? 3 : 4];
-  if (m < 0.44) return uBiomes[5] * (0.94 + 0.12 * jitter);
-  if (e > ROCK_LINE - 0.05) return uBiomes[12];
-  if (m < 0.58) return landLevel(level, i0, j0, seed, cells, featuresAlong);
-  if (m < 0.66) return uForestGreens[int(landHash(i >> 1u, j >> 1u, seed, 3u) * ${FOREST_GREENS.length}.0)];
-  return uBiomes[8] * (0.92 + 0.16 * jitter);
+  float pick = landHash(i >> level, j >> level, seed + level, 4u);
+  return mix(uBlockGreys[int(pick * ${BLOCK_GREYS.length}.0)], uStreet, 0.33);
 }
 
-/** Relief shading from the elevation field's slope, lit from one side of the strip, over land only. */
-float continentShade(vec2 p, float metresPerPixel, uint seed) {
-  float e = continentElevation(p, seed);
-  if (e < SEA_LEVEL) return 1.0;
+/** Stands of trees, two base cells across, at a level of detail. */
+vec3 forestLevel(uint level, uint i0, uint j0, uint seed) {
+  uint i = i0 >> max(level, 1u);
+  uint j = j0 >> max(level, 1u);
+  return uForestGreens[int(landHash(i, j, seed + level, 3u) * ${FOREST_GREENS.length}.0)];
+}
+
+/** How far 'x' is past 'edge', 0 to 1 across one pixel's worth of change ('aa') — a hard boundary, antialiased. */
+float crossing(float x, float edge, float aa) {
+  return smoothstep(edge - aa, edge + aa, x);
+}
+
+/**
+ * The continental land at one pixel. Unlike the pastoral land, its large-scale fields — elevation,
+ * moisture, where the cities are — are evaluated at the pixel itself, as the clouds' are, and every
+ * boundary between biomes is smoothed across one pixel's change in the field it follows: coastlines and
+ * snowlines come out as smooth curves at any distance, not a stair-step of coarse cells. Variation
+ * within a biome is a smooth noise texture, likewise per pixel.
+ *
+ * The cell-based detail — the pastoral farmland (landLevel), city street grids, stands of trees — comes
+ * in only while its cells are fine enough to read: past a few hundred metres a pixel it fades to the
+ * average of what it would draw, which is the colour that biome shows from afar.
+ */
+vec3 continentLand(vec2 p, float e, float coastDistanceM, float metresPerPixel, float lod, uint level, float blend, uint i0, uint j0, uint seed, vec2 cells, vec3 featuresAlong) {
+  float m = continentMoisture(p, seed);
+  float eAA = max(fwidth(e), 1.0e-4);
+  float mAA = max(fwidth(m), 1.0e-4);
+  float texturePeriod = uPeriodic > 0.5 ? uContinentLattice.x * 40.0 : 1.0e7;
+  float variation = landFbm(p * uContinentLattice * 40.0 + vec2(3.7, 1.9), texturePeriod, seed + 67u, 3);
+  float cityNoise = landFeature(p, uCityLattice.x, uCityLattice.y, seed + 71u);
+  float cityAA = max(fwidth(cityNoise), 1.0e-4);
+  // Cell detail is drawn while base cells are under ~2^3 per pixel, gone by ~2^5 (320 m cells).
+  float detail = 1.0 - smoothstep(3.0, 5.0, lod);
+
+  // Moisture bands, dry to wet: desert, steppe, farmland, forest, rainforest.
+  vec3 farm = uFarmAverage;
+  vec3 forest = uForestAverage;
+  vec3 city = mix(uBiomes[13], uBlockGreys[int(variation * ${BLOCK_GREYS.length}.0)], 0.5);
+  if (detail > 0.0) {
+    vec3 pastoral = landLevel(level, i0, j0, seed, cells, featuresAlong);
+    vec3 stands = forestLevel(level, i0, j0, seed);
+    vec3 streets = cityLevel(level, i0, j0, seed);
+    if (blend > 0.0) {
+      pastoral = mix(pastoral, landLevel(level + 1u, i0, j0, seed, cells, featuresAlong), blend);
+      stands = mix(stands, forestLevel(level + 1u, i0, j0, seed), blend);
+      streets = mix(streets, cityLevel(level + 1u, i0, j0, seed), blend);
+    }
+    farm = mix(farm, pastoral, detail);
+    forest = mix(forest, stands, detail);
+    city = mix(city, streets, detail);
+  }
+  vec3 colour = mix(uBiomes[3], uBiomes[4], smoothstep(0.42, 0.58, variation));
+  colour = mix(colour, uBiomes[5] * (0.94 + 0.12 * variation), crossing(m, 0.38, mAA));
+  colour = mix(colour, farm, crossing(m, 0.44, mAA));
+  colour = mix(colour, forest, crossing(m, 0.58, mAA));
+  colour = mix(colour, uBiomes[8] * (0.92 + 0.16 * variation), crossing(m, 0.66, mAA));
+
+  // With height: tundra below the rock line, then bare rock, then snow.
+  colour = mix(colour, uBiomes[12], crossing(e, ROCK_LINE - 0.05, eAA));
+  colour = mix(colour, mix(uBiomes[9], uBiomes[10], smoothstep(0.4, 0.6, variation)), crossing(e, ROCK_LINE, eAA));
+  colour = mix(colour, uBiomes[11], crossing(e, SNOW_LINE, eAA));
+
+  // Cities, on the lowlands.
+  float citySite = crossing(cityNoise, 1.0 - uUrbanFraction * 0.45, cityAA) * (1.0 - crossing(e, SEA_LEVEL + 0.12, eAA));
+  colour = mix(colour, city, citySite);
+
+  // The coast: a beach BEACH_WIDTH_M wide on the ground — narrower than a pixel from afar, where it
+  // thins to a faint line rather than a band kilometres across — then the sea, shallow to deep.
+  colour = mix(uBiomes[2], colour, crossing(coastDistanceM, ${BEACH_WIDTH_M.toFixed(1)}, max(metresPerPixel, 1.0)));
+  vec3 sea = mix(uBiomes[0], uBiomes[1], smoothstep(SEA_LEVEL - 0.08, SEA_LEVEL, e)) * (0.97 + 0.06 * variation);
+  return mix(sea, colour, crossing(e, SEA_LEVEL, eAA));
+}
+
+/**
+ * The elevation field's slope at 'p' ('e' is its value there), per metre along and across — taken over
+ * at least 2 km, or a few pixels, so it follows the terrain's shape rather than its finest octave.
+ */
+vec2 continentSlope(vec2 p, float e, float metresPerPixel, uint seed) {
   float stepM = max(2000.0, 3.0 * metresPerPixel);
   vec2 offset = stepM / uStripM;
   float east = continentElevation(p + vec2(offset.x, 0.0), seed) - e;
   float north = continentElevation(p + vec2(0.0, offset.y), seed) - e;
-  // Slope in elevation units per 100 km, lit from the −along, −across quarter.
-  float lit = -(east + north) / stepM * 100000.0;
-  return clamp(1.0 + 0.6 * lit, 0.6, 1.35);
+  return vec2(east, north) / stepM;
+}
+
+/** Relief shading from the slope, lit from the −along, −across quarter, over land only — fading out at the coast. */
+float continentShade(vec2 slope, float e) {
+  // Slope in elevation units per 100 km.
+  float lit = -(slope.x + slope.y) * 100000.0;
+  return mix(1.0, clamp(1.0 + 0.6 * lit, 0.6, 1.35), smoothstep(SEA_LEVEL, SEA_LEVEL + 0.01, e));
 }
 
 /**
@@ -531,10 +607,13 @@ vec3 habitatLand(vec3 land, float scale) {
   uint i0 = uint(mod(floor(cellCoord.x), cells.x));
   uint j0 = uint(min(floor(cellCoord.y), ceil(cells.y) - 1.0));
   if (uContinental > 0.5) {
-    vec3 continent = continentLevel(level, i0, j0, seed, cells, featuresAlong);
-    if (blend > 0.0) continent = mix(continent, continentLevel(level + 1u, i0, j0, seed, cells, featuresAlong), blend);
+    float e = continentElevation(land.xy, seed);
     float metresPerPixel = max(footprint.x * uStripM.x / cells.x, footprint.y * uStripM.y / cells.y);
-    return continent * continentShade(land.xy, metresPerPixel, seed) * cloudShade(land);
+    vec2 slope = continentSlope(land.xy, e, metresPerPixel, seed);
+    // How far inland this is, m: its height above the sea over the slope down to it.
+    float coastDistanceM = (e - SEA_LEVEL) / max(length(slope), 1.0e-12);
+    vec3 continent = continentLand(land.xy, e, coastDistanceM, metresPerPixel, lod, level, blend, i0, j0, seed, cells, featuresAlong);
+    return continent * continentShade(slope, e) * cloudShade(land);
   }
   vec3 colour = landLevel(level, i0, j0, seed, cells, featuresAlong);
   if (blend > 0.0) colour = mix(colour, landLevel(level + 1u, i0, j0, seed, cells, featuresAlong), blend);
@@ -573,6 +652,8 @@ export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE
     uContinentLattice: { value: new THREE.Vector2(...(parameters.continental?.continentLattice ?? [1, 1])) },
     uCityLattice: { value: new THREE.Vector2(...(parameters.continental?.cityLattice ?? [1, 1])) },
     uBiomes: { value: BIOMES },
+    uFarmAverage: { value: FARM_AVERAGE },
+    uForestAverage: { value: average(FOREST_GREENS) },
     // Shared with the cloud material by reference, so the two drift in step.
     ...(options.clouds?.uniforms ?? noClouds()),
     uCloudShadow: { value: options.clouds ? 1 : 0 },

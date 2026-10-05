@@ -625,16 +625,50 @@ export const SYNTHETIC_ONLY_TYPES: ReadonlySet<HabitatType> = new Set([
 export const COMPUTRONIUM_DENSITY_KG_M3 = 3_000;
 
 /**
- * Surface temperature a Moon Brain runs its radiators at, K.
+ * Surface temperature a Moon Brain runs its skin tier at, K — the computronium radiating from its own
+ * surface, as against the hot tier its streams cool (see MOON_BRAIN_FOUNTAINS).
  *
- * The one number that decides everything else about the type. A computer turns all its input power
- * into heat, so its throughput is capped by what its skin can radiate — `εσT⁴`, which at 500 K is
- * 3,189 W/m² against the 376 W/m² a room-temperature habitat manages. Running hotter wins twice over:
+ * It decided everything about the type before it had streams, and still sets the skin's share. A
+ * computer turns all its input power into heat, so its throughput is capped by what it can radiate —
+ * from the skin, `εσT⁴`, which at 500 K is 3,189 W/m² against the 376 W/m² a room-temperature
+ * habitat manages. Running hotter wins twice over:
  * radiated power goes as `T⁴` while Landauer's bound makes the energy cost of erasing a bit go as
  * `T`, so useful computation scales as `T³`. 500 K is deliberately conservative — hot enough to be
  * clearly not a habitat, cool enough to need no exotic materials.
  */
 export const COMPUTRONIUM_TEMPERATURE_K = 500;
+
+/**
+ * A Moon Brain's **droplet-stream radiators** — the liquid-metal fountains of Orion's Arm and of real
+ * liquid-droplet radiator studies, at the scale of a moon. Sheets of molten-metal droplets are flung up
+ * off the surface, radiate as they fly, and are caught again downrange; nothing holds them up, so they
+ * can be far larger than any built radiator, and nothing solid is there for a meteoroid to hole.
+ *
+ * They're fed by a second, **hot tier** of computronium (MOON_BRAIN_HOT_TIER_K), separate from the
+ * 500 K skin tier: the metal has to leave colder than the hardware it cools, and pumping heat from
+ * 500 K up to a visibly glowing stream costs more work than it moves at any realistic efficiency.
+ * Hotter hardware pays Landauer's price — each bit costs `kT·ln 2`, 2.7× the skin tier's — but buys
+ * far more power, so far more thinking overall.
+ *
+ * The layout: MOON_BRAIN_FOUNTAINS fountains at the vertices of an icosahedron, each throwing
+ * MOON_BRAIN_STREAMS_PER_FOUNTAIN streams in a five-fold fan, launched steeply — most of a stream's
+ * length, and so its time to radiate, is in its climb and fall, not its travel downrange — to a height
+ * of MOON_BRAIN_STREAM_HEIGHT_FRACTION of the radius. Each is a sheet MOON_BRAIN_STREAM_WIDTH_FRACTION
+ * of the radius wide, optically thick (MOON_BRAIN_STREAM_EMISSIVITY), radiating from both faces as it
+ * cools from MOON_BRAIN_STREAM_LAUNCH_K to MOON_BRAIN_STREAM_CATCH_K. See notes/types.md.
+ */
+export const MOON_BRAIN_FOUNTAINS = 12;
+export const MOON_BRAIN_STREAMS_PER_FOUNTAIN = 5;
+export const MOON_BRAIN_STREAM_HEIGHT_FRACTION = 0.5;
+export const MOON_BRAIN_STREAM_ELEVATION_DEG = 80;
+export const MOON_BRAIN_STREAM_WIDTH_FRACTION = 0.05;
+/** Launched just under the hot tier's temperature, and caught still glowing — both past the Draper point (~800 K) where a body visibly glows. */
+export const MOON_BRAIN_STREAM_LAUNCH_K = 1_300;
+export const MOON_BRAIN_STREAM_CATCH_K = 900;
+/** A droplet sheet's effective emissivity: liquid metal itself is a poor emitter, but a sheet several droplets deep is a near-black cavity. */
+export const MOON_BRAIN_STREAM_EMISSIVITY = 0.7;
+/** The stream tier's hardware, K — 50 K above the launch temperature, to drive heat into the metal. */
+export const MOON_BRAIN_HOT_TIER_K = 1_350;
 
 export type RotatingGeometryType = keyof typeof ROTATING_GEOMETRY;
 

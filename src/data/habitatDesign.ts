@@ -164,19 +164,28 @@ export interface MillennialSphereDesign {
  * A sphere of computronium — a Moon Brain. Not a habitat: it holds no residents, and what it holds
  * instead is not modelled beyond the power it runs at.
  *
- * Everything here follows from the surface. A computer converts all its input power into heat, so what
- * it can think is capped by what its skin can radiate, and the interior is structure and coolant
- * rather than active logic — which is why `powerW` is a function of `surfaceAreaM2` and temperature
- * and not of volume. The same reasoning is why nobody proposes a *solid* planet-sized computer.
+ * Everything here follows from what it can radiate. A computer converts all its input power into heat,
+ * so what it can think is capped by its radiators — its skin, and the liquid-metal streams it throws
+ * up off that skin — and the interior is structure and coolant rather than active logic, which is why
+ * `powerW` is a function of areas and temperatures and not of volume. The same reasoning is why nobody
+ * proposes a *solid* planet-sized computer.
  */
 export interface ComputroniumDesign {
   kind: 'computronium';
   radiusM: number;
-  /** The radiating skin, 4πR² — the whole of the budget, since this is what caps the compute. */
+  /** The radiating skin, 4πR². */
   surfaceAreaM2: number;
   /** What that skin is held at, K. See COMPUTRONIUM_TEMPERATURE_K for why hotter means more thinking. */
   operatingTemperatureK: number;
-  /** Power dissipated, W — `surfaceAreaM2 · εσT⁴`. Equal to the power drawn, a computer being a perfectly efficient heater. */
+  /** The liquid-metal droplet streams that cool its hot tier (see MOON_BRAIN_FOUNTAINS): how many, and their radiating area — both faces of every sheet. */
+  streamCount: number;
+  streamAreaM2: number;
+  /** The metal's temperature leaving the launchers and reaching the collectors, K. */
+  streamLaunchTemperatureK: number;
+  streamCatchTemperatureK: number;
+  /** What the streams radiate, W — `streamAreaM2 · q`, see dropletSheetFluxWPerM2. */
+  streamPowerW: number;
+  /** Power dissipated, W — the skin's `surfaceAreaM2 · εσT⁴` plus `streamPowerW`. Equal to the power drawn, a computer being a perfectly efficient heater. */
   powerW: number;
   massKg: number;
 }

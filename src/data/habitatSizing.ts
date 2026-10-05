@@ -8,6 +8,14 @@ import {
   comfortSpinRadiusM,
   COMPUTRONIUM_DENSITY_KG_M3,
   COMPUTRONIUM_TEMPERATURE_K,
+  MOON_BRAIN_FOUNTAINS,
+  MOON_BRAIN_STREAM_CATCH_K,
+  MOON_BRAIN_STREAM_ELEVATION_DEG,
+  MOON_BRAIN_STREAM_EMISSIVITY,
+  MOON_BRAIN_STREAM_HEIGHT_FRACTION,
+  MOON_BRAIN_STREAM_LAUNCH_K,
+  MOON_BRAIN_STREAM_WIDTH_FRACTION,
+  MOON_BRAIN_STREAMS_PER_FOUNTAIN,
   DECK_MIN_GRAVITY_FRACTION,
   DECK_SPACING_MAX_M,
   DECK_SPACING_MIN_M,
@@ -350,17 +358,69 @@ export function computroniumFluxWPerM2(temperatureK: number): number {
 }
 
 /**
- * How far from the Sun a Moon Brain breaks even: where the sunlight its cross-section intercepts
- * equals the power its whole surface can radiate. `πR²·S/d² = 4πR²·εσT⁴`, so the radius cancels and
+ * What a droplet sheet radiates per m² of its radiating faces (both counted), W, as it cools from
+ * `launchK` to `catchK`. Radiating as `εσT⁴` from both faces, a sheet carrying `ṁc` of heat capacity
+ * past a point cools at `ṁc·dT/dx = −2Wεσ T⁴`, so the length it takes to cool is
+ * `ṁc/(2Wεσ) · (T_c⁻³ − T_l⁻³)/3` while the heat it sheds is `ṁc·(T_l − T_c)`; the mass flow cancels,
+ * leaving
  *
- *     d = √(S / 4εσT⁴)
+ *     q = 3εσ·(T_l − T_c) / (T_c⁻³ − T_l⁻³)
  *
- * — 0.33 AU at 500 K, and a property of the temperature alone. Inside it a brain has surplus light and
- * is limited only by its own radiators; outside, it cannot gather enough to run flat out. This is the
- * derivation behind siting them close in.
+ * — 52 kW/m² from 1,300 K to 900 K, sixteen times a 500 K skin.
  */
-export function computroniumSolarBalanceAU(temperatureK: number): number {
-  return Math.sqrt(SOLAR_CONSTANT_W_M2 / (4 * computroniumFluxWPerM2(temperatureK)));
+export function dropletSheetFluxWPerM2(launchK: number, catchK: number): number {
+  return (3 * MOON_BRAIN_STREAM_EMISSIVITY * STEFAN_BOLTZMANN * (launchK - catchK)) / (catchK ** -3 - launchK ** -3);
+}
+
+export interface MoonBrainStreams {
+  count: number;
+  /** Each stream's apex, above the surface, m. */
+  heightM: number;
+  /** How far downrange each lands, m. */
+  groundRangeM: number;
+  /** Each stream's length along its arc, m. */
+  lengthM: number;
+  widthM: number;
+  /** All the streams' radiating faces, both sides of every sheet, m². */
+  areaM2: number;
+}
+
+/**
+ * A Moon Brain's streams at radius `radiusM` (see MOON_BRAIN_FOUNTAINS). Each is a parabola of height
+ * `h` launched at elevation θ, so it lands `D = 4h/tanθ` downrange and runs
+ *
+ *     L = (D/2)·(√(1 + k²) + asinh(k)/k),   k = tanθ
+ *
+ * along its arc — over flat ground, a slight underestimate of the arc over a moon's curve. All of it
+ * scales with the radius, so the streams' area is a fixed multiple of the skin's: 0.52×.
+ */
+export function moonBrainStreams(radiusM: number): MoonBrainStreams {
+  const count = MOON_BRAIN_FOUNTAINS * MOON_BRAIN_STREAMS_PER_FOUNTAIN;
+  const heightM = MOON_BRAIN_STREAM_HEIGHT_FRACTION * radiusM;
+  const k = Math.tan((MOON_BRAIN_STREAM_ELEVATION_DEG * Math.PI) / 180);
+  const groundRangeM = (4 * heightM) / k;
+  const lengthM = (groundRangeM / 2) * (Math.sqrt(1 + k * k) + Math.asinh(k) / k);
+  const widthM = MOON_BRAIN_STREAM_WIDTH_FRACTION * radiusM;
+  return { count, heightM, groundRangeM, lengthM, widthM, areaM2: count * 2 * widthM * lengthM };
+}
+
+/**
+ * How far from the Sun a Moon Brain breaks even: where the sunlight its cross-section intercepts
+ * equals all it can radiate — its skin at COMPUTRONIUM_TEMPERATURE_K and its streams. Both scale as
+ * R², so the radius cancels:
+ *
+ *     πR²·S/d² = 4πR²·εσT⁴ + A_streams·q   →   d = √(πS / (4π·εσT⁴ + (A_streams/R²)·q))
+ *
+ * — 0.106 AU. (The skin alone would break even at 0.33 AU, where the brains sat before they had
+ * streams; the streams radiate 8.5× as much again.) Inside it a brain has surplus light and is
+ * limited only by its radiators; outside, it cannot gather enough to run flat out.
+ */
+export function moonBrainSolarBalanceAU(): number {
+  const unit = moonBrainStreams(1);
+  const radiatedPerR2 =
+    4 * Math.PI * computroniumFluxWPerM2(COMPUTRONIUM_TEMPERATURE_K) +
+    unit.areaM2 * dropletSheetFluxWPerM2(MOON_BRAIN_STREAM_LAUNCH_K, MOON_BRAIN_STREAM_CATCH_K);
+  return Math.sqrt((Math.PI * SOLAR_CONSTANT_W_M2) / radiatedPerR2);
 }
 
 /** Spin radius a geometry's shielding budget can afford on this host: `R_mass = √(shielding_mass / (10 t/m² · k_shielded · hulls))`. */
@@ -1225,6 +1285,8 @@ export function habitatDesign(
       // stub, for the same reason the Virga case above shares the sphere's.
       const radiusM = (((3 * composition.massKg) / (4 * Math.PI * COMPUTRONIUM_DENSITY_KG_M3)) ** (1 / 3));
       const surfaceAreaM2 = 4 * Math.PI * radiusM ** 2;
+      const streams = moonBrainStreams(radiusM);
+      const streamPowerW = streams.areaM2 * dropletSheetFluxWPerM2(MOON_BRAIN_STREAM_LAUNCH_K, MOON_BRAIN_STREAM_CATCH_K);
       return {
         type,
         limitingFactor: 'heatRejection',
@@ -1233,7 +1295,12 @@ export function habitatDesign(
           radiusM,
           surfaceAreaM2,
           operatingTemperatureK: COMPUTRONIUM_TEMPERATURE_K,
-          powerW: surfaceAreaM2 * computroniumFluxWPerM2(COMPUTRONIUM_TEMPERATURE_K),
+          streamCount: streams.count,
+          streamAreaM2: streams.areaM2,
+          streamLaunchTemperatureK: MOON_BRAIN_STREAM_LAUNCH_K,
+          streamCatchTemperatureK: MOON_BRAIN_STREAM_CATCH_K,
+          streamPowerW,
+          powerW: surfaceAreaM2 * computroniumFluxWPerM2(COMPUTRONIUM_TEMPERATURE_K) + streamPowerW,
           massKg: (4 / 3) * Math.PI * radiusM ** 3 * COMPUTRONIUM_DENSITY_KG_M3,
         },
       };
@@ -1311,13 +1378,22 @@ function surfaceGravity(composition: AsteroidComposition): number {
 const PANEL_EFFICIENCY = 0.3;
 const PANEL_ABSORPTANCE = 0.9;
 const PANEL_EMISSIVITY = 0.9;
-const RADIATOR_TEMPERATURE_K = 400;
+/**
+ * The compute radiator's temperature — set by the electronics, which run at conventional
+ * temperatures, so their coolant goes straight out to the radiator with no heat pump between. A pump
+ * would let the radiator run hotter and smaller, but never pays: its work comes from more panel, and
+ * comes back as more heat. Lifting 320 K coolant to 400 K takes ~50% more power at half the Carnot
+ * efficiency, and costs ~25% more total area per watt of compute at 1 AU, ~45% in the belt.
+ * Electronics that themselves run at 400 K would be cheaper still, but would need hardware this
+ * model doesn't assume. See notes/sizing.md.
+ */
+const RADIATOR_TEMPERATURE_K = 330;
 const RADIATOR_EMISSIVITY = 0.9;
 /** Residual solar load on an edge-on radiator spine, as a fraction of the incident flux. */
 const RADIATOR_ABSORPTANCE = 0.05;
 /** Areal density of array and radiator sheet alike, kg/m², including support structure. */
 const ARRAY_KG_PER_M2 = 5;
-/** Fraction of the host converted into array — mass never binds for this type (a 1 km asteroid is absurd overkill), so panel size is a construction-practicality assumption rather than a physical limit. */
+/** Fraction of the host converted into array, panels and radiator together — mass never binds for this type (a 1 km asteroid is absurd overkill), so the array's size is a construction-practicality assumption rather than a physical limit. */
 const ARRAY_MASS_FRACTION_OF_HOST = 0.01;
 /**
  * Flux the panel can accept before exceeding its own maximum operating temperature. Both sides of
@@ -1333,11 +1409,9 @@ function solarArrayMetrics(
   perihelionAU: number,
   type: 'solarDatacenter' | 'beamedEnergyComplex',
 ) {
-  const panelAreaM2 = (composition.massKg * ARRAY_MASS_FRACTION_OF_HOST) / ARRAY_KG_PER_M2;
   const incidentW = SOLAR_CONSTANT_W_M2 / distanceAU ** 2;
   const saturationW = (2 * PANEL_EMISSIVITY * STEFAN_BOLTZMANN * PANEL_MAX_TEMPERATURE_K ** 4) / (PANEL_ABSORPTANCE - PANEL_EFFICIENCY);
   const effectiveW = Math.min(incidentW, saturationW);
-  const electricalPowerW = panelAreaM2 * effectiveW * PANEL_EFFICIENCY;
 
   // A thin sheet radiates from both faces, and it only has to shed the electrical fraction — the
   // rest of what the array absorbs never reaches the computers. Hence a genuinely slender spine.
@@ -1346,7 +1420,13 @@ function solarArrayMetrics(
   // A beamed-energy complex exports most of its power as a coherent beam aimed elsewhere, so only
   // conversion inefficiency stays home as local heat — its spine reads visibly thinner.
   const retainedFraction = type === 'solarDatacenter' ? 1 : 0.15;
-  const radiatorAreaM2 = (panelAreaM2 * PANEL_EFFICIENCY * effectiveW * retainedFraction) / Math.max(radiatorBudgetW, 1);
+  const radiatorPerPanel = (PANEL_EFFICIENCY * effectiveW * retainedFraction) / Math.max(radiatorBudgetW, 1);
+
+  // The radiator comes out of the same budget as the panels, at the same areal density, so the panels
+  // get what's left once each m² of them has its radiator paid for.
+  const panelAreaM2 = (composition.massKg * ARRAY_MASS_FRACTION_OF_HOST) / (ARRAY_KG_PER_M2 * (1 + radiatorPerPanel));
+  const radiatorAreaM2 = panelAreaM2 * radiatorPerPanel;
+  const electricalPowerW = panelAreaM2 * effectiveW * PANEL_EFFICIENCY;
 
   const panelTemperatureK = (((PANEL_ABSORPTANCE - PANEL_EFFICIENCY) * perihelionIncidentW) / (2 * PANEL_EMISSIVITY * STEFAN_BOLTZMANN)) ** 0.25;
   return { panelAreaM2, electricalPowerW, radiatorAreaM2, panelTemperatureK };

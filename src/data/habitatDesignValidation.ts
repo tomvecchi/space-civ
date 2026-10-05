@@ -24,6 +24,8 @@ import {
 import {
   canStackAtRadiusM,
   computroniumFluxWPerM2,
+  dropletSheetFluxWPerM2,
+  moonBrainStreams,
   solarFluxWPerM2,
   STATITE_AREAL_DENSITY_KG_PER_M2,
   STATITE_MAX_TEMPERATURE_K,
@@ -100,7 +102,18 @@ const GEOMETRY_FIELDS: Record<string, { required: string[]; optional: string[] }
     optional: [],
   },
   computronium: {
-    required: ['radiusM', 'surfaceAreaM2', 'operatingTemperatureK', 'powerW', 'massKg'],
+    required: [
+      'radiusM',
+      'surfaceAreaM2',
+      'operatingTemperatureK',
+      'streamCount',
+      'streamAreaM2',
+      'streamLaunchTemperatureK',
+      'streamCatchTemperatureK',
+      'streamPowerW',
+      'powerW',
+      'massKg',
+    ],
     optional: [],
   },
   statite: {
@@ -333,9 +346,23 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
       if (!isClose(geometry.surfaceAreaM2, expectedArea, 1e-6)) {
         fail(`surfaceAreaM2 ${Math.round(geometry.surfaceAreaM2).toLocaleString()} should be ${Math.round(expectedArea).toLocaleString()} for a ${geometry.radiusM} m sphere`);
       }
-      const expectedPower = geometry.surfaceAreaM2 * computroniumFluxWPerM2(geometry.operatingTemperatureK);
+      // Missing stream fields are already reported by the field check above; these compare the values.
+      const streamFields = [geometry.streamAreaM2, geometry.streamPowerW, geometry.streamLaunchTemperatureK, geometry.streamCatchTemperatureK];
+      if (streamFields.every((value) => typeof value === 'number')) {
+        const streams = moonBrainStreams(geometry.radiusM);
+        if (geometry.streamCount !== streams.count) fail(`streamCount ${geometry.streamCount} should be ${streams.count}`);
+        if (!isClose(geometry.streamAreaM2, streams.areaM2, 1e-6)) {
+          fail(`streamAreaM2 ${geometry.streamAreaM2.toExponential(3)} should be ${streams.areaM2.toExponential(3)} for a ${geometry.radiusM} m sphere`);
+        }
+        if (!(geometry.streamCatchTemperatureK < geometry.streamLaunchTemperatureK)) fail('a stream has to be caught cooler than it was launched');
+        const expectedStreamPower = geometry.streamAreaM2 * dropletSheetFluxWPerM2(geometry.streamLaunchTemperatureK, geometry.streamCatchTemperatureK);
+        if (!isClose(geometry.streamPowerW, expectedStreamPower, 1e-6)) {
+          fail(`streamPowerW ${geometry.streamPowerW.toExponential(3)} should be ${expectedStreamPower.toExponential(3)} — its streams cooling from ${geometry.streamLaunchTemperatureK} K to ${geometry.streamCatchTemperatureK} K`);
+        }
+      }
+      const expectedPower = geometry.surfaceAreaM2 * computroniumFluxWPerM2(geometry.operatingTemperatureK) + (geometry.streamPowerW ?? 0);
       if (!isClose(geometry.powerW, expectedPower, 1e-6)) {
-        fail(`powerW ${geometry.powerW.toExponential(3)} should be ${expectedPower.toExponential(3)} — its own skin radiating at ${geometry.operatingTemperatureK} K`);
+        fail(`powerW ${geometry.powerW.toExponential(3)} should be ${expectedPower.toExponential(3)} — its skin radiating at ${geometry.operatingTemperatureK} K, plus its streams`);
       }
       const expectedMass = (4 / 3) * Math.PI * geometry.radiusM ** 3 * COMPUTRONIUM_DENSITY_KG_M3;
       if (!isClose(geometry.massKg, expectedMass, 1e-6)) {

@@ -245,16 +245,40 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
     a canonical radius but the two things that bound one, so the size is taken from the name: **Luna's
     radius, 1,737 km.** At the chosen density that is 6.6×10²² kg, within 10% of Luna's real mass.
   * **Heat is the first bound.** A computer turns all its input into heat, so throughput is capped by
-    the skin, not the volume — the interior is structure and coolant, which is why nobody proposes a
-    solid planet-sized computer. At 500 K the skin radiates 3,189 W/m² against a habitat's 376, giving
-    **121 PW**. Hotter wins twice: radiated power goes as `T⁴` and Landauer's cost per bit as `T`, so
-    useful computation scales as `T³`.
+    what it can radiate, not by its volume — the interior is structure and coolant, which is why nobody
+    proposes a solid planet-sized computer. At 500 K the skin radiates 3,189 W/m² against a habitat's
+    376, which alone gives **121 PW**. Hotter wins twice: radiated power goes as `T⁴` and Landauer's cost
+    per bit as `T`, so useful computation scales as `T³`.
+  * **Most of the heat goes out through liquid-metal streams** — the droplet-stream radiators of Orion's
+    Arm, and of real liquid-droplet radiator studies, at the scale of a moon. Sheets of molten-metal
+    droplets are flung up off the surface, radiate as they fly and are caught again downrange; nothing
+    holds them up, so they can be far bigger than any built radiator, and there's nothing solid for a
+    meteoroid to hole.
+    * **They need a hot tier of computronium.** The metal has to leave colder than the hardware it
+      cools, and a stream only glows visibly above ~800 K. Pumping heat from the 500 K skin tier up to
+      a ~1,100 K stream costs more work than it moves at half the Carnot efficiency, and still most of
+      it at 0.75 — so the streams are fed directly by a separate tier running at **1,350 K**, which
+      launches the metal at **1,300 K** and catches it at **900 K**. That tier pays Landauer's price,
+      2.7× the skin tier's per bit, and is far ahead anyway on power.
+    * **What a sheet radiates.** Radiating from both faces at emissivity ε (0.7 — liquid metal is a
+      poor emitter, but a sheet several droplets deep is a near-black cavity), a sheet cools as
+      `ṁc·dT/dx = −2Wεσ T⁴`. The mass flow cancels between the length it takes to cool and the heat it
+      sheds, leaving `q = 3εσ(T_l − T_c)/(T_c⁻³ − T_l⁻³)` per m² of radiating face: **52 kW/m²**, 16×
+      the skin.
+    * **The layout.** Twelve fountains at the vertices of an icosahedron, each throwing five streams in
+      a fan toward the centres of the faces round it. Each is launched steeply (80°), so most of its
+      length — and its time to radiate — is climb and fall rather than travel, peaking at half the
+      radius and landing ~20° downrange. Each sheet is 0.05R wide and 1.09R long along its arc. All 60
+      come to 0.52× the skin's area, and radiate **8.5× its heat: 1.15 EW** in all for a Luna-sized
+      brain, 1,027 PW of it through the streams.
   * **Latency is the second.** 3,475 km across is 11.6 ms for light, so no thought spans the whole
     object quickly. This is the argument against going much larger, and it is independent of the heat.
   * **Sited close in, and the distance is derived rather than chosen.** Sunlight intercepted by the
-    cross-section equals power radiated by the whole surface at `d = √(S/4εσT⁴)` — the radius cancels,
-    leaving 0.327 AU at 500 K. Inside that a brain has surplus light; outside it cannot gather enough.
-    They sit at 0.3 AU, just inside the line.
+    cross-section equals everything it radiates — skin and streams — at
+    `d = √(πS / (4π·εσT⁴ + (A_streams/R²)·q))`. The radius cancels, since the streams scale with it,
+    leaving **0.106 AU**. Inside that a brain has surplus light; outside it cannot gather enough. They
+    sit at 0.1 AU, just inside the line. (With the skin alone the line was at 0.327 AU, and they sat at
+    0.3 AU; the streams moved them in by a factor of three.)
   * **Not a habitat**: industrial vocation, no residents, the same call `solarDatacenter` makes. What
     lives in one is not modelled beyond the power it draws.
   * Worth noting the material scale: each is a moon's worth of mass, ~900× the *entire* Mining Remains
@@ -299,7 +323,7 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
   * **Hence a floor at 0.0532 AU — 11.4 solar radii, just outside Parker Solar Probe's perihelion of
     9.86.** A black sail re-radiates from both faces, so `S/d² = 2σT⁴` and `d = √(S/2σT⁴)`. The array
     is sited at **0.055 AU**, 3.4% outside the floor, which makes these by far the innermost objects on
-    the map — 5.6× closer in than Mercury's perihelion, and 5.5× closer than the Moon Brains.
+    the map — 5.6× closer in than Mercury's perihelion, and 1.9× closer than the Moon Brains.
   * **One shell per pole, and the single-shell part is the point.** Power per kg rises monotonically
     inward and a statite gains nothing whatever from distance, so a graded set of shells is strictly
     worse than putting everything at the floor. Nested layers only earn their keep when each runs on
