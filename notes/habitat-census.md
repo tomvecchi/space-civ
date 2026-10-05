@@ -8,19 +8,19 @@ Dataset: **1,557,433 objects**.
 
 | Population | Objects | Undeveloped | Rotating | Zero-g | Industrial | Mining | Residents |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Near-Earth Object | 42,183 | 4.22% | 19.39% | 23.57% | 33.48% | 19.34% | 7.14 B |
-| Main-Belt Object | 1,489,546 | 2.34% | 39.99% | 40.09% | 2.19% | 15.38% | 7.37 T |
-| Jupiter Trojan | 17,383 | 5.45% | 42.08% | 44.57% | 0.00% | 7.90% | 648.52 B |
+| Near-Earth Object | 42,183 | 4.22% | 19.39% | 23.57% | 33.48% | 19.34% | 7.15 B |
+| Main-Belt Object | 1,489,546 | 2.34% | 39.99% | 40.09% | 2.19% | 15.38% | 7.38 T |
+| Jupiter Trojan | 17,383 | 5.45% | 42.08% | 44.57% | 0.00% | 7.90% | 649.24 B |
 | Centaur | 1,038 | 10.98% | 32.95% | 49.71% | 0.00% | 6.36% | 54.57 B |
 | Kuiper Belt Object | 6,322 | 22.70% | 0.06% | 75.94% | 0.00% | 1.30% | 376.48 B |
 | Scattered Disk Object | 961 | 25.39% | 5.10% | 66.81% | 0.00% | 2.71% | 61.62 B |
-| **All** | **1,557,433** | **2.53%** | **39.27%** | **39.86%** | **3.01%** | **15.33%** | **8.52 T** |
+| **All** | **1,557,433** | **2.53%** | **39.27%** | **39.86%** | **3.01%** | **15.33%** | **8.53 T** |
 
 Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 50.4%** — the even family roll, realised. It holds best where the size distribution is concentrated in the band every geometry can reach, and drifts toward zero-g wherever very large or very small hosts dominate.
 
 ## Near-Earth Object
 
-42,183 objects, mean diameter 0.16 km, 7.14 B residents.
+42,183 objects, mean diameter 0.16 km, 7.15 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
@@ -28,37 +28,37 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 | Beamed energy complex | industrial | 17.10% | 7,214 | 0.10 km | — |
 | Solar datacenter | industrial | 16.37% | 6,907 | 0.11 km | — |
 | Mining remains | mining | 14.18% | 5,981 | 0.11 km | — |
-| Dumbbell | rotating | 12.94% | 5,460 | 0.10 km | 242.44 M |
+| Dumbbell | rotating | 12.76% | 5,381 | 0.10 km | 242.34 M |
 | Mining complex | mining | 5.17% | 2,179 | 0.12 km | — |
 | Undeveloped | — | 4.22% | 1,782 | 0.29 km | — |
-| Stanford torus | rotating | 2.24% | 947 | 0.33 km | 50.14 M |
+| Stanford torus | rotating | 2.43% | 1,025 | 0.31 km | 57.45 M |
 | Asteroid caves | zero-g | 1.56% | 656 | 0.60 km | 40.90 M |
-| Bernal sphere | rotating | 1.12% | 471 | 0.52 km | 143.96 M |
-| Diskworld | rotating | 0.89% | 374 | 0.38 km | 36.62 M |
+| Bernal sphere | rotating | 1.11% | 470 | 0.52 km | 143.98 M |
+| Diskworld | rotating | 0.89% | 375 | 0.38 km | 36.67 M |
 | O'Neill cylinder | rotating | 0.87% | 368 | 0.81 km | 193.68 M |
-| Kalpana cylinder | rotating | 0.70% | 297 | 0.52 km | 39.62 M |
-| Hempsell cylinder | rotating | 0.62% | 260 | 0.63 km | 96.98 M |
+| Kalpana cylinder | rotating | 0.71% | 298 | 0.52 km | 39.63 M |
+| Hempsell cylinder | rotating | 0.62% | 260 | 0.63 km | 96.95 M |
 | Tented asteroid | zero-g | 0.08% | 32 | 1.05 km | 843,471 |
 | Tented craters | zero-g | 0.00% | 1 | 38 km | 250,156 |
 | Robinson terrarium | rotating | 0.00% | 1 | 0.49 km | 7,930 |
 
 ## Main-Belt Object
 
-1,489,546 objects, mean diameter 1.53 km, 7.37 T residents.
+1,489,546 objects, mean diameter 1.53 km, 7.38 T residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
 | Millennial sphere | zero-g | 26.53% | 395,161 | 1.42 km | 5.84 T |
 | Asteroid caves | zero-g | 12.50% | 186,190 | 1.60 km | 124.05 B |
 | Mining remains | mining | 11.45% | 170,589 | 1.50 km | — |
-| O'Neill cylinder | rotating | 10.49% | 156,296 | 1.53 km | 350.47 B |
-| Dumbbell | rotating | 6.24% | 93,018 | 1.61 km | 451.90 B |
-| Stanford torus | rotating | 5.97% | 88,899 | 1.38 km | 43.16 B |
-| Bernal sphere | rotating | 5.88% | 87,605 | 1.42 km | 95.36 B |
-| Kalpana cylinder | rotating | 4.25% | 63,364 | 1.49 km | 209.04 B |
-| Hempsell cylinder | rotating | 4.01% | 59,767 | 1.49 km | 212.04 B |
+| O'Neill cylinder | rotating | 10.51% | 156,497 | 1.53 km | 353.26 B |
+| Dumbbell | rotating | 6.25% | 93,113 | 1.62 km | 455.11 B |
+| Stanford torus | rotating | 5.93% | 88,301 | 1.37 km | 46.87 B |
+| Bernal sphere | rotating | 5.89% | 87,738 | 1.42 km | 95.63 B |
+| Kalpana cylinder | rotating | 4.26% | 63,436 | 1.49 km | 209.92 B |
+| Hempsell cylinder | rotating | 4.02% | 59,817 | 1.49 km | 212.46 B |
 | Mining complex | mining | 3.93% | 58,534 | 1.48 km | — |
-| Diskworld | rotating | 3.08% | 45,951 | 1.39 km | 35.15 B |
+| Diskworld | rotating | 3.09% | 45,998 | 1.40 km | 35.32 B |
 | Undeveloped | — | 2.34% | 34,861 | 1.64 km | — |
 | Beamed energy complex | industrial | 1.14% | 16,994 | 0.65 km | — |
 | Solar datacenter | industrial | 1.05% | 15,694 | 0.65 km | — |
@@ -68,21 +68,21 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 
 ## Jupiter Trojan
 
-17,383 objects, mean diameter 6.09 km, 648.52 B residents.
+17,383 objects, mean diameter 6.09 km, 649.24 B residents.
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
 | Millennial sphere | zero-g | 23.86% | 4,147 | 4.95 km | 441.19 B |
 | Asteroid caves | zero-g | 17.98% | 3,125 | 7.31 km | 29.97 B |
-| O'Neill cylinder | rotating | 9.49% | 1,650 | 5.30 km | 35.40 B |
-| Dumbbell | rotating | 8.47% | 1,472 | 5.67 km | 77.86 B |
-| Kalpana cylinder | rotating | 6.17% | 1,073 | 4.83 km | 25.80 B |
+| O'Neill cylinder | rotating | 9.49% | 1,649 | 5.30 km | 35.35 B |
+| Dumbbell | rotating | 8.49% | 1,476 | 5.68 km | 78.14 B |
+| Kalpana cylinder | rotating | 6.21% | 1,079 | 4.83 km | 26.09 B |
 | Mining remains | mining | 6.08% | 1,057 | 6.35 km | — |
-| Hempsell cylinder | rotating | 5.57% | 969 | 4.95 km | 27.34 B |
+| Hempsell cylinder | rotating | 5.57% | 969 | 4.94 km | 27.33 B |
 | Undeveloped | — | 5.45% | 947 | 5.97 km | — |
-| Diskworld | rotating | 4.73% | 823 | 4.51 km | 3.73 B |
-| Stanford torus | rotating | 4.14% | 720 | 4.40 km | 1.88 B |
-| Bernal sphere | rotating | 3.49% | 607 | 4.77 km | 4.77 B |
+| Diskworld | rotating | 4.76% | 828 | 4.53 km | 3.77 B |
+| Stanford torus | rotating | 4.02% | 698 | 4.33 km | 1.95 B |
+| Bernal sphere | rotating | 3.54% | 615 | 4.80 km | 4.88 B |
 | Tented asteroid | zero-g | 1.83% | 318 | 17 km | 428.04 M |
 | Mining complex | mining | 1.82% | 317 | 6.65 km | — |
 | Tented craters | zero-g | 0.90% | 157 | 37 km | 141.99 M |
@@ -105,8 +105,8 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 | O'Neill cylinder | rotating | 4.34% | 45 | 3.59 km | 698.75 M |
 | Tented craters | zero-g | 4.05% | 42 | 69 km | 149.78 M |
 | Tented asteroid | zero-g | 2.31% | 24 | 71 km | 239.22 M |
-| Stanford torus | rotating | 2.12% | 22 | 2.44 km | 19.09 M |
-| Bernal sphere | rotating | 1.64% | 17 | 2.82 km | 163.28 M |
+| Stanford torus | rotating | 2.02% | 21 | 2.26 km | 20.10 M |
+| Bernal sphere | rotating | 1.73% | 18 | 3.01 km | 166.36 M |
 | Mining complex | mining | 1.35% | 14 | 19 km | — |
 
 ## Kuiper Belt Object

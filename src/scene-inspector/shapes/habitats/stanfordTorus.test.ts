@@ -67,9 +67,56 @@ describe('buildStanfordTorus', () => {
       model.dispose();
       return acrossCells;
     };
-    // The deck is the tube's width, 0.2R, less a little where the valley's edges curve up into the hull.
-    expect(cellsAcross(1_000)).toBeGreaterThan(19);
-    expect(cellsAcross(1_000)).toBeLessThan(20);
+    // The deck is the floor's width, 0.2R: 200 m of 10 m cells on a 1 km torus.
+    expect(cellsAcross(1_000)).toBeCloseTo(20);
     expect(cellsAcross(10_000) / cellsAcross(1_000)).toBeCloseTo(10);
   });
+
+  it('flattens the tube: a valley at the spin radius, the hull a bowl just beneath it, a glass arch over — nothing hung below the land', () => {
+    const model = buildStanfordTorus(design(), 1);
+    const content = model.object.children[0].children[0];
+    content.updateMatrixWorld(true);
+    const radialExtent = (mesh: THREE.Mesh): [number, number] => {
+      const positions = mesh.geometry.getAttribute('position');
+      let inner = Infinity;
+      let outer = 0;
+      for (let index = 0; index < positions.count; index++) {
+        const radius = Math.hypot(positions.getX(index), positions.getZ(index));
+        inner = Math.min(inner, radius);
+        outer = Math.max(outer, radius);
+      }
+      return [inner, outer];
+    };
+    const all = meshes(content);
+    const land = all.find((mesh) => (mesh.material as THREE.Material).customProgramCacheKey() === 'habitat-land')!;
+    const glass = all.find((mesh) => (mesh.material as THREE.MeshStandardMaterial).transparent)!;
+    const hull = all.find((mesh) => mesh.geometry.getAttribute('color'))!;
+    // The land: level at R = 1 in the middle, rising 0.3r = 0.03 at the walls.
+    const [landInner, landOuter] = radialExtent(land);
+    expect(landOuter).toBeCloseTo(1, 6);
+    expect(landInner).toBeCloseTo(0.97, 6);
+    // Nothing outside the land but the hull's own depth — and the hull follows the valley up to the
+    // springline, rather than standing out as walls.
+    const [hullInner, hullOuter] = radialExtent(hull);
+    expect(hullOuter).toBeCloseTo(1.002, 6);
+    expect(hullInner).toBeCloseTo(0.972, 6);
+    // The arch springs from the walls' tops and crowns r further in.
+    const [archInner, archOuter] = radialExtent(glass);
+    expect(archOuter).toBeCloseTo(0.97, 6);
+    expect(archInner).toBeCloseTo(0.87, 6);
+    model.dispose();
+  });
+
+  it('keeps its lakes and river to the level middle of the floor, off the valley slopes', () => {
+    const model = buildStanfordTorus(design(), 1);
+    const land = meshes(model.object).find((mesh) => (mesh.material as THREE.Material).customProgramCacheKey() === 'habitat-land')!;
+    const parameters = (land.material as THREE.Material).userData.landscape as LandscapeParameters;
+    // Slope 4·0.3·b³ reaches tan 5° at b ≈ 0.42 of the way out to each wall.
+    expect(parameters.lakeBand).toBeCloseTo(Math.cbrt(Math.tan((5 * Math.PI) / 180) / 1.2), 6);
+    expect(parameters.lakeBand).toBeLessThan(0.45);
+    // The river, banks and all, stays inside that band too.
+    expect(0.6 * parameters.riverMeander + parameters.riverHalfWidth).toBeLessThanOrEqual(parameters.lakeBand + 1e-9);
+    model.dispose();
+  });
 });
+

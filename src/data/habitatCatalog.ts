@@ -415,6 +415,55 @@ export const ZEROG_OCCUPANCY_FLOOR = 0.02;
 const PI = Math.PI;
 
 /**
+ * The Stanford torus's cross-section, as fractions — not the round tube of the 1975 study, but its
+ * lower half flattened away into a **shallow valley**: level across the middle at the 1 g spin radius,
+ * 2r wide, curving up at both edges by STANFORD_WALL_FRACTION of r (see `stanfordValleyRise`); and over
+ * it a **semicircular glass arch** of radius r. The land lies in the valley, and the hull follows the
+ * same curve beneath it, so the outside is a rounded bowl under a glass dome rather than a box.
+ *
+ * Why not the round tube: with the deck slung across the tube's middle, as SP-413 had it, everything
+ * below the deck was enclosed, pressurised and shielded for nothing — fine at 830 m, where it held the
+ * life support, but at a 45 km radius a 9 km-deep void. Pressure doesn't demand the round section at
+ * that scale, either: 1 atm in a 4.5 km tube is ~0.5 t/m² of fibre in hoop tension, against the hull's
+ * 10 t/m² of shielding. Flattening keeps the same land and sheds 13% of the shielding.
+ */
+export const STANFORD_TUBE_FRACTION = 0.1;
+export const STANFORD_WALL_FRACTION = 0.3;
+
+/**
+ * How far the torus's valley has risen toward the axis at `b` (−1…1, edge to edge across it), as a
+ * fraction of r: STANFORD_WALL_FRACTION·b⁴ — level across most of the floor, steepening only near the
+ * edges, where it meets the arch's springline. The land and the hull both follow it.
+ */
+export function stanfordValleyRise(b: number): number {
+  return STANFORD_WALL_FRACTION * b ** 4;
+}
+
+/**
+ * Shielded area of the torus's profile swept round the spin axis, as a multiple of R²: the valley-
+ * shaped bottom and the arch over it, each part at its own distance from the axis.
+ */
+function stanfordShieldedCoefficient(): number {
+  const r = STANFORD_TUBE_FRACTION;
+  const h = STANFORD_WALL_FRACTION * r;
+  // The bottom: ∫ 2π·ρ(y)·√(1 + ρ'(y)²) dy across it, ρ = 1 − r·rise(y/r) — Simpson's rule, which is
+  // exact well past any precision this needs for a quartic.
+  const steps = 400;
+  let bottom = 0;
+  for (let step = 0; step <= steps; step++) {
+    const b = (step / steps) * 2 - 1;
+    const radius = 1 - r * stanfordValleyRise(b);
+    const slope = 4 * STANFORD_WALL_FRACTION * b ** 3; // dρ/dy, ρ and y both in units of r
+    const weight = step === 0 || step === steps ? 1 : step % 2 === 1 ? 4 : 2;
+    bottom += weight * 2 * PI * radius * Math.sqrt(1 + slope * slope);
+  }
+  bottom *= (2 * r) / steps / 3;
+  // ∫₀^π 2π(1 − h − r·sin t)·r dt — the arch, its crown nearest the axis.
+  const arch = 2 * PI * r * (PI * (1 - h) - 2 * r);
+  return bottom + arch;
+}
+
+/**
  * How far either side of the equator a Bernal sphere's land runs, degrees: out to where its window
  * ring begins on the sun side, and the same on the other. Spin gravity at that latitude is
  * cos 38° ≈ 0.79 g — the 0.8 g line DECK_MIN_GRAVITY_FRACTION draws for the stacked cylinders — so the
@@ -437,8 +486,9 @@ export const ROTATING_GEOMETRY: Record<
   | 'mckendreeCylinder',
   RotatingGeometry
 > = {
-  // Torus surface 4π²Rr with r = 0.1R; habitable deck = 2πR × 0.2R.
-  stanfordTorus: { shieldedCoefficient: 0.4 * PI * PI, habitableCoefficient: 0.4 * PI },
+  // Habitable deck 2πR × 0.2R; shielded, the flat-floored, glass-arched profile round it — see
+  // STANFORD_TUBE_FRACTION. (It was a round tube, 4π²Rr, with the deck slung across its middle.)
+  stanfordTorus: { shieldedCoefficient: stanfordShieldedCoefficient(), habitableCoefficient: 2 * PI * 2 * STANFORD_TUBE_FRACTION },
   // Full sphere shielded; habitable is the equatorial zone out to ±BERNAL_LAND_HALF_LATITUDE_DEG,
   // 4πR²·sin(38°) — the zone's area, 2πR·h with h = 2R·sin(38°).
   bernalSphere: {

@@ -133,14 +133,16 @@ describe('spin-comfort floor', () => {
    * below), which is exactly the regime notes/sizing.md called a rounding error.
    */
   it.each([
-    ['stanfordTorus', 1560, 140],
+    // The torus moved down from 140 / 120 m when its round tube was flattened to a valley-shaped bowl
+    // under a glass arch: a fifth less to shield for the same land.
+    ['stanfordTorus', 1560, 131],
     // The Bernal moved up from 207 / 177 m when its land widened from ±20° to ±38°: more floor, more
     // internal load to carry, so a slightly bigger host to pay for the smallest one.
     ['bernalSphere', 1560, 213],
     ['kalpana', 1560, 222],
     ['hempsell', 1560, 233],
     ['diskworld', 1560, 167],
-    ['stanfordTorus', 2480, 120],
+    ['stanfordTorus', 2480, 112],
     ['bernalSphere', 2480, 183],
   ] as const)('puts %s on a %d kg/m³ host at ~%d m', (type, bulkDensity, expectedDiameterM) => {
     const geometry = ROTATING_GEOMETRY[type];
@@ -399,7 +401,8 @@ describe('multi-level cylinders', () => {
 describe('geometry area ratios', () => {
   /** distribution.md's "habitable area / shielded area" column — the efficiency ranking the within-family weights rest on. */
   it.each([
-    ['stanfordTorus', 0.32],
+    // Was 0.32 as a round tube; the bowl-and-arch profile sheds a fifth of the shielding for the same deck.
+    ['stanfordTorus', 0.40],
     // Was 0.34 at the old ±20° band; the ±38° band is sin 38° of the sphere.
     ['bernalSphere', 0.62],
     ['oneillClassic', 0.8],

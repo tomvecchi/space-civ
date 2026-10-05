@@ -13,7 +13,7 @@
     },
     "habitat": {
       "type": "stanfordTorus",
-      "population": 250000,
+      "population": 249999.99999999997,
       "habitableAreaM2": 11309733.552923255,
       "structuralMaterial": "Carbon fiber",
       "limitingFactor": "hostShieldingMass",
@@ -23,8 +23,8 @@
         "spinRadiusM": 3000,
         "spinRateRpm": 0.5460661530065749,
         "densityPerKm2": 22104.853207207685,
-        "shieldingMassKg": 355305758439.2169,
-        "structuralMassKg": 13793096504.865345
+        "shieldingMassKg": 283304657494.972,
+        "structuralMassKg": 11327600565.288097
       }
     }
   },
@@ -145,8 +145,8 @@
               "spinRadiusM": 7000,
               "spinRateRpm": 0.3574842115151382,
               "densityPerKm2": 3760.2402140144463,
-              "shieldingMassKg": 1934442462613.5142,
-              "structuralMassKg": 183606254742.6686
+              "shieldingMassKg": 1542436468583.7363,
+              "structuralMassKg": 150786903744.19214
             }
           }
         },
@@ -228,8 +228,8 @@
               "spinRadiusM": 5000,
               "spinRateRpm": 0.4229810233044031,
               "densityPerKm2": 4612.844814636977,
-              "shieldingMassKg": 986960440108.9358,
-              "structuralMassKg": 65348729785.08215
+              "shieldingMassKg": 786957381930.4778,
+              "structuralMassKg": 53667739379.13388
             }
           }
         },
@@ -311,8 +311,8 @@
               "spinRadiusM": 8000,
               "spinRateRpm": 0.3343958601676687,
               "densityPerKm2": 3480.5804765301805,
-              "shieldingMassKg": 2526618726678.8755,
-              "structuralMassKg": 277388775440.3492
+              "shieldingMassKg": 2014610897742.023,
+              "structuralMassKg": 227805935264.37796
             }
           }
         },
@@ -400,8 +400,8 @@
               "spinRadiusM": 8000,
               "spinRateRpm": 0.3343958601676687,
               "densityPerKm2": 3480.5804765301805,
-              "shieldingMassKg": 2526618726678.8755,
-              "structuralMassKg": 277388775440.3492
+              "shieldingMassKg": 2014610897742.023,
+              "structuralMassKg": 227805935264.37796
             }
           }
         },
@@ -479,7 +479,7 @@
           },
           "habitat": {
             "type": "stanfordTorus",
-            "population": 505484.1080919856,
+            "population": 505484.1080919855,
             "habitableAreaM2": 180955736.84677207,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
@@ -489,8 +489,8 @@
               "spinRadiusM": 12000,
               "spinRateRpm": 0.27303307650328745,
               "densityPerKm2": 2793.413001987411,
-              "shieldingMassKg": 5684892135027.471,
-              "structuralMassKg": 983823870881.6431
+              "shieldingMassKg": 4532874519919.552,
+              "structuralMassKg": 807966784834.1224
             }
           }
         },
@@ -568,7 +568,7 @@
           },
           "habitat": {
             "type": "stanfordTorus",
-            "population": 505484.1080919856,
+            "population": 505484.1080919855,
             "habitableAreaM2": 180955736.84677207,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
@@ -578,8 +578,8 @@
               "spinRadiusM": 12000,
               "spinRateRpm": 0.27303307650328745,
               "densityPerKm2": 2793.413001987411,
-              "shieldingMassKg": 5684892135027.471,
-              "structuralMassKg": 983823870881.6431
+              "shieldingMassKg": 4532874519919.552,
+              "structuralMassKg": 807966784834.1224
             }
           }
         },
@@ -667,8 +667,8 @@
               "spinRadiusM": 450,
               "spinRateRpm": 1.4099367443480106,
               "densityPerKm2": 25800.206660564323,
-              "shieldingMassKg": 7994379564.88238,
-              "structuralMassKg": 45235083.64458224
+              "shieldingMassKg": 6374354793.636869,
+              "structuralMassKg": 37149378.23297906
             }
           }
         },
@@ -731,8 +731,8 @@
               "spinRadiusM": 450,
               "spinRateRpm": 1.4099367443480106,
               "densityPerKm2": 25800.206660564323,
-              "shieldingMassKg": 7994379564.88238,
-              "structuralMassKg": 45235083.64458224
+              "shieldingMassKg": 6374354793.636869,
+              "structuralMassKg": 37149378.23297906
             }
           }
         },
@@ -857,8 +857,8 @@
               "spinRadiusM": 6000,
               "spinRateRpm": 0.38612707976739996,
               "densityPerKm2": 4122.513398205467,
-              "shieldingMassKg": 1421223033756.8677,
-              "structuralMassKg": 114257222177.19766
+              "shieldingMassKg": 1133218629979.888,
+              "structuralMassKg": 93833909888.62709
             }
           }
         },
@@ -945,8 +945,8 @@
               "spinRadiusM": 6000,
               "spinRateRpm": 0.38612707976739996,
               "densityPerKm2": 4122.513398205467,
-              "shieldingMassKg": 1421223033756.8677,
-              "structuralMassKg": 114257222177.19766
+              "shieldingMassKg": 1133218629979.888,
+              "structuralMassKg": 93833909888.62709
             }
           }
         },

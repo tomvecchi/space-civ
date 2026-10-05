@@ -71,6 +71,7 @@ Two setting-level decisions that the rest of this list depends on:
 * Stanford torus
   * The classic example of a space colony: a large toroidal shape, its radius set so as to ensure 1 g of spin gravity.
   * Tube width is about 10% of major diameter.
+  * **Not a round tube** (amended). SP-413 slung its deck across the middle of a round tube, the space under it holding life support — fine at 830 m, but at a 45 km radius a 9 km-deep void, enclosed and shielded for nothing. So the cross-section is the round tube's top half — a **glass arch** — over a **shallow valley**: level across the middle at the 1 g spin radius, curving up at its edges to meet the arch. The land lies in the valley, keeping its lakes and river to the level part, and the hull follows the same curve just beneath it, so from outside it's a rounded bowl under a glass dome. Same land, a fifth less shielding — see [sizing.md](sizing.md).
   * Also has 3-7 radial spokes connecting to a central zero-g hub.
   * Inner surface (i.e. the surface area of the outside of the torus, not the inward-facing sides) is built-up to the density of a terrestrial city.
   * Achievable population is a function of the outer surface area, multiplied by urban density- approx 20,000 per km2 is a rough estimate.

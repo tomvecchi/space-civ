@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ROTATING_GEOMETRY } from '../../../data/habitatCatalog';
+import { STANFORD_TUBE_FRACTION, STANFORD_WALL_FRACTION, stanfordValleyRise } from '../../../data/habitatCatalog';
 import type { RotatingDesign } from '../../../data/habitatDesign';
 import {
   finishModel,
@@ -8,6 +8,7 @@ import {
   horizontalRing,
   hullPlating,
   radialCylinder,
+  strut,
   sunMirror,
   toNonIndexed,
   type HabitatModel,
@@ -22,9 +23,12 @@ import { landMaterial } from './landscape';
  * Built at R = 1 (the spin radius) and normalised by finishModel. Every proportion comes from the
  * habitat catalogue or the design record, not the 1975 numbers, so the model is the habitat the sim
  * actually sized:
- *  - the tube's radius is r = 0.1R, from ROTATING_GEOMETRY's shielded area 4π²Rr;
- *  - the deck is 2r wide — the catalogue's habitable 2πR × 0.2R — so the floor runs across the
- *    tube's full diameter, through its middle, as in SP-413;
+ *  - the cross-section is the catalogue's (see STANFORD_TUBE_FRACTION): not SP-413's round tube with
+ *    its deck slung across the middle, but that tube with its lower half flattened into a **shallow
+ *    valley** 2r wide — level across the middle at the 1 g spin radius, curving up at the edges — under
+ *    a **semicircular glass arch**, so nothing under the land is enclosed and shielded for nothing;
+ *  - the land lies in that valley, its lakes and river kept to the level part, and the hull follows the
+ *    same curve just beneath it: from outside, a rounded bowl under a glass dome;
  *  - how much of that floor is town rather than parkland follows the design's population density;
  *  - and the rim turns at the design's own spin rate.
  *
@@ -32,8 +36,8 @@ import { landMaterial } from './landscape';
  *   sunlight (across the spin axis, from +X — `orient` turns the model so +X faces the Sun) → the
  *   **primary mirror**, stationary above the hub and
  *   tilted 45° → straight down the spin axis → the **secondary mirrors**, a 45° conical ring between
- *   hub and rim → radially outward → through the **window band** on the tube's axis-facing side →
- *   onto the floor. Everything outward of that band is opaque, shielded hull.
+ *   hub and rim → radially outward → through the **glass arch** → onto the floor. The bowl beneath is
+ *   opaque, shielded hull.
  *
  * Left out: SP-413's separate non-rotating radiation shield (a slag shell around the tube that would
  * hide everything else here), and individual buildings, which a ring of any real size would have
@@ -41,17 +45,18 @@ import { landMaterial } from './landscape';
  */
 export function buildStanfordTorus(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {
   const R = 1;
-  const r = (ROTATING_GEOMETRY.stanfordTorus.shieldedCoefficient / (4 * Math.PI * Math.PI)) * R;
+  const profile = torusProfile(R);
+  const r = profile.r;
 
   const materials = habitatMaterials(finish);
 
   // The rotor turns; the primary mirror and its mast don't.
   const rotor = new THREE.Group();
   rotor.add(
-    new THREE.Mesh(buildHull(R, r, seed), materials.hull),
-    new THREE.Mesh(buildWindowBand(R, r), materials.glass),
-    buildFloor(R, r, design, seed),
-    new THREE.Mesh(buildRotorFrame(R, r), materials.frame),
+    new THREE.Mesh(buildHull(profile, seed), materials.hull),
+    new THREE.Mesh(buildArch(profile), materials.glass),
+    buildFloor(profile, design, seed),
+    new THREE.Mesh(buildRotorFrame(profile), materials.frame),
     new THREE.Mesh(buildSecondaryMirror(r), materials.facetMirror),
   );
   const stator = buildPrimaryMirror(r, materials);
@@ -73,91 +78,126 @@ export function buildStanfordTorus(design: RotatingDesign, seed: number, finish?
 // Layout
 // ---------------------------------------------------------------------------
 
-/** Half-width of the window band, as an angle around the tube from its axis-facing side. ±55° gives a band 0.82r tall each way — what the secondary mirrors below light. */
-const WINDOW_HALF_ANGLE = (55 * Math.PI) / 180;
 const SPOKE_COUNT = 6;
-/** Hoops around the tube — structure on the hull, mullions over the glass. A multiple of SPOKE_COUNT so every spoke lands on one. */
+/** Hoops round the profile — structure on the hull, mullions over the glass. A multiple of SPOKE_COUNT so every spoke lands on one. */
 const HOOP_COUNT = 72;
 const HUB_RADIUS_R = 1.3;
-/** The secondary mirror ring spans this, in r, radially — inner edge high, outer edge low, at 45°. Its 2r height matches the window band it lights. */
+/** The secondary mirror ring spans this, in r, radially — inner edge high, outer edge low, at 45°. Its 2r height matches the arch it lights. */
 const SECONDARY_INNER_R = 2.2;
 const SECONDARY_OUTER_R = 4.2;
-/** How deep the floor's valley is, in r, at its edges — the terraced sides rise toward the axis. */
-const VALLEY_RISE_R = 0.2;
+/** The outer hull sits this far outside the land's level floor, in r — the structure under it, and enough that the two never z-fight. */
+const HULL_DEPTH_R = 0.02;
+const AROUND = 360;
+/** The steepest the valley floor can be and still hold a lake, degrees. */
+const LAKE_MAX_SLOPE_DEG = 5;
 
 const TAU = 2 * Math.PI;
 
-/** A point on the tube: θ around the ring, φ around the tube's cross-section from its outward (floor-side) point. */
-function tubePoint(R: number, r: number, theta: number, phi: number): THREE.Vector3 {
-  const radial = R + r * Math.cos(phi);
-  return new THREE.Vector3(radial * Math.cos(theta), r * Math.sin(phi), radial * Math.sin(theta));
+/**
+ * The cross-section, in the plane of the radial direction and the spin axis: distances from the axis
+ * (`radial`) and along it (`y`). The valley 2r across, level at the spin radius R in the middle and
+ * rising `wall` toward the axis at its edges (stanfordValleyRise), to the arch's springline at
+ * R − wall; the arch a semicircle of radius r over that, its crown at R − wall − r. The hull follows
+ * the valley HULL_DEPTH_R·r outside it.
+ */
+interface TorusProfile {
+  R: number;
+  r: number;
+  wall: number;
+  /** Radial distance of the arch's springline — its centre — from the axis. */
+  springline: number;
+  hullRadius: number;
 }
 
-function tubeNormal(theta: number, phi: number): THREE.Vector3 {
-  return new THREE.Vector3(Math.cos(phi) * Math.cos(theta), Math.sin(phi), Math.cos(phi) * Math.sin(theta));
+function torusProfile(R: number): TorusProfile {
+  const r = STANFORD_TUBE_FRACTION * R;
+  const wall = STANFORD_WALL_FRACTION * r;
+  return { R, r, wall, springline: R - wall, hullRadius: R + HULL_DEPTH_R * r };
+}
+
+/** A point on the ring: `radial` from the spin axis, at `y` along it, `theta` round. */
+function ringPoint(radial: number, y: number, theta: number): THREE.Vector3 {
+  return new THREE.Vector3(radial * Math.cos(theta), y, radial * Math.sin(theta));
+}
+
+function radialDirection(theta: number): THREE.Vector3 {
+  return new THREE.Vector3(Math.cos(theta), 0, Math.sin(theta));
+}
+
+/** The valley's distance from the axis at `y` across it, `outset` further out — the land at 0, the hull at its depth. */
+function valleyRadius(profile: TorusProfile, y: number, outset = 0): number {
+  return profile.R + outset - profile.r * stanfordValleyRise(y / profile.r);
+}
+
+/** dρ/dy of the valley at `y`: how steeply it climbs toward the axis there. */
+function valleySlope(profile: TorusProfile, y: number): number {
+  return -4 * profile.wall * (y / profile.r) ** 3 / profile.r;
+}
+
+/** A point on the arch at angle `t` (0 at one springline, π/2 the crown, π the other springline), pushed `inflate` outward. */
+function archPoint(profile: TorusProfile, t: number, theta: number, inflate = 0): THREE.Vector3 {
+  const radius = profile.r + inflate;
+  return ringPoint(profile.springline - radius * Math.sin(t), radius * Math.cos(t), theta);
+}
+
+/** The arch's outward normal at `t` — away from its centre: toward the axis at the crown. */
+function archNormal(t: number, theta: number): THREE.Vector3 {
+  return radialDirection(theta).multiplyScalar(-Math.sin(t)).setY(Math.cos(t));
 }
 
 // ---------------------------------------------------------------------------
-// Hull and windows
+// Hull, arch, floor
 // ---------------------------------------------------------------------------
 
-/** The opaque, shielded part of the tube: everything but the window band. Plated — each panel a slightly different shade. */
-function buildHull(R: number, r: number, seed: number): THREE.BufferGeometry {
-  const start = Math.PI + WINDOW_HALF_ANGLE;
-  const span = TAU - 2 * WINDOW_HALF_ANGLE;
-  const around = 360;
-  const across = 40;
+/** The opaque, shielded part: the valley-shaped bowl under the land, plated, its edges meeting the arch's springline. */
+function buildHull(profile: TorusProfile, seed: number): THREE.BufferGeometry {
+  const { r, hullRadius, R } = profile;
+  const depth = hullRadius - R;
   return gridSurface(
-    around,
-    across,
-    (u, v) => ({ position: tubePoint(R, r, u * TAU, start + v * span), normal: tubeNormal(u * TAU, start + v * span) }),
+    AROUND,
+    24,
+    (u, v) => {
+      const theta = u * TAU;
+      const y = (v * 2 - 1) * r;
+      // Facing away from the axis: the land's normal, turned round.
+      const normal = radialDirection(theta).setY(-valleySlope(profile, y)).normalize();
+      return { position: ringPoint(valleyRadius(profile, y, depth), y, theta), normal };
+    },
     hullPlating(seed),
   );
 }
 
-/** The axis-facing window band. Mullions come from the hoops in buildRotorFrame. */
-function buildWindowBand(R: number, r: number): THREE.BufferGeometry {
-  const start = Math.PI - WINDOW_HALF_ANGLE;
-  const span = 2 * WINDOW_HALF_ANGLE;
-  return gridSurface(360, 12, (u, v) => ({
-    position: tubePoint(R, r, u * TAU, start + v * span),
-    normal: tubeNormal(u * TAU, start + v * span),
-  }));
+/** The glass arch over the floor, springline to springline. Mullions come from the hoops in buildRotorFrame. */
+function buildArch(profile: TorusProfile): THREE.BufferGeometry {
+  return gridSurface(AROUND, 16, (u, v) => {
+    const t = v * Math.PI;
+    return { position: archPoint(profile, t, u * TAU), normal: archNormal(t, u * TAU) };
+  });
 }
 
-// ---------------------------------------------------------------------------
-// Floor
-// ---------------------------------------------------------------------------
-
 /**
- * The deck: a cylindrical band around the spin axis (a "flat" floor, as spin gravity sees it) at the
- * tube's centre line, rising toward the axis at its edges into terraced valley sides that meet the
- * hull. Painted by landMaterial at the habitat's real size — 2πR round by the tube's width across.
+ * The deck: a cylindrical band round the spin axis at R — "level", as spin gravity sees it — 2r wide,
+ * curving up at both edges into a shallow valley that meets the arch's springline. Painted by landMaterial at the habitat's real size, 2πR round by the floor's width across.
  */
-function buildFloor(R: number, r: number, design: RotatingDesign, seed: number): THREE.Mesh {
-  // The valley's edge sits where the floor meets the hull: radial offset −rise·r at half-width w.
-  const rise = VALLEY_RISE_R * r;
-  const halfWidth = Math.sqrt(r * r - rise * rise);
-  const offsetAt = (y: number): number => -rise * (y / halfWidth) ** 4;
-  const slopeAt = (y: number): number => (-4 * rise * y ** 3) / halfWidth ** 4;
+function buildFloor(profile: TorusProfile, design: RotatingDesign, seed: number): THREE.Mesh {
+  const { R, r, wall } = profile;
 
   // Only as many triangles as the curvature needs: the land itself is painted per pixel.
-  const geometry = gridSurface(360, 12, (u, v) => {
+  const geometry = gridSurface(AROUND, 16, (u, v) => {
     const theta = u * TAU;
-    const y = (v * 2 - 1) * halfWidth;
-    const radialDirection = new THREE.Vector3(Math.cos(theta), 0, Math.sin(theta));
-    const position = radialDirection
-      .clone()
-      .multiplyScalar(R + offsetAt(y))
-      .setY(y);
+    const y = (v * 2 - 1) * r;
+    const position = ringPoint(valleyRadius(profile, y), y, theta);
     // Facing the axis (up, to whoever stands on it), tilted by the valley's slope.
-    const normal = radialDirection.clone().negate().setY(slopeAt(y)).normalize();
+    const normal = radialDirection(theta).negate().setY(valleySlope(profile, y)).normalize();
     return { position, normal, land: new THREE.Vector3(u, v, 0) };
   });
+  // Level enough for lakes — and for the river to wander — out to where the valley's slope reaches
+  // LAKE_MAX_SLOPE_DEG: slope 4·wall·b³/r for b the fraction of the half-width out, so b = (tan θ·r / 4·wall)^⅓.
+  const flatHalfWidth = Math.cbrt((Math.tan((LAKE_MAX_SLOPE_DEG * Math.PI) / 180) * r) / (4 * wall));
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
-    { lengthM: TAU * R * metresPerUnit, widthM: 2 * halfWidth * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed },
+    { lengthM: TAU * R * metresPerUnit, widthM: 2 * r * metresPerUnit, periodic: true },
+    { densityPerKm2: design.densityPerKm2, seed, flatHalfWidth },
   );
   return new THREE.Mesh(geometry, material);
 }
@@ -167,39 +207,44 @@ function buildFloor(R: number, r: number, design: RotatingDesign, seed: number):
 // ---------------------------------------------------------------------------
 
 /** Everything structural that turns with the ring, merged into one geometry. */
-function buildRotorFrame(R: number, r: number): THREE.BufferGeometry {
+function buildRotorFrame(profile: TorusProfile): THREE.BufferGeometry {
+  const { r, springline, hullRadius } = profile;
   const parts: THREE.BufferGeometry[] = [];
+  const skin = r * 0.012;
 
-  // Hoops around the tube, heavier where a spoke joins.
+  // Hoops round the profile — the bowl beneath, then the arch over — heavier where a spoke joins.
   const spokeEvery = HOOP_COUNT / SPOKE_COUNT;
+  const bowlSteps = 16;
+  const archSteps = 16;
+  const depth = hullRadius - profile.R + skin;
   for (let k = 0; k < HOOP_COUNT; k++) {
     const theta = (k / HOOP_COUNT) * TAU;
-    const heavy = k % spokeEvery === 0;
-    const hoop = new THREE.TorusGeometry(r * 1.01, r * (heavy ? 0.045 : 0.016), 6, 64);
-    // TorusGeometry's ring lies in XY around Z; around the tube means in the plane of the radial
-    // direction and Y, so turn its axis to the ring's tangent and push it out to the tube's centre.
-    hoop.rotateY(-theta);
-    hoop.translate(R * Math.cos(theta), 0, R * Math.sin(theta));
-    parts.push(hoop);
+    const thickness = r * (k % spokeEvery === 0 ? 0.045 : 0.016);
+    const outline = [
+      ...Array.from({ length: bowlSteps + 1 }, (_, step) => {
+        const y = (step / bowlSteps) * 2 * r - r;
+        return ringPoint(valleyRadius(profile, y, depth), y, theta);
+      }),
+      ...Array.from({ length: archSteps + 1 }, (_, step) => archPoint(profile, (step / archSteps) * Math.PI, theta, skin)),
+    ];
+    for (let index = 0; index + 1 < outline.length; index++) parts.push(strut(outline[index], outline[index + 1], thickness, 6));
   }
 
-  // Longitudinal frames along the window band: its two edges and three mullions between.
-  for (let k = 0; k <= 4; k++) {
-    const phi = Math.PI - WINDOW_HALF_ANGLE + (k / 4) * 2 * WINDOW_HALF_ANGLE;
-    const edge = k === 0 || k === 4;
-    const frame = new THREE.TorusGeometry(R + r * 1.01 * Math.cos(phi), r * (edge ? 0.03 : 0.012), 6, 360);
-    frame.rotateX(Math.PI / 2);
-    frame.translate(0, r * 1.01 * Math.sin(phi), 0);
-    parts.push(frame);
+  // Frames along the ring: heavy ones at the springlines, where bowl and arch meet — covering the
+  // hull's edge there — and mullions along the arch.
+  for (const side of [1, -1]) parts.push(horizontalRing(springline + skin, side * (r + skin), r * 0.035, AROUND));
+  for (const t of [Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4]) {
+    const point = archPoint(profile, t, 0, skin);
+    parts.push(horizontalRing(point.x, point.y, r * 0.012, AROUND));
   }
 
-  // Spokes, from inside the hub to inside the tube, with a collar at each end.
+  // Spokes, from inside the hub to the arch's crown, with a collar at each end.
+  const crown = springline - r;
   const spokeStart = HUB_RADIUS_R * r * 0.8;
-  const spokeEnd = R - r * 0.9;
   for (let k = 0; k < SPOKE_COUNT; k++) {
     const theta = (k / SPOKE_COUNT) * TAU;
-    parts.push(radialCylinder(theta, spokeStart, spokeEnd, r * 0.12, 12));
-    parts.push(radialCylinder(theta, R - r * 1.25, R - r * 0.85, r * 0.26, 16));
+    parts.push(radialCylinder(theta, spokeStart, crown + r * 0.05, r * 0.12, 12));
+    parts.push(radialCylinder(theta, crown - r * 0.3, crown + r * 0.08, r * 0.26, 16));
     parts.push(radialCylinder(theta, HUB_RADIUS_R * r * 0.9, HUB_RADIUS_R * r * 1.3, r * 0.24, 16));
   }
 

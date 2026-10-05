@@ -3,8 +3,8 @@
   "epochLabel": "2900-01-01",
   "totalObjects": 1565743,
   "inhabitedObjects": 1237656,
-  "totalPopulation": 11880368313108.617,
-  "medianInhabitedPopulation": 467388.30846131867,
+  "totalPopulation": 11892550086358.635,
+  "medianInhabitedPopulation": 472986.005831533,
   "largestHabitat": {
     "name": "SJL4 Cylinder 1",
     "typeLabel": "McKendree cylinder",
@@ -16,7 +16,7 @@
       "key": "planetary",
       "label": "Planets & moons",
       "objects": 458,
-      "population": 115938551313.03119
+      "population": 115941197612.93156
     },
     {
       "key": "atmospheric",
@@ -40,25 +40,25 @@
       "key": "neo",
       "label": "Near-Earth Object",
       "objects": 42183,
-      "population": 7141000274.2487755
+      "population": 7148270812.240777
     },
     {
       "key": "mbo",
       "label": "Main-Belt Object",
       "objects": 1489546,
-      "population": 7366771740414.192
+      "population": 7378215797335.204
     },
     {
       "key": "trojan",
       "label": "Jupiter Trojan",
       "objects": 17383,
-      "population": 648519865071.666
+      "population": 649243580583.6835
     },
     {
       "key": "centaur",
       "label": "Centaur",
       "objects": 1038,
-      "population": 54569523381.19083
+      "population": 54573607360.277504
     },
     {
       "key": "kbo",
@@ -78,7 +78,7 @@
       "key": "rotating",
       "label": "Rotating (spin gravity)",
       "objects": 616376,
-      "population": 2865104019089.901
+      "population": 2877285792339.9287
     },
     {
       "key": "zeroG",
@@ -109,26 +109,26 @@
     {
       "key": "small",
       "label": "Under 1 M",
-      "objects": 748655,
-      "population": 173725854138.39886
+      "objects": 747321,
+      "population": 174469093657.0625
     },
     {
       "key": "million",
       "label": "1 M – 10 M",
-      "objects": 355985,
-      "population": 1286693414324.6765
+      "objects": 357129,
+      "population": 1290064250135.6555
     },
     {
       "key": "tenMillion",
       "label": "10 M – 100 M",
-      "objects": 116881,
-      "population": 3356600179362.3496
+      "objects": 117053,
+      "population": 3361629348560.439
     },
     {
       "key": "hundredMillion",
       "label": "100 M – 1 B",
-      "objects": 15894,
-      "population": 3548603382110.1763
+      "objects": 15912,
+      "population": 3551641910832.459
     },
     {
       "key": "billion",
@@ -176,15 +176,15 @@
     {
       "key": "dumbbell",
       "label": "Dumbbell",
-      "objects": 100099,
-      "population": 542183795679.0493,
+      "objects": 100119,
+      "population": 545671392068.9102,
       "familyKey": "rotating"
     },
     {
       "key": "oneillClassic",
       "label": "O'Neill cylinder",
-      "objects": 160024,
-      "population": 479913366164.286,
+      "objects": 160225,
+      "population": 482659129641.6242,
       "familyKey": "rotating"
     },
     {
@@ -197,29 +197,29 @@
     {
       "key": "hempsell",
       "label": "Hempsell cylinder",
-      "objects": 61102,
-      "population": 244165087811.1376,
+      "objects": 61152,
+      "population": 244578190565.72968,
       "familyKey": "rotating"
     },
     {
       "key": "kalpana",
       "label": "Kalpana cylinder",
-      "objects": 64843,
-      "population": 237897303220.52536,
+      "objects": 64922,
+      "population": 239068396736.31198,
       "familyKey": "rotating"
     },
     {
       "key": "bernalSphere",
       "label": "Bernal sphere",
-      "objects": 90194,
-      "population": 101275747842.59854,
+      "objects": 90334,
+      "population": 101655422915.63307,
       "familyKey": "rotating"
     },
     {
       "key": "stanfordTorus",
       "label": "Stanford torus",
-      "objects": 92079,
-      "population": 45601000480.489204,
+      "objects": 91536,
+      "population": 49384008156.09198,
       "familyKey": "rotating"
     },
     {
@@ -232,8 +232,8 @@
     {
       "key": "diskworld",
       "label": "Diskworld",
-      "objects": 47233,
-      "population": 39419338242.693596,
+      "objects": 47286,
+      "population": 39620872606.49243,
       "familyKey": "rotating"
     },
     {
@@ -384,6 +384,6 @@
       }
     ],
     "estimatedObjects": 108000181570.52367,
-    "estimatedPopulation": 24526323502597.164
+    "estimatedPopulation": 24563888039326.92
   }
 }

@@ -64,6 +64,13 @@ export interface LandscapeOptions {
    * what sets how wide it is.
    */
   curvatureRadiusM?: number;
+  /**
+   * How much of the strip is level, as a fraction of its half-width out from the centre line — for land
+   * that curves up at its edges (a torus's valley). Lakes only form there, thinning out toward its edge
+   * rather than stopping at a straight shoreline, and the river's meander is held inside it. Default 1:
+   * all level.
+   */
+  flatHalfWidth?: number;
   /** A cloud deck over this land (see cloudCover), whose shadows it should show. */
   clouds?: CloudCover;
 }
@@ -111,6 +118,8 @@ export interface LandscapeParameters {
   riverMeander: number;
   /** Whether there are lakes. */
   lakes: boolean;
+  /** How far out from the centre line, −1…1 across units, the land is level enough for lakes — see LandscapeOptions.flatHalfWidth. */
+  lakeBand: number;
   urbanFraction: number;
   seed: number;
   /** Set for the 'continental' style: the strip's size in metres, and its continent and city lattices — whole along a ring, so the fields wrap. */
@@ -148,8 +157,9 @@ export function landscapeParameters(strip: LandStrip, options: LandscapeOptions)
     riverCycles,
     riverPhases: [hash(options.seed, 1) * TAU, hash(options.seed, 2) * TAU],
     riverHalfWidth: riverHalfWidth(widthM, options),
-    riverMeander: options.water === 'equatorial' ? 0 : 1,
+    riverMeander: riverMeander(widthM, options),
     lakes: options.water !== 'equatorial',
+    lakeBand: options.flatHalfWidth ?? 1,
     urbanFraction: townFraction(options.densityPerKm2),
     seed: options.seed >>> 0,
     continental:
@@ -176,6 +186,16 @@ function riverHalfWidth(widthM: number, options: LandscapeOptions): number {
     return Math.min(1, halfWidthM / (widthM / 2));
   }
   return Math.min(RIVER_MAX_HALF_WIDTH, RIVER_HALF_WIDTH_M / (widthM / 2));
+}
+
+/** The river's natural meander reaches this far out from the centre line, in −1…1 across units — the 0.42 + 0.18 of its two sine terms. */
+const RIVER_MEANDER_REACH = 0.6;
+
+/** How far the river winds, 0…1: straight for 'equatorial' water, and on land that's only level in the middle, no further than keeps it — banks and all — on the level part. */
+function riverMeander(widthM: number, options: LandscapeOptions): number {
+  if (options.water === 'equatorial') return 0;
+  const flat = options.flatHalfWidth ?? 1;
+  return Math.min(1, Math.max(0, (flat - riverHalfWidth(widthM, options)) / RIVER_MEANDER_REACH));
 }
 
 /** How much of the land is town: none at the emptiest density the catalogue allows, about half at the densest, on a log scale — a "dense city" at ~15,000/km² comes out around 45%. */
@@ -327,6 +347,7 @@ uniform vec2 uRiverPhases;
 uniform float uRiverHalfWidth;
 uniform float uRiverMeander;
 uniform float uLakes;
+uniform float uLakeBand;
 uniform float uUrbanFraction;
 uniform uint uLandSeed;
 uniform vec3 uFieldGreens[${FIELD_GREENS.length}];
@@ -370,7 +391,10 @@ vec3 landLevel(uint level, uint i0, uint j0, uint seed, vec2 cells, vec3 feature
       0.42 * sin(uRiverCycles.x * p.x * 6.2831853 + uRiverPhases.x + 6.2831853 * landHash(seed, 31u, 1u))
     + 0.18 * sin(uRiverCycles.y * p.x * 6.2831853 + uRiverPhases.y + 6.2831853 * landHash(seed, 31u, 2u)));
   if (abs(b - river) < uRiverHalfWidth) return uWater;
-  if (uLakes > 0.5 && landFeature(p, featuresAlong.z, uFeaturesAcross.z, seed + 17u) > 0.86) return uWater;
+  // Lakes need level ground: past the level band the bar rises out of reach, starting a quarter of the way
+  // in from its edge so shorelines curve away from the slope rather than stopping dead along it.
+  float lakeBar = 0.86 + 0.2 * smoothstep(0.75 * uLakeBand, uLakeBand, abs(b));
+  if (uLakes > 0.5 && landFeature(p, featuresAlong.z, uFeaturesAcross.z, seed + 17u) > lakeBar) return uWater;
   if (landFeature(p, featuresAlong.x, uFeaturesAcross.x, seed + 5u) > 1.0 - uUrbanFraction) {
     if (level == 0u) {
       if (i % 6u == 0u || j % 5u == 0u) return uStreet;
@@ -535,6 +559,7 @@ export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE
     uRiverHalfWidth: { value: parameters.riverHalfWidth },
     uRiverMeander: { value: parameters.riverMeander },
     uLakes: { value: parameters.lakes ? 1 : 0 },
+    uLakeBand: { value: parameters.lakeBand },
     uUrbanFraction: { value: parameters.urbanFraction },
     uLandSeed: { value: parameters.seed },
     uFieldGreens: { value: FIELD_GREENS },
