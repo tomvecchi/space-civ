@@ -162,10 +162,12 @@ Comfort studies put the tolerable ceiling around 2 rpm (up to ~4 with adaptation
 | Diskworld | 167 m | 143 m | 178 m | 144 m |
 | Bernal sphere | 213 m | 183 m | 227 m | 184 m |
 | Kalpana | 222 m | 190 m | 236 m | 192 m |
-| Hempsell | 233 m | 199 m | 247 m | 201 m |
+| Hempsell | 228 m | 196 m | 243 m | 197 m |
 | O'Neill cylinder † | 372 m | 319 m | 395 m | 321 m |
 
 These sit ~5–8% above the shielding-only figures originally tabulated here, because the budget now also carries `sizing.md`'s 4.2 t/m² internal load on every floor. Structure is *not* what moves them — at a 224 m hull it is under a third of a percent of the shielding, which is exactly the regime the old estimate called a rounding error. The M-type column moves least in relative terms despite its far lower `r_max`, for the same reason: 224 m is only a ninth of metal's 1.96 km asymptote.
+
+The Hempsell's row is the one figure not at a 1 km ceiling: its ceiling is capped at 0.25R (see sizing.md), 56 m at a 224 m hull, so its smallest floor carries less air (it was 233 / 199 / 247 / 201 m before the cap).
 
 † O'Neills are built in matched pairs, so the mass budget covers two hulls — diameters are the single-hull figure × 2^⅓ = 1.26. Larger complexes (4, 6, 8) scale the same way and should require correspondingly larger hosts, which is a good reason for them to be rare.
 

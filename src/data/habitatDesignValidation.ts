@@ -5,6 +5,7 @@ import {
   DECK_SPACING_MIN_M,
   DEFAULT_CEILING_HEIGHT_M,
   DUMBBELL_FLOOR_SPACING_M,
+  ceilingHeightAtRadiusM,
   ROTATING_DENSITY_MAX_PER_KM2,
   ROTATING_DENSITY_MIN_PER_KM2,
   ROTATING_GEOMETRY,
@@ -252,9 +253,15 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
       if (catalogue.multiDeck === true) {
         // Against the type's *own* range, not the global one: a megastructure's ceiling starts at
         // 1 km, where an ordinary cylinder's generous end stops (see RotatingGeometry.ceilingRangeM).
-        const [minCeilingM, maxCeilingM] = catalogue.ceilingRangeM ?? [DECK_SPACING_MIN_M, DECK_SPACING_MAX_M];
+        const [drawnMinM, drawnMaxM] = catalogue.ceilingRangeM ?? [DECK_SPACING_MIN_M, DECK_SPACING_MAX_M];
+        // A type with a ceiling cap (a Hempsell) can go below its drawn range on a small hull: the cap is
+        // the bound there.
+        const maxCeilingM = ceilingHeightAtRadiusM(catalogue, geometry.spinRadiusM, drawnMaxM);
+        const minCeilingM = Math.min(drawnMinM, maxCeilingM);
         if (geometry.ceilingHeightM === undefined) {
           fail(`a ${design.type} must state a ceilingHeightM`);
+        } else if (catalogue.maxCeilingFraction !== undefined && geometry.ceilingHeightM > catalogue.maxCeilingFraction * geometry.spinRadiusM * (1 + 1e-9)) {
+          fail(`ceilingHeightM ${geometry.ceilingHeightM} is over the ${catalogue.maxCeilingFraction} × spinRadiusM a ${design.type} allows`);
         } else if (geometry.ceilingHeightM < minCeilingM || geometry.ceilingHeightM > maxCeilingM) {
           warn(`ceilingHeightM ${geometry.ceilingHeightM} is outside the ${minCeilingM}–${maxCeilingM} m a ${design.type} draws from`);
         }

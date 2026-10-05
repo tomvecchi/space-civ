@@ -285,6 +285,18 @@ export interface RotatingGeometry {
    */
   ceilingRangeM?: readonly [minM: number, maxM: number];
   /**
+   * The tallest a ceiling may be, as a fraction of the spin radius — the drawn height is capped to it
+   * once the radius is known (see `ceilingHeightAtRadiusM`). Only the Hempsell sets one: its ceiling
+   * is the transparent one over the open vacuum core, so it fixes how wide that core is, and with the
+   * full 1 km draw on a small hull the core all but closes and the habitat is a Kalpana with a
+   * pinhole for a skylight. 0.25R leaves the core at least three-quarters of the radius across.
+   *
+   * It never decides whether a habitat stacks: levels only run inward to 0.8R, so a ceiling taller
+   * than 0.2R had no second floor anyway. What it changes is a single-floor Hempsell's ceiling, and
+   * with it the air standing on that floor (`internalLoadKgPerM2`).
+   */
+  maxCeilingFraction?: number;
+  /**
    * No roof: the habitable surface is open to space, its air held in by rim walls and its own depth
    * rather than by a sealed hull. The Bishop ring, and the McKendree cylinder, which is the same thing
    * stretched along its axis.
@@ -524,6 +536,7 @@ export const ROTATING_GEOMETRY: Record<
     habitableCoefficient: 3.2 * PI,
     lengthCoefficient: 1.6,
     multiDeck: true,
+    maxCeilingFraction: 0.25,
   },
   // Solid disk: the full face is habitable, but *both* flat faces need shielding.
   diskworld: { shieldedCoefficient: 2 * PI, habitableCoefficient: PI },
@@ -858,6 +871,11 @@ export const FULL_AIR_COLUMN_KG_PER_M2 = HABITAT_ATMOSPHERIC_PRESSURE_PA / 9.81;
  */
 export const DECK_SPACING_MIN_M = 100;
 export const DECK_SPACING_MAX_M = 1_000;
+
+/** The ceiling a habitat of this geometry actually has at `spinRadiusM`, given the height it drew: capped at the type's `maxCeilingFraction` of the radius, if it has one. */
+export function ceilingHeightAtRadiusM(geometry: RotatingGeometry, spinRadiusM: number, drawnM: number): number {
+  return geometry.maxCeilingFraction === undefined ? drawnM : Math.min(drawnM, geometry.maxCeilingFraction * spinRadiusM);
+}
 
 /**
  * Ceiling height for the rotating types that don't draw one, m — the torus, sphere, disk and

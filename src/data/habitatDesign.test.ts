@@ -287,3 +287,32 @@ describe('Diskworld rows', () => {
     expect(radiusM).toBeGreaterThan(0);
   });
 });
+
+describe('Hempsell ceiling cap', () => {
+  /** Small hosts, where a drawn ceiling of up to 1 km is a large fraction of the radius. */
+  const designs = Array.from({ length: 60 }, (_, index) =>
+    habitatDesign(`hempsell-${index}`, 'hempsell', asteroidComposition(`hempsell-${index}`, 'C', 0.4 + index * 0.05), 2.7, 2.4),
+  );
+
+  it('never draws a ceiling over a quarter of the spin radius — and the cap does bind on small hulls', () => {
+    let capped = 0;
+    for (const design of designs) {
+      if (design.geometry.kind !== 'rotating') throw new Error('not rotating');
+      const { ceilingHeightM = 0, spinRadiusM } = design.geometry;
+      expect(ceilingHeightM).toBeLessThanOrEqual(0.25 * spinRadiusM * (1 + 1e-12));
+      if (ceilingHeightM === 0.25 * spinRadiusM) capped++;
+    }
+    expect(capped).toBeGreaterThan(0);
+  });
+
+  it('passes the validator, capped or not', () => {
+    for (const design of designs) expect(validateHabitatDesign(design), design.geometry.kind).toEqual({ errors: [], warnings: [] });
+  });
+
+  it('rejects an authored Hempsell with a ceiling over the cap', () => {
+    const design = asAuthored(designs[0]);
+    if (design.geometry.kind !== 'rotating') throw new Error('not rotating');
+    design.geometry.ceilingHeightM = design.geometry.spinRadiusM * 0.3;
+    expect(validateHabitatDesign(design).errors.join()).toContain('0.25 × spinRadiusM');
+  });
+});

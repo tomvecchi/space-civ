@@ -4,6 +4,7 @@ import {
   AMBIENT_LIGHTING_W_PER_M2,
   CABIN_AIR_DENSITY_KG_PER_M3,
   CAVE_USABLE_VOID_FRACTION,
+  ceilingHeightAtRadiusM,
   comfortSpinRadiusM,
   COMPUTRONIUM_DENSITY_KG_M3,
   COMPUTRONIUM_TEMPERATURE_K,
@@ -421,9 +422,10 @@ function deckRadiiM(geometry: RotatingGeometry, spinRadiusM: number, plan: DeckP
   // that subtraction is 0.19999999999999996 in binary floating point, which loses the level that
   // lands exactly on the 0.8 g line (the very first hull that earns a second floor).
   const innermostM = spinRadiusM * DECK_MIN_GRAVITY_FRACTION;
+  const spacingM = ceilingHeightAtRadiusM(geometry, spinRadiusM, plan.ceilingHeightM);
   const radii: number[] = [];
   for (let index = 1; ; index++) {
-    const radiusM = spinRadiusM - index * plan.ceilingHeightM;
+    const radiusM = spinRadiusM - index * spacingM;
     if (radiusM < innermostM) return radii;
     radii.push(radiusM);
   }
@@ -569,7 +571,7 @@ export function rotatingMassBreakdownKg(
   // rather than one sealed level's worth — and that column is its radiation shield, which is why its
   // `shieldedCoefficient` is zero and the term above vanishes. See RotatingGeometry.openToSpace.
   const openLoadKgPerM2 = FLOOR_FIXED_LOAD_KG_PER_M2 + FULL_AIR_COLUMN_KG_PER_M2;
-  const sealedLoadKgPerM2 = internalLoadKgPerM2(plan.ceilingHeightM);
+  const sealedLoadKgPerM2 = internalLoadKgPerM2(ceilingHeightAtRadiusM(geometry, spinRadiusM, plan.ceilingHeightM));
   let internalKg = 0;
   let structuralKg =
     shieldedAreaM2 * ringStructuralMassKgPerM2(SHIELDING_KG_PER_M2, spinRadiusM, spinRadiusM, maxRadiusM);
@@ -982,7 +984,7 @@ export function habitatDesign(
         // Set only on the types that draw a ceiling (the stacking cylinders). The four that can't
         // stack all sit at DEFAULT_CEILING_HEIGHT_M, and a row reading "1 km" on every single torus,
         // sphere, disk and O'Neill is a fact about the catalogue rather than about the habitat.
-        ...(geometry.multiDeck === true ? { ceilingHeightM: plan.ceilingHeightM } : {}),
+        ...(geometry.multiDeck === true ? { ceilingHeightM: ceilingHeightAtRadiusM(geometry, radiusM, plan.ceilingHeightM) } : {}),
         // Set whenever stacking was on the table, including when this habitat turned it down: for a
         // type that could have stacked, one floor is a choice worth showing (see
         // MULTI_LEVEL_PROBABILITY). Too small for any level to fit and there was no choice to make,

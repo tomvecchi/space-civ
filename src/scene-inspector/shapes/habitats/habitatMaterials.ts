@@ -18,6 +18,10 @@ export interface HabitatMaterials {
   radiator: THREE.MeshStandardMaterial;
   /** A ring of mirror panels (a cone, a lampshade) — flat-shaded so it reads as facets, not a smooth cone. */
   facetMirror: THREE.MeshStandardMaterial;
+  /** Photovoltaic panels: deep blue, glassy. */
+  solarPanel: THREE.MeshStandardMaterial;
+  /** Tanks, pressurised modules and dishes on a rock's surface: insulated, off-white. Double-sided, for a dish's back. */
+  tank: THREE.MeshStandardMaterial;
   /** Agricultural modules: glazed and lit from within, glowing green. */
   greenhouse: THREE.MeshStandardMaterial;
   /** The underside of a stacked deck: the lit, sky-blue ceiling of the level below, which is where that level's daylight comes from. */
@@ -125,6 +129,8 @@ export function habitatMaterials(finish: StructuralFinish = FINISHES.steel): Hab
       envMapIntensity: 0.5,
       side: THREE.DoubleSide,
     }),
+    solarPanel: new THREE.MeshStandardMaterial({ color: 0x1d2f5c, roughness: 0.18, metalness: 0.5, envMap: env, envMapIntensity: 1.2, side: THREE.DoubleSide }),
+    tank: new THREE.MeshStandardMaterial({ color: 0xd8d3c6, roughness: 0.55, metalness: 0.1, envMap: env, envMapIntensity: 0.6, side: THREE.DoubleSide }),
     facetMirror: new THREE.MeshStandardMaterial({
       color: 0xdfe6f0,
       roughness: 0.1,

@@ -167,6 +167,8 @@ export class InspectorScene {
           geometry.dispose();
           return;
         }
+        // A habitat carved from this rock takes its shape too — handed over unit-radius, before scaling.
+        this.habitat?.model?.setHostShape?.(geometry);
         geometry.scale(radiusKm, radiusKm, radiusKm);
         this.natural = naturalFace(new THREE.Mesh(geometry, buildIrregularBodyMaterial(spectralType)), radiusKm);
         this.naturalPending = false;

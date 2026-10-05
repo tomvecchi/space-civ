@@ -27,6 +27,13 @@ export interface HabitatModel {
    * `north` the "up" a horizontally-mounted design keeps its axis on (ecliptic north on the map).
    */
   orient(sun: THREE.Vector3, north: THREE.Vector3): void;
+  /**
+   * For a habitat carved from its host rock (a Robinson terrarium): the host's own generated shape,
+   * unit-radius, as AsteroidShapeGenerator gives it. Generation is asynchronous, so the model starts
+   * with a stand-in and the viewer hands this over once the shape arrives — the same shape it shows for
+   * the natural view. The model takes a copy; the caller keeps its own.
+   */
+  setHostShape?(geometry: THREE.BufferGeometry): void;
 }
 
 /**
@@ -79,8 +86,10 @@ export function finishModel(options: {
   sunAlignment: SunAlignment;
   /** Anything else that moves with time — a cloud deck drifting — called with the same elapsed time as the spin. */
   animate?: (elapsedS: number) => void;
+  /** See HabitatModel.setHostShape. */
+  setHostShape?: (geometry: THREE.BufferGeometry) => void;
 }): HabitatModel {
-  const { content, kmPerUnit, spinners = [], spinRateRpm = 0, viewDirection, sunAlignment, animate } = options;
+  const { content, kmPerUnit, spinners = [], spinRateRpm = 0, viewDirection, sunAlignment, animate, setHostShape } = options;
   const reflective = new Set<THREE.MeshStandardMaterial>();
   content.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
@@ -106,6 +115,7 @@ export function finishModel(options: {
     dispose() {
       disposeTree(content);
     },
+    setHostShape,
     orient(sun, north) {
       object.quaternion.copy(sunOrientation(sunAlignment, sun, north));
       // The environment map draws its sun at SUN_DIRECTION; turn the lookup so it lands on `sun`.

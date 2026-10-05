@@ -140,7 +140,9 @@ describe('spin-comfort floor', () => {
     // internal load to carry, so a slightly bigger host to pay for the smallest one.
     ['bernalSphere', 1560, 213],
     ['kalpana', 1560, 222],
-    ['hempsell', 1560, 233],
+    // The Hempsell moved down from 233 m when its ceiling was capped at 0.25R: 56 m at this hull, not
+    // 1 km, so its floor carries less air.
+    ['hempsell', 1560, 228],
     ['diskworld', 1560, 167],
     ['stanfordTorus', 2480, 112],
     ['bernalSphere', 2480, 183],

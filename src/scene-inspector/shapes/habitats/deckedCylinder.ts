@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DEFAULT_CEILING_HEIGHT_M, ROTATING_GEOMETRY } from '../../../data/habitatCatalog';
+import { ceilingHeightAtRadiusM, DEFAULT_CEILING_HEIGHT_M, ROTATING_GEOMETRY } from '../../../data/habitatCatalog';
 import type { RotatingDesign } from '../../../data/habitatDesign';
 import {
   dockingModule,
@@ -73,8 +73,10 @@ function buildDeckedCylinder(design: RotatingDesign, seed: number, finish: Struc
   const lengthCoefficient = ROTATING_GEOMETRY[variant].lengthCoefficient ?? 1.3;
   const L = (design.lengthM ?? lengthCoefficient * design.spinRadiusM) / design.spinRadiusM;
   const materials = habitatMaterials(finish);
-  // Decks are one ceiling height apart; `ceilingHeightM` is absent on a type that never stacks.
-  const deckSpacing = ((design.ceilingHeightM ?? DEFAULT_CEILING_HEIGHT_M) / design.spinRadiusM) * R;
+  // Decks are one ceiling height apart; `ceilingHeightM` is absent on a type that never stacks. Capped
+  // as the sizing caps it (a Hempsell's at 0.25R), in case a record predates the cap.
+  const ceilingHeightM = ceilingHeightAtRadiusM(ROTATING_GEOMETRY[variant], design.spinRadiusM, design.ceilingHeightM ?? DEFAULT_CEILING_HEIGHT_M);
+  const deckSpacing = (ceilingHeightM / design.spinRadiusM) * R;
   const deckRadii = deckRadiiFor(design.levelCount ?? 1, deckSpacing, R);
   const innermost = deckRadii.at(-1) ?? LAND_RADIUS_R * R;
   const layout: Layout = {

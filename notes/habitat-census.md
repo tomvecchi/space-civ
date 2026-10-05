@@ -31,13 +31,13 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 | Dumbbell | rotating | 12.76% | 5,381 | 0.10 km | 242.34 M |
 | Mining complex | mining | 5.17% | 2,179 | 0.12 km | — |
 | Undeveloped | — | 4.22% | 1,782 | 0.29 km | — |
-| Stanford torus | rotating | 2.43% | 1,025 | 0.31 km | 57.45 M |
+| Stanford torus | rotating | 2.43% | 1,024 | 0.31 km | 57.44 M |
 | Asteroid caves | zero-g | 1.56% | 656 | 0.60 km | 40.90 M |
-| Bernal sphere | rotating | 1.11% | 470 | 0.52 km | 143.98 M |
+| Bernal sphere | rotating | 1.11% | 470 | 0.52 km | 143.99 M |
 | Diskworld | rotating | 0.89% | 375 | 0.38 km | 36.67 M |
 | O'Neill cylinder | rotating | 0.87% | 368 | 0.81 km | 193.68 M |
-| Kalpana cylinder | rotating | 0.71% | 298 | 0.52 km | 39.63 M |
-| Hempsell cylinder | rotating | 0.62% | 260 | 0.63 km | 96.95 M |
+| Kalpana cylinder | rotating | 0.71% | 299 | 0.52 km | 39.64 M |
+| Hempsell cylinder | rotating | 0.62% | 260 | 0.63 km | 97.04 M |
 | Tented asteroid | zero-g | 0.08% | 32 | 1.05 km | 843,471 |
 | Tented craters | zero-g | 0.00% | 1 | 38 km | 250,156 |
 | Robinson terrarium | rotating | 0.00% | 1 | 0.49 km | 7,930 |
@@ -52,11 +52,11 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 | Asteroid caves | zero-g | 12.50% | 186,190 | 1.60 km | 124.05 B |
 | Mining remains | mining | 11.45% | 170,589 | 1.50 km | — |
 | O'Neill cylinder | rotating | 10.51% | 156,497 | 1.53 km | 353.26 B |
-| Dumbbell | rotating | 6.25% | 93,113 | 1.62 km | 455.11 B |
-| Stanford torus | rotating | 5.93% | 88,301 | 1.37 km | 46.87 B |
+| Dumbbell | rotating | 6.25% | 93,112 | 1.62 km | 455.11 B |
+| Stanford torus | rotating | 5.93% | 88,299 | 1.37 km | 46.87 B |
 | Bernal sphere | rotating | 5.89% | 87,738 | 1.42 km | 95.63 B |
-| Kalpana cylinder | rotating | 4.26% | 63,436 | 1.49 km | 209.92 B |
-| Hempsell cylinder | rotating | 4.02% | 59,817 | 1.49 km | 212.46 B |
+| Kalpana cylinder | rotating | 4.26% | 63,434 | 1.49 km | 209.92 B |
+| Hempsell cylinder | rotating | 4.02% | 59,822 | 1.49 km | 212.48 B |
 | Mining complex | mining | 3.93% | 58,534 | 1.48 km | — |
 | Diskworld | rotating | 3.09% | 45,998 | 1.40 km | 35.32 B |
 | Undeveloped | — | 2.34% | 34,861 | 1.64 km | — |

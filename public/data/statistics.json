@@ -3,8 +3,8 @@
   "epochLabel": "2900-01-01",
   "totalObjects": 1565743,
   "inhabitedObjects": 1237656,
-  "totalPopulation": 11892550086358.635,
-  "medianInhabitedPopulation": 472986.005831533,
+  "totalPopulation": 11892570346337.37,
+  "medianInhabitedPopulation": 473012.08803663525,
   "largestHabitat": {
     "name": "SJL4 Cylinder 1",
     "typeLabel": "McKendree cylinder",
@@ -40,25 +40,25 @@
       "key": "neo",
       "label": "Near-Earth Object",
       "objects": 42183,
-      "population": 7148270812.240777
+      "population": 7148368334.17481
     },
     {
       "key": "mbo",
       "label": "Main-Belt Object",
       "objects": 1489546,
-      "population": 7378215797335.204
+      "population": 7378235941320.09
     },
     {
       "key": "trojan",
       "label": "Jupiter Trojan",
       "objects": 17383,
-      "population": 649243580583.6835
+      "population": 649243593566.6139
     },
     {
       "key": "centaur",
       "label": "Centaur",
       "objects": 1038,
-      "population": 54573607360.277504
+      "population": 54573612849.25693
     },
     {
       "key": "kbo",
@@ -78,7 +78,7 @@
       "key": "rotating",
       "label": "Rotating (spin gravity)",
       "objects": 616376,
-      "population": 2877285792339.9287
+      "population": 2877306052318.728
     },
     {
       "key": "zeroG",
@@ -109,14 +109,14 @@
     {
       "key": "small",
       "label": "Under 1 M",
-      "objects": 747321,
-      "population": 174469093657.0625
+      "objects": 747320,
+      "population": 174487124338.19104
     },
     {
       "key": "million",
       "label": "1 M – 10 M",
-      "objects": 357129,
-      "population": 1290064250135.6555
+      "objects": 357130,
+      "population": 1290066479433.312
     },
     {
       "key": "tenMillion",
@@ -176,8 +176,8 @@
     {
       "key": "dumbbell",
       "label": "Dumbbell",
-      "objects": 100119,
-      "population": 545671392068.9102,
+      "objects": 100118,
+      "population": 545671388367.7484,
       "familyKey": "rotating"
     },
     {
@@ -197,29 +197,29 @@
     {
       "key": "hempsell",
       "label": "Hempsell cylinder",
-      "objects": 61152,
-      "population": 244578190565.72968,
+      "objects": 61157,
+      "population": 244598492554.18857,
       "familyKey": "rotating"
     },
     {
       "key": "kalpana",
       "label": "Kalpana cylinder",
-      "objects": 64922,
-      "population": 239068396736.31198,
+      "objects": 64921,
+      "population": 239068384987.64725,
       "familyKey": "rotating"
     },
     {
       "key": "bernalSphere",
       "label": "Bernal sphere",
       "objects": 90334,
-      "population": 101655422915.63307,
+      "population": 101655427332.72218,
       "familyKey": "rotating"
     },
     {
       "key": "stanfordTorus",
       "label": "Stanford torus",
-      "objects": 91536,
-      "population": 49384008156.09198,
+      "objects": 91533,
+      "population": 49383977179.15519,
       "familyKey": "rotating"
     },
     {
@@ -384,6 +384,6 @@
       }
     ],
     "estimatedObjects": 108000181570.52367,
-    "estimatedPopulation": 24563888039326.92
+    "estimatedPopulation": 24564754549232.297
   }
 }

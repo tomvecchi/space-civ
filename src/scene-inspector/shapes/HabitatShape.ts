@@ -12,6 +12,7 @@ import { buildDiskworld } from './habitats/diskworld';
 import { buildDumbbell } from './habitats/dumbbell';
 import { buildMcKendreeCylinder } from './habitats/mckendreeCylinder';
 import { buildOneillCylinder } from './habitats/oneillCylinder';
+import { buildRobinsonTerrarium } from './habitats/robinsonTerrarium';
 import { buildStanfordTorus } from './habitats/stanfordTorus';
 
 export type { HabitatModel } from './habitats/habitatModel';
@@ -63,6 +64,8 @@ export function buildHabitatModel(habitat: HabitatAssignment, hostRadiusKm: numb
       if (geometry.kind === 'rotating') return buildMcKendreeCylinder(geometry, designSeed(habitat), finish);
       return placeholderCylinder(envelope);
     case 'robinsonTerrarium':
+      if (geometry.kind === 'terrarium') return buildRobinsonTerrarium(geometry, hostRadiusKm, habitat.composition?.spectralType ?? 'C', designSeed(habitat), finish);
+      return placeholderCylinder(envelope);
     case 'virgaSphere':
     case 'millennialSphere':
     case 'tentedCraters':

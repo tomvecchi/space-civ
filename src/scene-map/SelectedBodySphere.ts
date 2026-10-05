@@ -224,6 +224,8 @@ export class SelectedBodySphere {
           return;
         }
         this.ownGeometry = geometry;
+        // A habitat carved from this rock (a Robinson terrarium) takes its shape too.
+        this.habitatModel?.setHostShape?.(geometry);
         this.applyView();
       })
       .catch((error: unknown) => {
