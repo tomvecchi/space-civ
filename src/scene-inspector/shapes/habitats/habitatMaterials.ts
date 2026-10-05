@@ -22,6 +22,8 @@ export interface HabitatMaterials {
   solarPanel: THREE.MeshStandardMaterial;
   /** Tanks, pressurised modules and dishes on a rock's surface: insulated, off-white. Double-sided, for a dish's back. */
   tank: THREE.MeshStandardMaterial;
+  /** Industrial radiators run hot enough to glow: a dull red, by their own light (MINING_RADIATOR_K). Double-sided, as all radiators. */
+  hotRadiator: THREE.MeshStandardMaterial;
   /** Agricultural modules: glazed and lit from within, glowing green. */
   greenhouse: THREE.MeshStandardMaterial;
   /** The underside of a stacked deck: the lit, sky-blue ceiling of the level below, which is where that level's daylight comes from. */
@@ -129,6 +131,14 @@ export function habitatMaterials(finish: StructuralFinish = FINISHES.steel): Hab
       envMapIntensity: 0.5,
       side: THREE.DoubleSide,
     }),
+    hotRadiator: new THREE.MeshStandardMaterial({
+      color: 0x2b2522,
+      emissive: blackbodyColour(MINING_RADIATOR_K),
+      emissiveIntensity: 0.85,
+      roughness: 0.6,
+      metalness: 0.3,
+      side: THREE.DoubleSide,
+    }),
     solarPanel: new THREE.MeshStandardMaterial({ color: 0x1d2f5c, roughness: 0.18, metalness: 0.5, envMap: env, envMapIntensity: 1.2, side: THREE.DoubleSide }),
     tank: new THREE.MeshStandardMaterial({ color: 0xd8d3c6, roughness: 0.55, metalness: 0.1, envMap: env, envMapIntensity: 0.6, side: THREE.DoubleSide }),
     facetMirror: new THREE.MeshStandardMaterial({
@@ -152,6 +162,26 @@ export function habitatMaterials(finish: StructuralFinish = FINISHES.steel): Hab
       envMap: env,
     }),
   };
+}
+
+/**
+ * The temperature an industrial plant's radiators run at, K — past the Draper point, so they glow red
+ * (notes/types.md: a mining site's radiators are "distinguished by their red-hot blackbody glow").
+ * Hot radiators are small radiators: an ore smelter's heat comes off it hot, and is cheapest shed hot.
+ */
+export const MINING_RADIATOR_K = 950;
+
+/**
+ * The colour of a blackbody at `temperatureK`, as a linear-light colour at unit peak — Tanner Helland's
+ * fit to the CIE blackbody locus, good from 1,000 K to 40,000 K and serviceable just below it.
+ */
+export function blackbodyColour(temperatureK: number): THREE.Color {
+  const t = temperatureK / 100;
+  const red = t <= 66 ? 255 : 329.698727446 * (t - 60) ** -0.1332047592;
+  const green = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * (t - 60) ** -0.0755148492;
+  const blue = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  const clamp = (value: number) => THREE.MathUtils.clamp(value, 0, 255) / 255;
+  return new THREE.Color().setRGB(clamp(red), clamp(green), clamp(blue), THREE.SRGBColorSpace);
 }
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { asteroidComposition } from '../../../data/asteroidComposition';
 import type { ComputroniumDesign } from '../../../data/habitatDesign';
 import { habitatDesign, moonBrainStreams } from '../../../data/habitatSizing';
-import { blackbodyColour, buildMoonBrain } from './moonBrain';
+import { blackbodyColour } from './habitatMaterials';
+import { buildMoonBrain } from './moonBrain';
 
 /** A generated Moon Brain, so the record is exactly what the sizing makes. */
 function design(): ComputroniumDesign {

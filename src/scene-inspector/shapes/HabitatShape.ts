@@ -11,6 +11,7 @@ import { buildHempsellCylinder, buildKalpanaCylinder } from './habitats/deckedCy
 import { buildDiskworld } from './habitats/diskworld';
 import { buildDumbbell } from './habitats/dumbbell';
 import { buildMcKendreeCylinder } from './habitats/mckendreeCylinder';
+import { buildMiningComplex, buildMiningRemains } from './habitats/mining';
 import { buildMoonBrain } from './habitats/moonBrain';
 import { buildOneillCylinder } from './habitats/oneillCylinder';
 import { buildRobinsonTerrarium } from './habitats/robinsonTerrarium';
@@ -84,13 +85,16 @@ export function buildHabitatModel(habitat: HabitatAssignment, hostRadiusKm: numb
     case 'moonBrain':
       if (geometry.kind === 'computronium') return buildMoonBrain(geometry, seed, finish);
       return placeholderCylinder(envelope);
+    case 'miningComplex':
+      if (geometry.kind === 'mining') return buildMiningComplex(geometry, hostRadiusKm, habitat.composition?.spectralType ?? 'S', seed, finish);
+      return placeholderCylinder(envelope);
+    case 'miningRemains':
+      return buildMiningRemains(hostRadiusKm, habitat.composition?.spectralType ?? 'S', seed);
     case 'virgaSphere':
     case 'millennialSphere':
     case 'tentedCraters':
     case 'tentedAsteroid':
     case 'asteroidCaves':
-    case 'miningComplex':
-    case 'miningRemains':
     case 'undeveloped':
       return placeholderCylinder(envelope);
   }

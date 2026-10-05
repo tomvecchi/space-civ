@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TerrariumDesign } from '../../../data/habitatDesign';
-import { spectralTypeAppearance } from '../../../data/spectralTypeColor';
 import { finishModel, gridSurface, horizontalRing, hullPlating, toNonIndexed, type HabitatModel } from './habitatModel';
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
+import { placeholderRock, rockAppearance } from './hostRock';
 import { landMaterial } from './landscape';
 import { surfaceStructures, type SurfaceStructureKind } from './surfaceStructures';
 
@@ -52,9 +52,9 @@ export function buildRobinsonTerrarium(
   const portal = PORTAL_RADIUS * cavityRadius;
   const materials = habitatMaterials(finish);
   const rockMaterial = buildRockMaterial(spectralType, portal);
-  const rockLining = new THREE.MeshStandardMaterial({ ...appearanceOf(spectralType), side: THREE.DoubleSide });
+  const rockLining = new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), side: THREE.DoubleSide });
 
-  const rock = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(new THREE.IcosahedronGeometry(1, 4), rockMaterial);
+  const rock = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(placeholderRock(), rockMaterial);
   const shafts = new THREE.Mesh(buildPortalShafts(rock.geometry, cavityLength, portal), rockLining);
   const structures = surfaceStructures(
     { seed, count: STRUCTURE_COUNT, size: STRUCTURE_SIZE, kinds: STRUCTURE_KINDS, avoid: (point) => Math.hypot(point.x, point.z) < portal * PORTAL_CLEARANCE },
@@ -116,18 +116,13 @@ const LIGHTLINE_COLOUR = new THREE.Color(0xfff3dc);
 const LIGHTLINE_LIGHTS = 3;
 const LIGHTLINE_INTENSITY = 0.7;
 
-function appearanceOf(spectralType: string): { color: number; roughness: number; metalness: number } {
-  const appearance = spectralTypeAppearance(spectralType);
-  return { color: appearance.color, roughness: appearance.roughness, metalness: appearance.metalness };
-}
-
 /**
  * The rock: coloured by the host's spectral type, like its natural view, and with the portals cut out —
  * no fragment drawn within `portal` of the spin axis. Double-sided, so looking in through a portal shows
  * the rock's own inside rather than empty space.
  */
 function buildRockMaterial(spectralType: string, portal: number): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ ...appearanceOf(spectralType), side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uPortal = { value: portal };
     shader.vertexShader = shader.vertexShader

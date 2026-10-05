@@ -52,4 +52,24 @@ describe('surfaceStructures', () => {
     a.fitTo(bigger);
     expect(Math.min(...vertices(a.group).map((vertex) => vertex.length()))).toBeGreaterThan(1.4);
   });
+
+  it('places its minimums first — a mass driver standing several footprints off the rock', () => {
+    const structures = surfaceStructures({ ...OPTIONS, count: 3, kinds: { quarry: 1 }, minimum: { massDriver: 3 } }, habitatMaterials());
+    structures.fitTo(new THREE.IcosahedronGeometry(1, 5));
+    // A quarry is a flat pit; only a mass driver's rails reach this far up.
+    expect(Math.max(...vertices(structures.group).map((vertex) => vertex.length()))).toBeGreaterThan(1 + OPTIONS.size * 0.7 * 3);
+  });
+
+  it('places fixed structures where it is told, before any it scatters', () => {
+    const point = new THREE.Vector3(0, 0.7, 0);
+    const structures = surfaceStructures(
+      { ...OPTIONS, count: 0, fixed: () => [{ kind: 'massDriver', point, normal: new THREE.Vector3(0, 1, 0), size: 0.05, shape: { length: 10, lean: 0 } }] },
+      habitatMaterials(),
+    );
+    structures.fitTo(new THREE.IcosahedronGeometry(1, 5));
+    const ys = vertices(structures.group).map((vertex) => vertex.y);
+    // Standing straight up from 0.7 for ten footprints of 0.05.
+    expect(Math.min(...ys)).toBeLessThan(0.7);
+    expect(Math.max(...ys)).toBeGreaterThan(0.7 + 0.05 * 10 * 0.95);
+  });
 });

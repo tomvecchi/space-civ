@@ -4,7 +4,7 @@ import { MOON_BRAIN_FOUNTAINS, MOON_BRAIN_STREAMS_PER_FOUNTAIN } from '../../../
 import type { ComputroniumDesign } from '../../../data/habitatDesign';
 import { moonBrainStreams } from '../../../data/habitatSizing';
 import { finishModel, gridSurface, strut, toNonIndexed, type HabitatModel } from './habitatModel';
-import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
+import { blackbodyColour, habitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { tileTint } from './solarCollectors';
 
 /**
@@ -276,17 +276,4 @@ function streamMaterial(speedMS: number): { material: THREE.MeshBasicMaterial; u
   };
   material.customProgramCacheKey = () => 'moon-brain-streams';
   return { material, update: (elapsedS) => (time.value = elapsedS) };
-}
-
-/**
- * The colour of a blackbody at `temperatureK`, as a linear-light colour at unit peak — Tanner Helland's
- * fit to the CIE blackbody locus, good from 1,000 K to 40,000 K and serviceable just below it.
- */
-export function blackbodyColour(temperatureK: number): THREE.Color {
-  const t = temperatureK / 100;
-  const red = t <= 66 ? 255 : 329.698727446 * (t - 60) ** -0.1332047592;
-  const green = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * (t - 60) ** -0.0755148492;
-  const blue = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
-  const clamp = (value: number) => THREE.MathUtils.clamp(value, 0, 255) / 255;
-  return new THREE.Color().setRGB(clamp(red), clamp(green), clamp(blue), THREE.SRGBColorSpace);
 }

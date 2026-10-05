@@ -146,6 +146,21 @@ function farthestReach(root: THREE.Object3D, spinners: THREE.Object3D[]): number
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     const geometry = node.geometry as THREE.BufferGeometry;
+    // An empty part — a material no structure on this rock happened to use — reaches nowhere.
+    if (!geometry.getAttribute('position')) return;
+    if (node instanceof THREE.InstancedMesh) {
+      // Each instance by its bounding sphere — which holds however the instance turns, so a tumbling
+      // chunk of rubble is measured once for every orientation it will ever take.
+      geometry.computeBoundingSphere();
+      const sphere = geometry.boundingSphere!;
+      const instance = new THREE.Matrix4();
+      for (let index = 0; index < node.count; index++) {
+        node.getMatrixAt(index, instance);
+        instance.premultiply(node.matrixWorld);
+        farthest = Math.max(farthest, vertex.copy(sphere.center).applyMatrix4(instance).length() + sphere.radius * instance.getMaxScaleOnAxis());
+      }
+      return;
+    }
     let spinner: THREE.Object3D | undefined;
     for (let ancestor: THREE.Object3D | null = node; ancestor && !spinner; ancestor = ancestor.parent) {
       if (spinners.includes(ancestor)) spinner = ancestor;
