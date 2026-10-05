@@ -20,6 +20,8 @@ export interface HabitatMaterials {
   facetMirror: THREE.MeshStandardMaterial;
   /** Agricultural modules: glazed and lit from within, glowing green. */
   greenhouse: THREE.MeshStandardMaterial;
+  /** The underside of a stacked deck: the lit, sky-blue ceiling of the level below, which is where that level's daylight comes from. */
+  artificialSky: THREE.MeshStandardMaterial;
 }
 
 /**
@@ -114,7 +116,15 @@ export function habitatMaterials(finish: StructuralFinish = FINISHES.steel): Hab
     }),
     mirror: new THREE.MeshStandardMaterial({ color: 0xe9eef6, roughness: 0.07, metalness: 1, envMap: env, side: THREE.DoubleSide }),
     mirrorBack: new THREE.MeshStandardMaterial({ color: 0x30343c, roughness: 0.8, metalness: 0.2 }),
-    radiator: new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.6, metalness: 0.3, envMap: env, envMapIntensity: 0.5 }),
+    // Double-sided: a flat radiator radiates from both faces, and both are seen.
+    radiator: new THREE.MeshStandardMaterial({
+      color: 0x3a3f47,
+      roughness: 0.6,
+      metalness: 0.3,
+      envMap: env,
+      envMapIntensity: 0.5,
+      side: THREE.DoubleSide,
+    }),
     facetMirror: new THREE.MeshStandardMaterial({
       color: 0xdfe6f0,
       roughness: 0.1,
@@ -123,6 +133,10 @@ export function habitatMaterials(finish: StructuralFinish = FINISHES.steel): Hab
       side: THREE.DoubleSide,
       flatShading: true,
     }),
+    artificialSky: Object.assign(
+      new THREE.MeshStandardMaterial({ color: 0x9fcbee, emissive: 0x5d9ad4, emissiveIntensity: 0.65, roughness: 0.9, metalness: 0 }),
+      { name: 'artificial sky' },
+    ),
     greenhouse: new THREE.MeshStandardMaterial({
       color: 0xb3dc98,
       emissive: 0x3f7a2c,

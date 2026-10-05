@@ -1,0 +1,190 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import type { RotatingDesign } from '../../../data/habitatDesign';
+import type { HabitatModel } from './habitatModel';
+import { buildHempsellCylinder, buildKalpanaCylinder } from './deckedCylinder';
+
+function design(overrides: Partial<RotatingDesign> = {}): RotatingDesign {
+  return {
+    kind: 'rotating',
+    hullCount: 1,
+    spinRadiusM: 2_000,
+    lengthM: 2_600,
+    spinRateRpm: 0.67,
+    densityPerKm2: 5_000,
+    shieldingMassKg: 1,
+    structuralMassKg: 1,
+    ...overrides,
+  };
+}
+
+function meshes(root: THREE.Object3D): THREE.Mesh[] {
+  const found: THREE.Mesh[] = [];
+  root.traverse((node) => {
+    if (node instanceof THREE.Mesh) found.push(node);
+  });
+  return found;
+}
+
+function land(model: HabitatModel): THREE.Mesh {
+  return meshes(model.object).find((mesh) => (mesh.material as THREE.Material).customProgramCacheKey() === 'habitat-land')!;
+}
+
+/** Distinct radii (from the axis) the land surfaces sit at, in the model's own units. */
+function landRadii(model: HabitatModel): number[] {
+  const positions = land(model).geometry.getAttribute('position');
+  const radii = new Set<string>();
+  for (let index = 0; index < positions.count; index++) {
+    radii.add(Math.hypot(positions.getX(index), positions.getZ(index)).toFixed(4));
+  }
+  return [...radii].map(Number).sort((a, b) => b - a);
+}
+
+describe('buildKalpanaCylinder', () => {
+  it('is normalised to a unit bounding radius, with no degenerate vertices', () => {
+    const model = buildKalpanaCylinder(design(), 1);
+    model.object.updateMatrixWorld(true);
+    const vertex = new THREE.Vector3();
+    let farthest = 0;
+    for (const mesh of meshes(model.object)) {
+      const positions = mesh.geometry.getAttribute('position');
+      for (let index = 0; index < positions.count; index++) {
+        vertex.fromBufferAttribute(positions, index).applyMatrix4(mesh.matrixWorld);
+        farthest = Number.isFinite(vertex.lengthSq()) ? Math.max(farthest, vertex.length()) : NaN;
+      }
+    }
+    expect(farthest).toBeLessThanOrEqual(1 + 1e-6);
+    expect(farthest).toBeGreaterThan(0.99);
+    model.dispose();
+  });
+
+  it('lays one floor for a single-level design, and one per level for a stacked one, a ceiling apart', () => {
+    const single = buildKalpanaCylinder(design({ levelCount: 1 }), 1);
+    expect(landRadii(single)).toHaveLength(1);
+    single.dispose();
+
+    const stacked = buildKalpanaCylinder(design({ levelCount: 5, ceilingHeightM: 140 }), 1);
+    const radii = landRadii(stacked);
+    expect(radii).toHaveLength(5);
+    for (let level = 1; level < radii.length; level++) {
+      // 140 m at a 2 km spin radius.
+      expect(radii[level - 1] - radii[level]).toBeCloseTo(0.07, 3);
+    }
+    stacked.dispose();
+  });
+
+  it('keeps every deck’s underside between its own floor and the floor below, even when decks are packed tight', () => {
+    // 83 levels 110 m apart in a 45 km cylinder — the tightest stack the sizing produces.
+    const model = buildKalpanaCylinder(design({ spinRadiusM: 45_310, lengthM: 58_900, levelCount: 83, ceilingHeightM: 110 }), 1);
+    const spacing = 110 / 45_310;
+    const floors = landRadii(model);
+    const undersides = meshes(model.object).find((mesh) => (mesh.material as THREE.Material).name === 'artificial sky')!;
+    const positions = undersides.geometry.getAttribute('position');
+    for (let index = 0; index < positions.count; index += 97) {
+      const radius = Math.hypot(positions.getX(index), positions.getZ(index));
+      const floorBelow = floors.find((floor) => floor > radius)!;
+      expect(floorBelow - radius).toBeGreaterThan(spacing * 0.5);
+    }
+    model.dispose();
+  });
+
+  it('spins the hull and leaves the end mirrors still', () => {
+    const model = buildKalpanaCylinder(design({ spinRateRpm: 1 }), 1);
+    const [rotor, stator] = model.object.children[0].children[0].children;
+    model.update(15);
+    expect(rotor.rotation.y).toBeCloseTo(Math.PI / 2);
+    expect(stator.rotation.y).toBe(0);
+    model.dispose();
+  });
+});
+
+describe('buildHempsellCylinder', () => {
+  const hempsell = (overrides: Partial<RotatingDesign> = {}): RotatingDesign => design({ lengthM: 3_200, ...overrides });
+
+  function glass(model: HabitatModel): THREE.Mesh {
+    return meshes(model.object).find((mesh) => (mesh.material as THREE.MeshStandardMaterial).transparent)!;
+  }
+
+  /** Radii (from the axis) the ceiling glass sits at, in the model's own units — the glass along the length, not the glazed end walls. */
+  function glassRadii(model: HabitatModel): Set<string> {
+    const positions = glass(model).geometry.getAttribute('position');
+    const radii = new Set<string>();
+    for (let index = 0; index < positions.count; index++) {
+      if (Math.abs(positions.getY(index)) > 0.799) continue; // the end walls, at ±(L/2 + a little)
+      radii.add(Math.hypot(positions.getX(index), positions.getZ(index)).toFixed(4));
+    }
+    return radii;
+  }
+
+  it('glazes a ceiling one level above the innermost floor, the full length of the cylinder', () => {
+    const model = buildHempsellCylinder(hempsell({ levelCount: 5, ceilingHeightM: 140 }), 1);
+    const floors = landRadii(model);
+    const ceiling = [...glassRadii(model)].map(Number);
+    // A cylinder: one radius everywhere, 140 m (0.07 R) inside the innermost of the five floors.
+    expect(ceiling).toHaveLength(1);
+    expect(floors.at(-1)! - ceiling[0]).toBeCloseTo(0.07, 3);
+    model.dispose();
+  });
+
+  it('keeps the core open even when the ceiling height would reach the axis', () => {
+    const model = buildHempsellCylinder(hempsell({ spinRadiusM: 400, lengthM: 640, ceilingHeightM: 1_000 }), 1);
+    expect(Number([...glassRadii(model)][0])).toBeGreaterThan(0.19);
+    model.dispose();
+  });
+
+  it('runs 1.6R long against a Kalpana’s 1.3R, and is still normalised', () => {
+    /** Length of the land along the axis, in R — the hull's length, the land running its whole inside. */
+    const landLength = (model: HabitatModel): number => {
+      const positions = land(model).geometry.getAttribute('position');
+      let top = -Infinity;
+      let bottom = Infinity;
+      for (let index = 0; index < positions.count; index++) {
+        top = Math.max(top, positions.getY(index));
+        bottom = Math.min(bottom, positions.getY(index));
+      }
+      return top - bottom;
+    };
+    const kalpana = buildKalpanaCylinder(design(), 1);
+    const model = buildHempsellCylinder(hempsell(), 1);
+    expect(landLength(kalpana)).toBeCloseTo(1.3);
+    expect(landLength(model)).toBeCloseTo(1.6);
+    model.object.updateMatrixWorld(true);
+    const vertex = new THREE.Vector3();
+    let farthest = 0;
+    for (const mesh of meshes(model.object)) {
+      const positions = mesh.geometry.getAttribute('position');
+      for (let index = 0; index < positions.count; index++) {
+        farthest = Math.max(farthest, vertex.fromBufferAttribute(positions, index).applyMatrix4(mesh.matrixWorld).length());
+      }
+    }
+    expect(farthest).toBeLessThanOrEqual(1 + 1e-6);
+    kalpana.dispose();
+    model.dispose();
+  });
+
+  it('glazes its end walls, from the core out to the hull, so the levels show end-on', () => {
+    const model = buildHempsellCylinder(hempsell({ levelCount: 5, ceilingHeightM: 140 }), 1);
+    const positions = glass(model).geometry.getAttribute('position');
+    let outermostEndGlass = 0;
+    for (let index = 0; index < positions.count; index++) {
+      if (Math.abs(positions.getY(index)) <= 0.8) continue;
+      outermostEndGlass = Math.max(outermostEndGlass, Math.hypot(positions.getX(index), positions.getZ(index)));
+    }
+    expect(outermostEndGlass).toBeCloseTo(1, 5);
+    model.dispose();
+  });
+
+  it('gives every deck a thickness, capped at both ends, with its sky beneath it', () => {
+    // 5 levels 140 m apart at a 2 km radius: 0.07 R spacing, so decks 0.014 R thick.
+    const model = buildHempsellCylinder(hempsell({ levelCount: 5, ceilingHeightM: 140 }), 1);
+    const sky = meshes(model.object).find((mesh) => (mesh.material as THREE.Material).name === 'artificial sky')!;
+    const skyRadii = new Set<string>();
+    const skyPositions = sky.geometry.getAttribute('position');
+    for (let index = 0; index < skyPositions.count; index++) skyRadii.add(Math.hypot(skyPositions.getX(index), skyPositions.getZ(index)).toFixed(4));
+    const floors = landRadii(model);
+    // Each deck's sky is its thickness below its floor.
+    for (const floor of floors.slice(1)) expect(skyRadii.has((floor + 0.014).toFixed(4))).toBe(true);
+    model.dispose();
+  });
+});
+

@@ -241,15 +241,20 @@
   of the 10 t/m² of regolith every roofed type buys — so its own sky is the radiation shield, and the
   mass is breathable air rather than dead rock. Its floor therefore carries that whole column instead
   of a sealed level's `ρ·h`, exactly the case the internal-load section above already anticipated.
-  Result: 72.8 Tt for a 1,000 km ring against 133.9 Tt for a 460 km single-level cylinder.
+  Result: 72.8 Tt for a 1,000 km ring. The McKendree cylinder is now open the same way and pays no
+  shielding either, but a single-level 460 km cylinder costs 220.3 Tt: its open surface runs ten radii
+  along the axis and carries the full column over all of it (177.2 Tt of the total is that load).
 * **The McKendree cylinder's level count dominates everything.** At 460 km the 0.8 g line is 92 km in:
 
-  | ceiling | levels | floor area | residents at the density curve |
+  | ceiling | levels | floor area (pair) | residents |
   |---|---:|---:|---:|
-  | 1 km | 93 | 2.21×10⁹ km² (4.3 Earths) | 2,218 B |
-  | 2 km | 47 | 1.11×10⁹ km² | 1,115 B |
-  | 5 km | 19 | 4.43×10⁸ km² | 249 B |
-  | unstacked | 1 | 1.33×10⁷ km² | 14 B |
+  | 1 km | 93 | 2.23×10⁹ km² (4.4 Earths) | 2,239 B |
+  | 2 km | 47 | 1.12×10⁹ km² | 1,124 B |
+  | 5 km | 19 | 4.56×10⁸ km² | 256 B |
+  | unstacked | 1 | 2.66×10⁷ km² | 28 B |
+
+  (Re-derived when the type became open to its axis: the open surface is now the whole lateral wall
+  rather than half of it, which doubles the unstacked figure and adds a little to every stacked one.)
 
   A 1 km ceiling would put a quarter of the entire civilisation inside one object. The authored fleet
   uses the 5 km ceiling, stacked and single-level in a 3:4 mix, which is also what the type's own
@@ -270,9 +275,9 @@
   deliberately declines to debias the outer system at all.
 * So the Mining Remains total measures **how much mining has happened**, not how much material exists,
   and it is not the constraint. The real one is demographic: what share of the civilisation should live
-  in megastructures. The fleet is sized to **~9%** — comparable to the gas giants' 12.6%, well under
+  in megastructures. The fleet is sized to **~10%** — comparable to the gas giants' 12.6%, well under
   the main belt's 68% — which costs 4,249 Tt of carbon, 46% of what has already been mined.
-* The dial is the number of *stacked* McKendrees. Each is ~248 B residents, 2.3% of the map on its own;
+* The dial is the number of *stacked* McKendrees. Each is ~255 B residents, 2.2% of the map on its own;
   Bishop rings are 3–32 B and are effectively landmarks. Doubling the rings barely moves the total,
   while a fourth stacked cylinder adds a full 2%.
 * Megastructure atmospheres being Kuiper-sourced is a worldbuilding consequence worth noting: the

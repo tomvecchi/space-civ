@@ -77,7 +77,8 @@ Two setting-level decisions that the rest of this list depends on:
     * Superseded: density is a per-object draw now, centred by floor area rather than fixed per type. A torus is small enough that it usually still lands in city territory, so the spirit holds — but a torus can be parkland and an O'Neill can be dense, and which it is depends on the habitat rather than the shape.
 
 * Bernal sphere
-  * A rotating sphere with the habitable area located along the equatorial region. Only about ~20 degrees either side of the equator is built-up to an urban environment.
+  * A rotating sphere with the habitable area located along the equatorial region. ~~Only about ~20 degrees either side of the equator is built-up to an urban environment.~~ **Amended**: the land runs to **±38°** — out to where the window ring begins on the sun side, and the same on the other. Spin gravity there is cos 38° ≈ 0.79 g, the 0.8 g line the stacked cylinders stop at, so all of it counts as habitable: `4πR²·sin 38°`, 1.8× the old band.
+  * That land is a valley that isn't level under its own gravity — tilted up to 38° off at its rims — so it holds **no lakes**: standing water would run downhill and pool along the equator. Instead one straight river runs round the equator, the valley floor.
   * The habitat also has a series of separate, toroidal rings above and below the sphere’s poles, which are used for farming
   * Achievable population is scaled with the size of the main sphere’s equatorial strip. Density is similar to in the Stanford torus.
 
@@ -139,11 +140,11 @@ The scaling went mostly into *size* rather than count, because population per ob
 density curve actually rations: an O'Neill pair at 3.2 km holds 1 M, at 26 km it holds 35 M, and at
 40 km — near the fiber-tier ceiling of 45.3 km — it holds 80 M. The swarms now run large habitats.
 
-* **Earth-Moon L4/L5** — 800 each. 8 km tori, 26 km O'Neill pairs, 4 km Bernal spheres. 13.4 B each.
+* **Earth-Moon L4/L5** — 800 each. 8 km tori, 26 km O'Neill pairs, 4 km Bernal spheres. 13.5 B each.
 * **Sun-Earth L4/L5** — 800 each, and the largest of anything that isn't a megastructure: 12 km tori,
   40 km O'Neill pairs, 6 km Bernals. 30 B each. Free space with no Moon to crowd them.
 * **Sun-Mars L4/L5** — 300 each, the one swarm spanning both families: tori, Bernals and weightless
-  spheres together. 0.75 B each.
+  spheres together. 0.76 B each.
 * **Geosynchronous rings** — 700 around Earth, 300 around Mars, evenly spaced all the way round.
   These are the one orbit kind with no free parameters: a synchronous orbit has exactly one radius
   (`∛(GM·T²/4π²)` against the *sidereal* day — 42,164 km at Earth, 20,428 km at Mars) and it must lie
@@ -167,7 +168,7 @@ same safety factor of 2 the other tiers use, not speculation, which is why the r
 Worth noting that both canonical published designs land just *inside* that ceiling with no tuning on
 either side: a 1,000 km Bishop ring is 85% of CNT's `R_useful`, a 460 km McKendree cylinder 39%.
 
-**The fleet as placed: 37 objects, 15.5% of all residents.** 24 Bishop rings at Sun-Earth L4/L5 (20
+**The fleet as placed: 37 objects, 15.8% of all residents.** 24 Bishop rings at Sun-Earth L4/L5 (20
 flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
 4 single-level). Sized against the material the setting has actually mined: see
 [sizing.md](sizing.md)'s "What limits the fleet".
@@ -180,7 +181,9 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
     the radiation shield*, and the mass that would have been dead rock is breathable air instead. The
     ring's floor carries that full column rather than a sealed level's `ρ·h`; [sizing.md](sizing.md)
     already named this case before there was a type to use it.
-  * Consequently cheaper than the smaller McKendree: 72.8 Tt against 133.9 Tt for a single-level one.
+  * Consequently cheap: 72.8 Tt. The McKendree, now open in the same way, pays no shielding either,
+    but a single-level one costs 220.3 Tt per cylinder — its open surface is ten radii long and carries a
+    full atmospheric column over all of it.
   * Habitable area `2πR·0.5R = πR²` = 3.14 million km², about 0.6% of Earth's surface. Single, not
     paired — an open ring has no counter-rotating twin in the settings this is drawn from.
   * ~~Does not stack: there is no hull to hang an inner floor from.~~ **Amended: it stacks exactly as
@@ -199,10 +202,25 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
     * A stacked ring is therefore substantial: 26 decks at the 8 km ceiling, 34 at 6 km, and up to 101
       at 2 km — 59 B to 287 B residents against a flat ring's 3.1 B. The fleet authors only the two
       shallowest-stack ceilings, so a stacked ring stays comparable to a single-level McKendree.
-    * **Only the innermost layer is sunlit.** Everything outward of it is sealed deck and has to be
-      lit, so the ring is the one type that is neither all-sunlit nor all-dark: it states its own
-      `sunlitAreaM2` and the rest is charged (a 34-deck ring spends 31% of its energy on lighting; a
-      flat one, none).
+    * **Nothing is sunlit.** ~~Only the innermost layer is sunlit~~ — **Amended**: lying flat to the Sun,
+      the ring's land never sees it (rays in the ring's plane meet the near side's hull first), so an
+      artificial "hamburger" sun at the centre lights it, shaded above and below so none of its light is
+      wasted on space. Every floor — open surface and sealed decks alike — is therefore billed at
+      AMBIENT_LIGHTING_W_PER_M2: a flat ring spends 27% of its energy on lighting, a 34-deck one 31%.
+
+* McKendree cylinder
+  * Source: Tom McKendree's nanotube cylinders, as Orion's Arm draws them — 460 km in radius and ten
+    radii (4,600 km) long, **two of them end to end on one axis**, counter-rotating so the pair carries
+    no net angular momentum.
+  * **A Bishop ring stretched along its axis**: no roof and no windows, its land the *whole* lateral
+    wall (`2πR·10R = 20πR²`), held down by spin gravity and closed at each end by a wall, its own air the
+    radiation shield exactly as the ring's is (`openToSpace`, nothing shielded). Was an O'Neill scaled up
+    — half land, half window, 12πR² shielded — until the artwork it's drawn from said otherwise.
+  * **Lit by a linear sun** down the shared axis, since land that faces the axis all the way round can
+    never see the real one — so, like the ring, every floor is billed for its light: 34% of the energy
+    of a single-level cylinder, 39% of a stacked one.
+  * Stacks as the ring does — open surface innermost, sealed decks under it — at its own spacious
+    1–5 km ceilings (see [sizing.md](sizing.md)).
 
 * Virga sphere
   * Source: Karl Schroeder's *Virga* books — a nanotube balloon 5,000 km across, full of breathable

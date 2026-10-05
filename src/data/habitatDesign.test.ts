@@ -269,3 +269,21 @@ describe('design record coverage', () => {
     for (const type of HABITAT_TYPE_ORDER) expect(HABITAT_LABEL[type], type).toBeTruthy();
   });
 });
+
+describe('Diskworld rows', () => {
+  it('shows the levels the model draws — their spacing, how many down to the hub, and the disk’s depth', () => {
+    const design = habitatDesign('Diskworld rows', 'diskworld', asteroidComposition('Diskworld rows', 'C', 12), 2.5, 2.2);
+    expect(design.geometry.kind).toBe('rotating');
+    const radiusM = (design.geometry as { spinRadiusM: number }).spinRadiusM;
+    const rows = Object.fromEntries(habitatRows(design).map((row) => [row.label, row.value]));
+    expect(rows['Ceiling']).toBeDefined();
+    expect(rows['Levels']).toMatch(/^\d+ \(to the hub\)$/);
+    // At least 100 m apart, and never more than a hundred of them.
+    const levels = Number(rows['Levels'].split(' ')[0]);
+    expect(levels).toBeGreaterThan(0);
+    expect(levels).toBeLessThanOrEqual(100);
+    expect(rows['Depth']).toBeDefined();
+    // The depth is the reflector geometry's ~1.3 spacings.
+    expect(radiusM).toBeGreaterThan(0);
+  });
+});

@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-10-03",
+  "generatedAt": "2026-10-05",
   "epochLabel": "2900-01-01",
   "totalObjects": 1565743,
   "inhabitedObjects": 1237656,
-  "totalPopulation": 11785696523156.498,
-  "medianInhabitedPopulation": 450370.75710457255,
+  "totalPopulation": 11880368313108.617,
+  "medianInhabitedPopulation": 467388.30846131867,
   "largestHabitat": {
     "name": "SJL4 Cylinder 1",
     "typeLabel": "McKendree cylinder",
-    "population": 247799780728.32056,
+    "population": 255245103989.91608,
     "diameterKm": 920
   },
   "byRegion": [
@@ -16,7 +16,7 @@
       "key": "planetary",
       "label": "Planets & moons",
       "objects": 458,
-      "population": 115918744438.69272
+      "population": 115938551313.03119
     },
     {
       "key": "atmospheric",
@@ -28,37 +28,37 @@
       "key": "synthetic",
       "label": "Synthetic bodies (user-defined)",
       "objects": 5711,
-      "population": 95086469887.39084
+      "population": 95428792384.63176
     },
     {
       "key": "megastructure",
       "label": "Megastructures",
       "objects": 2137,
-      "population": 1816860006641.8286
+      "population": 1876422592734.5925
     },
     {
       "key": "neo",
       "label": "Near-Earth Object",
       "objects": 42183,
-      "population": 7092083981.820963
+      "population": 7141000274.2487755
     },
     {
       "key": "mbo",
       "label": "Main-Belt Object",
       "objects": 1489546,
-      "population": 7333904683417.402
+      "population": 7366771740414.192
     },
     {
       "key": "trojan",
       "label": "Jupiter Trojan",
       "objects": 17383,
-      "population": 646750035825.7836
+      "population": 648519865071.666
     },
     {
       "key": "centaur",
       "label": "Centaur",
       "objects": 1038,
-      "population": 54510526016.31246
+      "population": 54569523381.19083
     },
     {
       "key": "kbo",
@@ -70,7 +70,7 @@
       "key": "sdo",
       "label": "Scattered Disk Object",
       "objects": 961,
-      "population": 61615980806.54079
+      "population": 61618255393.86933
     }
   ],
   "byFamily": [
@@ -78,7 +78,7 @@
       "key": "rotating",
       "label": "Rotating (spin gravity)",
       "objects": 616376,
-      "population": 2770432229138.3857
+      "population": 2865104019089.901
     },
     {
       "key": "zeroG",
@@ -109,32 +109,32 @@
     {
       "key": "small",
       "label": "Under 1 M",
-      "objects": 752393,
-      "population": 171561446440.0012
+      "objects": 748655,
+      "population": 173725854138.39886
     },
     {
       "key": "million",
       "label": "1 M – 10 M",
-      "objects": 353060,
-      "population": 1277592884030.6172
+      "objects": 355985,
+      "population": 1286693414324.6765
     },
     {
       "key": "tenMillion",
       "label": "10 M – 100 M",
-      "objects": 116086,
-      "population": 3334897781467.1855
+      "objects": 116881,
+      "population": 3356600179362.3496
     },
     {
       "key": "hundredMillion",
       "label": "100 M – 1 B",
-      "objects": 15876,
-      "population": 3546461514139
+      "objects": 15894,
+      "population": 3548603382110.1763
     },
     {
       "key": "billion",
       "label": "1 B and up",
       "objects": 241,
-      "population": 3455182897078.9766
+      "population": 3514745483171.7393
     }
   ],
   "byType": [
@@ -156,7 +156,7 @@
       "key": "mckendreeCylinder",
       "label": "McKendree cylinder",
       "objects": 7,
-      "population": 780625958492.9392,
+      "population": 840188544585.7034,
       "familyKey": "rotating"
     },
     {
@@ -176,8 +176,8 @@
     {
       "key": "dumbbell",
       "label": "Dumbbell",
-      "objects": 100077,
-      "population": 542183692420.67334,
+      "objects": 100099,
+      "population": 542183795679.0493,
       "familyKey": "rotating"
     },
     {
@@ -211,15 +211,15 @@
     {
       "key": "bernalSphere",
       "label": "Bernal sphere",
-      "objects": 90274,
-      "population": 66167003303.46679,
+      "objects": 90194,
+      "population": 101275747842.59854,
       "familyKey": "rotating"
     },
     {
       "key": "stanfordTorus",
       "label": "Stanford torus",
-      "objects": 92046,
-      "population": 45600826879.85756,
+      "objects": 92079,
+      "population": 45601000480.489204,
       "familyKey": "rotating"
     },
     {
@@ -232,8 +232,8 @@
     {
       "key": "diskworld",
       "label": "Diskworld",
-      "objects": 47208,
-      "population": 39419155782.02516,
+      "objects": 47233,
+      "population": 39419338242.693596,
       "familyKey": "rotating"
     },
     {
@@ -384,6 +384,6 @@
       }
     ],
     "estimatedObjects": 108000181570.52367,
-    "estimatedPopulation": 24381027428327.863
+    "estimatedPopulation": 24526323502597.164
   }
 }

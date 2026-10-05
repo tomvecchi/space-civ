@@ -119,13 +119,6 @@ export interface RotatingDesign {
    * cylinders); absent means DEFAULT_CEILING_HEIGHT_M, which is what every non-stacking type has.
    */
   ceilingHeightM?: number;
-  /**
-   * Floor area lit through an open roof, m². Present only for an unroofed geometry (the Bishop ring),
-   * where it is the 1 g surface alone — its sub-decks are sealed basements and have to be lit. Every
-   * other type is all-sunlit or all-dark, which HABITAT_SUNLIT already says; this exists because an
-   * open ring is the one type that is both at once. See `habitatLightingW`.
-   */
-  sunlitAreaM2?: number;
   /** Floors including the 1 g surface. Present iff stacking was on the table (a multi-deck type above `minMultiLevelRadiusM` for its own ceiling), so `1` here means "chose not to stack" rather than "couldn't". */
   levelCount?: number;
   densityPerKm2: number;

@@ -182,8 +182,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 207370.40290792464,
-            "habitableAreaM2": 52649910.512930796,
+            "population": 373282.01477186906,
+            "habitableAreaM2": 94773720.83108573,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -193,7 +193,7 @@
               "spinRateRpm": 0.5055590202589605,
               "densityPerKm2": 3938.66581894749,
               "shieldingMassKg": 1539380400258.9985,
-              "structuralMassKg": 70735283607.24644
+              "structuralMassKg": 77843727432.18584
             }
           }
         }
@@ -265,8 +265,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 130184.53037526122,
-            "habitableAreaM2": 26862199.241291225,
+            "population": 234341.75325484705,
+            "habitableAreaM2": 48353939.19953354,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -276,7 +276,7 @@
               "spinRateRpm": 0.5981854997835372,
               "densityPerKm2": 4846.383916888983,
               "shieldingMassKg": 785398163397.4482,
-              "structuralMassKg": 25485598222.397923
+              "structuralMassKg": 28046737926.237774
             }
           }
         }
@@ -348,8 +348,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 250376.5680196074,
-            "habitableAreaM2": 68767230.05770554,
+            "population": 450696.2828418817,
+            "habitableAreaM2": 123786084.35080585,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -359,7 +359,7 @@
               "spinRateRpm": 0.4729071606505341,
               "densityPerKm2": 3640.9285034384206,
               "shieldingMassKg": 2010619298297.4675,
-              "structuralMassKg": 106196915098.11722
+              "structuralMassKg": 116869026198.26257
             }
           }
         }
@@ -437,8 +437,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 250376.5680196074,
-            "habitableAreaM2": 68767230.05770554,
+            "population": 450696.2828418817,
+            "habitableAreaM2": 123786084.35080585,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -448,7 +448,7 @@
               "spinRateRpm": 0.4729071606505341,
               "densityPerKm2": 3640.9285034384206,
               "shieldingMassKg": 2010619298297.4675,
-              "structuralMassKg": 106196915098.11722
+              "structuralMassKg": 116869026198.26257
             }
           }
         }
@@ -526,8 +526,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 450151.5682382152,
-            "habitableAreaM2": 154726267.62983745,
+            "population": 810306.0127596253,
+            "habitableAreaM2": 278518689.78931314,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -537,7 +537,7 @@
               "spinRateRpm": 0.38612707976739996,
               "densityPerKm2": 2909.3416078202345,
               "shieldingMassKg": 4523893421169.302,
-              "structuralMassKg": 366886696258.22833
+              "structuralMassKg": 403756463897.105
             }
           }
         }
@@ -615,8 +615,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 450151.5682382152,
-            "habitableAreaM2": 154726267.62983745,
+            "population": 810306.0127596253,
+            "habitableAreaM2": 278518689.78931314,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -626,7 +626,7 @@
               "spinRateRpm": 0.38612707976739996,
               "densityPerKm2": 2909.3416078202345,
               "shieldingMassKg": 4523893421169.302,
-              "structuralMassKg": 366886696258.22833
+              "structuralMassKg": 403756463897.105
             }
           }
         }
@@ -680,8 +680,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 6787.820360192201,
-            "habitableAreaM2": 268621.99241291225,
+            "population": 12218.577118196992,
+            "habitableAreaM2": 483539.39199533535,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -691,7 +691,7 @@
               "spinRateRpm": 1.8916286426021365,
               "densityPerKm2": 25269.041820515966,
               "shieldingMassKg": 7853981633.974483,
-              "structuralMassKg": 24851000.101410374
+              "structuralMassKg": 27348366.75077999
             }
           }
         }
@@ -744,8 +744,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 6787.820360192201,
-            "habitableAreaM2": 268621.99241291225,
+            "population": 12218.577118196992,
+            "habitableAreaM2": 483539.39199533535,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -755,7 +755,7 @@
               "spinRateRpm": 1.8916286426021365,
               "densityPerKm2": 25269.041820515966,
               "shieldingMassKg": 7853981633.974483,
-              "structuralMassKg": 24851000.101410374
+              "structuralMassKg": 27348366.75077999
             }
           }
         }
@@ -870,8 +870,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 167272.8978357344,
-            "habitableAreaM2": 38681566.90745936,
+            "population": 301103.5492300999,
+            "habitableAreaM2": 69629672.44732828,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -881,7 +881,7 @@
               "spinRateRpm": 0.5460661530065749,
               "densityPerKm2": 4324.356824425265,
               "shieldingMassKg": 1130973355292.3254,
-              "structuralMassKg": 44290448440.91167
+              "structuralMassKg": 48741355381.098755
             }
           }
         },
@@ -958,8 +958,8 @@
           },
           "habitat": {
             "type": "bernalSphere",
-            "population": 167272.8978357344,
-            "habitableAreaM2": 38681566.90745936,
+            "population": 301103.5492300999,
+            "habitableAreaM2": 69629672.44732828,
             "structuralMaterial": "Carbon fiber",
             "limitingFactor": "hostShieldingMass",
             "geometry": {
@@ -969,7 +969,7 @@
               "spinRateRpm": 0.5460661530065749,
               "densityPerKm2": 4324.356824425265,
               "shieldingMassKg": 1130973355292.3254,
-              "structuralMassKg": 44290448440.91167
+              "structuralMassKg": 48741355381.098755
             }
           }
         },
@@ -1034,7 +1034,6 @@
               "lengthM": 500000,
               "spinRateRpm": 0.029909274989176858,
               "ceilingHeightM": 4000,
-              "sunlitAreaM2": 3141592653589.793,
               "levelCount": 1,
               "densityPerKm2": 1000,
               "shieldingMassKg": 0,
@@ -1061,7 +1060,6 @@
               "lengthM": 500000,
               "spinRateRpm": 0.029909274989176858,
               "ceilingHeightM": 6000,
-              "sunlitAreaM2": 2519557308179.0137,
               "levelCount": 34,
               "densityPerKm2": 800,
               "shieldingMassKg": 0,
@@ -1088,7 +1086,6 @@
               "lengthM": 500000,
               "spinRateRpm": 0.029909274989176858,
               "ceilingHeightM": 8000,
-              "sunlitAreaM2": 2513274122871.8345,
               "levelCount": 26,
               "densityPerKm2": 800,
               "shieldingMassKg": 0,
@@ -1134,7 +1131,6 @@
               "lengthM": 500000,
               "spinRateRpm": 0.029909274989176858,
               "ceilingHeightM": 4000,
-              "sunlitAreaM2": 3141592653589.793,
               "levelCount": 1,
               "densityPerKm2": 1000,
               "shieldingMassKg": 0,
@@ -1161,7 +1157,6 @@
               "lengthM": 500000,
               "spinRateRpm": 0.029909274989176858,
               "ceilingHeightM": 6000,
-              "sunlitAreaM2": 2519557308179.0137,
               "levelCount": 34,
               "densityPerKm2": 800,
               "shieldingMassKg": 0,
@@ -1188,7 +1183,6 @@
               "lengthM": 500000,
               "spinRateRpm": 0.029909274989176858,
               "ceilingHeightM": 8000,
-              "sunlitAreaM2": 2513274122871.8345,
               "levelCount": 26,
               "densityPerKm2": 800,
               "shieldingMassKg": 0,
@@ -1223,8 +1217,8 @@
           },
           "habitat": {
             "type": "mckendreeCylinder",
-            "population": 247799780728.32056,
-            "habitableAreaM2": 442499608443429.56,
+            "population": 255245103989.91608,
+            "habitableAreaM2": 455794828553421.56,
             "structuralMaterial": "Carbon nanotube",
             "limitingFactor": "structuralStrength",
             "geometry": {
@@ -1236,8 +1230,8 @@
               "ceilingHeightM": 5000,
               "levelCount": 19,
               "densityPerKm2": 560,
-              "shieldingMassKg": 159542641319904060,
-              "structuralMassKg": 801334654930369200
+              "shieldingMassKg": 0,
+              "structuralMassKg": 805048765538203800
             }
           }
         },
@@ -1249,8 +1243,8 @@
           },
           "habitat": {
             "type": "mckendreeCylinder",
-            "population": 9306654076.994402,
-            "habitableAreaM2": 13295220109992.004,
+            "population": 18613308153.988804,
+            "habitableAreaM2": 26590440219984.008,
             "structuralMaterial": "Carbon nanotube",
             "limitingFactor": "structuralStrength",
             "geometry": {
@@ -1262,8 +1256,8 @@
               "ceilingHeightM": 5000,
               "levelCount": 1,
               "densityPerKm2": 700,
-              "shieldingMassKg": 159542641319904060,
-              "structuralMassKg": 67867608768429810
+              "shieldingMassKg": 0,
+              "structuralMassKg": 86151441041852700
             }
           }
         }
@@ -1294,8 +1288,8 @@
           },
           "habitat": {
             "type": "mckendreeCylinder",
-            "population": 247799780728.32056,
-            "habitableAreaM2": 442499608443429.56,
+            "population": 255245103989.91608,
+            "habitableAreaM2": 455794828553421.56,
             "structuralMaterial": "Carbon nanotube",
             "limitingFactor": "structuralStrength",
             "geometry": {
@@ -1307,8 +1301,8 @@
               "ceilingHeightM": 5000,
               "levelCount": 19,
               "densityPerKm2": 560,
-              "shieldingMassKg": 159542641319904060,
-              "structuralMassKg": 801334654930369200
+              "shieldingMassKg": 0,
+              "structuralMassKg": 805048765538203800
             }
           }
         },
@@ -1320,8 +1314,8 @@
           },
           "habitat": {
             "type": "mckendreeCylinder",
-            "population": 9306654076.994402,
-            "habitableAreaM2": 13295220109992.004,
+            "population": 18613308153.988804,
+            "habitableAreaM2": 26590440219984.008,
             "structuralMaterial": "Carbon nanotube",
             "limitingFactor": "structuralStrength",
             "geometry": {
@@ -1333,8 +1327,8 @@
               "ceilingHeightM": 5000,
               "levelCount": 1,
               "densityPerKm2": 700,
-              "shieldingMassKg": 159542641319904060,
-              "structuralMassKg": 67867608768429810
+              "shieldingMassKg": 0,
+              "structuralMassKg": 86151441041852700
             }
           }
         }

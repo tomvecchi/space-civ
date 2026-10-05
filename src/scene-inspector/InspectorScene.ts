@@ -96,7 +96,12 @@ export class InspectorScene {
     this.onLoadingChange = onLoadingChange;
     this.onScaleChange = onScaleChange;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    // \`stencil: true\` for its side effect on depth: with no stencil buffer requested, some platforms
+    // (Chrome/ANGLE on Windows among them) hand back a 16-bit depth buffer, far too coarse for a
+    // habitat whose parts sit a few kilometres apart a thousand kilometres from the camera — it showed
+    // as surfaces flickering through one another on the Bishop ring. Asking for a stencil buffer gets a
+    // combined 24-bit depth / 8-bit stencil one instead.
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(this.renderer.domElement);
 

@@ -134,12 +134,14 @@ describe('spin-comfort floor', () => {
    */
   it.each([
     ['stanfordTorus', 1560, 140],
-    ['bernalSphere', 1560, 207],
+    // The Bernal moved up from 207 / 177 m when its land widened from ±20° to ±38°: more floor, more
+    // internal load to carry, so a slightly bigger host to pay for the smallest one.
+    ['bernalSphere', 1560, 213],
     ['kalpana', 1560, 222],
     ['hempsell', 1560, 233],
     ['diskworld', 1560, 167],
     ['stanfordTorus', 2480, 120],
-    ['bernalSphere', 2480, 177],
+    ['bernalSphere', 2480, 183],
   ] as const)('puts %s on a %d kg/m³ host at ~%d m', (type, bulkDensity, expectedDiameterM) => {
     const geometry = ROTATING_GEOMETRY[type];
     const budget = rotatingMassBreakdownKg(geometry, comfortSpinRadiusM(G0), maxSpinRadiusM('fiber'), FLAT_1KM);
@@ -398,7 +400,8 @@ describe('geometry area ratios', () => {
   /** distribution.md's "habitable area / shielded area" column — the efficiency ranking the within-family weights rest on. */
   it.each([
     ['stanfordTorus', 0.32],
-    ['bernalSphere', 0.34],
+    // Was 0.34 at the old ±20° band; the ±38° band is sin 38° of the sphere.
+    ['bernalSphere', 0.62],
     ['oneillClassic', 0.8],
     ['kalpana', 0.57],
     ['hempsell', 0.62],
@@ -1271,8 +1274,10 @@ describe('habitat type wire format', () => {
  * A failure here means habitat assignment moved. If that was deliberate, regenerate the table and
  * re-run `npm run data:habitats && npm run data:statistics`.
  *
- * Last regenerated when the Millennial Sphere started paying for its own atmosphere — one row moved,
- * no type did. Before that, when dumbbell decks started carrying their internal load and the
+ * Last regenerated when the Bernal sphere's land widened from ±20° to ±38° of latitude — one row
+ * moved (its population, 1.36x up: 1.8x the floor, on a slightly smaller sphere now that floor costs
+ * mass), no type did. Before that, when the Millennial Sphere started paying for its own atmosphere —
+ * one row moved, no type did. Before that, when dumbbell decks started carrying their internal load and the
  * cylinders' deck spacing became a draw. Worth noting what that showed: **no `type` moved**, and only two
  * populations did — the dumbbell (9.6x down, now that its floors cost mass) and the kalpana (its
  * ceiling is drawn). A change to either quantity that moved a *third* row would have meant a draw
@@ -1290,7 +1295,7 @@ const GOLDEN_HABITATS: {
 }[] = [
   { identity: 'golden-4', spectralType: 'S', diameterKm: 18, a: 5.2, e: 0.05, iDeg: 12, type: 'dumbbell', population: 248819053.04927716 },
   { identity: 'golden-4', spectralType: 'X', diameterKm: 6, a: 1.1, e: 0.1, iDeg: 5, type: 'stanfordTorus', population: 6435.836998497815 },
-  { identity: 'golden-4', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'bernalSphere', population: 4528.78422468607 },
+  { identity: 'golden-4', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'bernalSphere', population: 6159.948319060025 },
   { identity: 'golden-3', spectralType: 'C', diameterKm: 6, a: 1.1, e: 0.1, iDeg: 5, type: 'oneillClassic', population: 32048396.02655094 },
   { identity: 'golden-3', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'kalpana', population: 35112.12212022426 },
   { identity: 'golden-3', spectralType: 'X', diameterKm: 2, a: 1.1, e: 0.1, iDeg: 5, type: 'hempsell', population: 113562.02911770162 },
@@ -1404,23 +1409,31 @@ describe('megastructures', () => {
     expect(areaM2).toBeCloseTo(2 * Math.PI * radiusM * 500_000, -6);
   });
 
-  /** A sealed, artificially lit, paired cylinder that stacks — but spaciously, from 1 km up. */
-  it('stacks the McKendree cylinder at megastructure spacing', () => {
+  /**
+   * A Bishop ring stretched along its axis: open to the axis, roofed by its own sky, its land the whole
+   * lateral wall — paired end to end, and stacking spaciously, from 1 km up.
+   */
+  it('opens the McKendree cylinder to its axis like a Bishop ring, and stacks it at megastructure spacing', () => {
     const geometry = ROTATING_GEOMETRY.mckendreeCylinder;
     expect(geometry.multiDeck).toBe(true);
     expect(geometry.alwaysPaired).toBe(true);
-    expect(geometry.openToSpace).toBeUndefined();
-    // Stacking and window-lighting are mutually exclusive: an inner floor would shade the one outside
-    // it. This is the same reason oneillClassic cannot stack, applied in the opposite direction.
+    // No roof and no shielding: its air is the shield, as the ring's is.
+    expect(geometry.openToSpace).toBe(true);
+    expect(geometry.shieldedCoefficient).toBe(0);
+    // Lit by a linear sun down its axis, so every floor — open surface and decks — is billed for light.
     expect(HABITAT_SUNLIT.mckendreeCylinder).toBe(false);
     expect(geometry.ceilingRangeM).toEqual([1_000, 5_000]);
     // Its floor is an ordinary cylinder's generous ceiling, so the ranges meet and never overlap.
     expect(geometry.ceilingRangeM![0]).toBe(DECK_SPACING_MAX_M);
 
-    // L = 10R, so lateral 20πR²: half habitable land, half shielded hull, plus 2πR² of endcaps.
+    // L = 10R, and the land is the whole lateral wall: 2πR·10R = 20πR².
     expect(geometry.lengthCoefficient).toBe(10);
-    expect(geometry.habitableCoefficient).toBeCloseTo(10 * Math.PI, 6);
-    expect(geometry.shieldedCoefficient).toBeCloseTo(12 * Math.PI, 6);
+    expect(geometry.habitableCoefficient).toBeCloseTo(20 * Math.PI, 6);
+    const radiusM = 460_000;
+    const plan: DeckPlan = { ceilingHeightM: 5_000, stacked: false };
+    expect(rotatingFloorAreaM2(geometry, radiusM, plan)).toBeCloseTo(2 * Math.PI * radiusM * 10 * radiusM, -6);
+    const mass = rotatingMassBreakdownKg(geometry, radiusM, maxSpinRadiusM('nanotube'), plan);
+    expect(mass.shieldingKg).toBe(0);
 
     // Every drawn ceiling stays in band, and at 460 km every one of them can stack.
     for (let index = 0; index < 400; index++) {

@@ -1,10 +1,16 @@
 import * as THREE from 'three';
+import { maxSpinRadiusM, type MaterialTier } from '../../data/asteroidComposition';
 import { habitatEnvelope, type HabitatEnvelope } from '../../data/habitatEnvelope';
 import type { HabitatAssignment } from '../../data/proceduralHabitat';
 import { finishModel, type HabitatModel } from './habitats/habitatModel';
 import { structuralFinish } from './habitats/habitatMaterials';
 import { hash } from './habitats/noise';
 import { buildBernalSphere } from './habitats/bernalSphere';
+import { buildBishopRing } from './habitats/bishopRing';
+import { buildHempsellCylinder, buildKalpanaCylinder } from './habitats/deckedCylinder';
+import { buildDiskworld } from './habitats/diskworld';
+import { buildDumbbell } from './habitats/dumbbell';
+import { buildMcKendreeCylinder } from './habitats/mckendreeCylinder';
 import { buildOneillCylinder } from './habitats/oneillCylinder';
 import { buildStanfordTorus } from './habitats/stanfordTorus';
 
@@ -38,13 +44,25 @@ export function buildHabitatModel(habitat: HabitatAssignment, hostRadiusKm: numb
     case 'bernalSphere':
       if (geometry.kind === 'rotating') return buildBernalSphere(geometry, designSeed(habitat), finish);
       return placeholderCylinder(envelope);
-    case 'dumbbell':
     case 'kalpana':
+      if (geometry.kind === 'rotating') return buildKalpanaCylinder(geometry, designSeed(habitat), finish);
+      return placeholderCylinder(envelope);
     case 'hempsell':
+      if (geometry.kind === 'rotating') return buildHempsellCylinder(geometry, designSeed(habitat), finish);
+      return placeholderCylinder(envelope);
     case 'diskworld':
-    case 'robinsonTerrarium':
+      if (geometry.kind === 'rotating') return buildDiskworld(geometry, designSeed(habitat), finish);
+      return placeholderCylinder(envelope);
+    case 'dumbbell':
+      if (geometry.kind === 'dumbbell') return buildDumbbell(geometry, designSeed(habitat), maxSpinRadiusM(structuralTier(habitat)), finish);
+      return placeholderCylinder(envelope);
     case 'bishopRing':
+      if (geometry.kind === 'rotating') return buildBishopRing(geometry, designSeed(habitat), finish);
+      return placeholderCylinder(envelope);
     case 'mckendreeCylinder':
+      if (geometry.kind === 'rotating') return buildMcKendreeCylinder(geometry, designSeed(habitat), finish);
+      return placeholderCylinder(envelope);
+    case 'robinsonTerrarium':
     case 'virgaSphere':
     case 'millennialSphere':
     case 'tentedCraters':
@@ -59,6 +77,20 @@ export function buildHabitatModel(habitat: HabitatAssignment, hostRadiusKm: numb
     case 'undeveloped':
       return placeholderCylinder(envelope);
   }
+}
+
+/**
+ * The material tier a habitat is built at — which fixes r_max, and so how a tether tapers. A generated
+ * habitat carries it in its host's composition; an authored one only names its material, so it's read
+ * from that.
+ */
+function structuralTier(habitat: HabitatAssignment): MaterialTier {
+  if (habitat.composition) return habitat.composition.tier;
+  const name = habitat.design.structuralMaterial?.toLowerCase() ?? '';
+  if (name.includes('graphene')) return 'graphene';
+  if (name.includes('nanotube')) return 'nanotube';
+  if (name.includes('fe-ni')) return 'metal';
+  return 'fiber';
 }
 
 /**

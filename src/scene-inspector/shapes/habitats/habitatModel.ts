@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SUN_DIRECTION } from './habitatMaterials';
 import { hash } from './noise';
 
@@ -76,8 +77,10 @@ export function finishModel(options: {
   spinRateRpm?: number;
   viewDirection?: THREE.Vector3;
   sunAlignment: SunAlignment;
+  /** Anything else that moves with time — a cloud deck drifting — called with the same elapsed time as the spin. */
+  animate?: (elapsedS: number) => void;
 }): HabitatModel {
-  const { content, kmPerUnit, spinners = [], spinRateRpm = 0, viewDirection, sunAlignment } = options;
+  const { content, kmPerUnit, spinners = [], spinRateRpm = 0, viewDirection, sunAlignment, animate } = options;
   const reflective = new Set<THREE.MeshStandardMaterial>();
   content.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
@@ -98,6 +101,7 @@ export function finishModel(options: {
     viewDirection,
     update(elapsedS) {
       for (const spinner of spinners) spinner.object.rotation.y = spinner.direction * elapsedS * radiansPerSecond;
+      animate?.(elapsedS);
     },
     dispose() {
       disposeTree(content);
@@ -322,6 +326,61 @@ export function strut(from: THREE.Vector3, to: THREE.Vector3, radius: number, se
   cylinder.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), span.clone().normalize()));
   cylinder.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
   return cylinder;
+}
+
+/**
+ * A flat elliptical mirror on the spin axis, tilted 45° to turn sunlight arriving across the axis from
+ * +X (a model's sunward side under SunAlignment 'azimuth') straight along it — down the axis for
+ * `direction` −1, up it for +1. Its footprint seen along the axis is a circle of radius `footprint`,
+ * which makes it √2 longer along the tilt. A cross of trusses on its back. Centred on the axis at
+ * height `centreY`; whatever holds it there (a mast, a strut) is the caller's.
+ */
+export function sunMirror(
+  options: { footprint: number; centreY: number; direction: 1 | -1; thickness: number; truss: number },
+  materials: { mirror: THREE.Material; mirrorBack: THREE.Material; frame: THREE.Material },
+): THREE.Group {
+  const { footprint, centreY, direction, thickness, truss } = options;
+  // Turning −X (sunlight travelling in) into (0, direction, 0) needs a normal halfway between them.
+  const normal = new THREE.Vector3(1, direction, 0).normalize();
+  const along = new THREE.Vector3(1, -direction, 0).normalize();
+  const across = new THREE.Vector3().crossVectors(along, normal);
+
+  const mirror = new THREE.Group();
+  mirror.matrixAutoUpdate = false;
+  mirror.matrix.makeBasis(along, normal, across).setPosition(0, centreY, 0);
+
+  // CylinderGeometry's groups: 0 = side (rim), 1 = top cap (+Y, the reflecting face), 2 = bottom cap.
+  const disc = new THREE.CylinderGeometry(1, 1, thickness, 96);
+  disc.scale(footprint * Math.SQRT2, 1, footprint);
+  mirror.add(new THREE.Mesh(disc, [materials.frame, materials.mirror, materials.mirrorBack]));
+
+  const trusses = [
+    new THREE.BoxGeometry(footprint * Math.SQRT2 * 2, truss * 0.75, truss),
+    new THREE.BoxGeometry(truss, truss * 0.75, footprint * 2),
+  ].map((beam) => toNonIndexed(beam.translate(0, -thickness / 2 - truss * 0.375, 0)));
+  mirror.add(new THREE.Mesh(mergeGeometries(trusses), materials.frame));
+  return mirror;
+}
+
+/**
+ * A stationary docking module on the spin axis, beyond the bearing a habitat's spindle turns in: a
+ * drum, a docking ring and port at its far end, and four docking arms. `direction` is which way along
+ * the axis it extends from `bearingY` (+1 up, −1 down); `scale` sizes it (a Bernal sphere's or a
+ * Kalpana's R). Returned as parts for the caller to merge with whatever else shares the frame material.
+ */
+export function dockingModule(bearingY: number, scale: number, direction: 1 | -1): THREE.BufferGeometry[] {
+  const near = bearingY + direction * 0.04 * scale;
+  const far = bearingY + direction * 0.6 * scale;
+  const parts: THREE.BufferGeometry[] = [
+    new THREE.CylinderGeometry(scale * 0.16, scale * 0.16, Math.abs(far - near), 24).translate(0, (near + far) / 2, 0),
+    horizontalRing(scale * 0.22, far, scale * 0.035, 48),
+    new THREE.CylinderGeometry(scale * 0.1, scale * 0.1, scale * 0.08, 16).translate(0, far + direction * 0.04 * scale, 0),
+  ];
+  for (let k = 0; k < 4; k++) {
+    const angle = (k / 4) * 2 * Math.PI + Math.PI / 4;
+    parts.push(radialCylinder(angle, scale * 0.16, scale * 0.26, scale * 0.035, 8, far - direction * 0.12 * scale));
+  }
+  return parts;
 }
 
 /** mergeGeometries needs every input indexed or every input not; normalise to the latter, and drop UVs, which no habitat model uses. */

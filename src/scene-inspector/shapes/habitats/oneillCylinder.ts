@@ -11,6 +11,7 @@ import {
   toNonIndexed,
   type HabitatModel,
   type Spinner,
+  type SurfacePoint,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { landMaterial } from './landscape';
@@ -39,8 +40,7 @@ import { landMaterial } from './landscape';
  * The axis points at the Sun by design: built with the Sun at +Y, and turned to it by `orient`
  * (SunAlignment 'axis').
  */
-export function buildOneillCylinder(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {
-  const R = 1;
+export function buildOneillCylinder(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {  const R = 1;
   const L = (design.lengthM ?? (ROTATING_GEOMETRY.oneillClassic.lengthCoefficient ?? 8) * design.spinRadiusM) / design.spinRadiusM;
   const materials = habitatMaterials(finish);
 
@@ -210,14 +210,8 @@ function buildLand(R: number, L: number, design: RotatingDesign, seed: number): 
   const radius = LAND_RADIUS_R * R;
   const parts: THREE.BufferGeometry[] = [];
   for (let k = 0; k < STRIP_COUNT; k++) {
-    const start = landStripCentre(k) - STRIP_ANGLE / 2;
     // Straight along the axis, so a single segment that way; across, enough to follow the curve.
-    parts.push(
-      gridSurface(1, 16, (u, v) => {
-        const angle = start + v * STRIP_ANGLE;
-        return { position: cylinderPoint(radius, angle, (u - 0.5) * L), normal: outward(angle).negate(), land: new THREE.Vector3(u, v, k) };
-      }),
-    );
+    parts.push(gridSurface(1, 16, stripSurface(L, radius, k, -1)));
   }
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
@@ -225,6 +219,15 @@ function buildLand(R: number, L: number, design: RotatingDesign, seed: number): 
     { densityPerKm2: design.densityPerKm2, seed },
   );
   return new THREE.Mesh(mergeGeometries(parts), material);
+}
+
+/** Land strip `k` as a surface at `radius`, carrying its `landUV`; `facing` −1 toward the axis. */
+function stripSurface(L: number, radius: number, k: number, facing: number): (u: number, v: number) => SurfacePoint {
+  const start = landStripCentre(k) - STRIP_ANGLE / 2;
+  return (u, v) => {
+    const angle = start + v * STRIP_ANGLE;
+    return { position: cylinderPoint(radius, angle, (u - 0.5) * L), normal: outward(angle).multiplyScalar(facing), land: new THREE.Vector3(u, v, k) };
+  };
 }
 
 /** Hoops round the hull, window mullions along it, the hinge rail, and both end spindles and bearings. */

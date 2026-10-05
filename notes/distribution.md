@@ -160,7 +160,7 @@ Comfort studies put the tolerable ceiling around 2 rpm (up to ~4 with adaptation
 |---|---|---|---|---|
 | Stanford torus | 140 m | 120 m | 149 m | 121 m |
 | Diskworld | 167 m | 143 m | 178 m | 144 m |
-| Bernal sphere | 207 m | 177 m | 220 m | 178 m |
+| Bernal sphere | 213 m | 183 m | 227 m | 184 m |
 | Kalpana | 222 m | 190 m | 236 m | 192 m |
 | Hempsell | 233 m | 199 m | 247 m | 201 m |
 | O'Neill cylinder † | 372 m | 319 m | 395 m | 321 m |
@@ -180,7 +180,7 @@ Population per tonne of shielding, which is what actually decides what a mass-li
 | Type | Habitable area / shielded area | Population per shielded m² |
 |---|---|---|
 | **Millennial sphere** | — (volumetric) | **0.073** |
-| Bernal sphere | 0.34 | 0.0068 |
+| Bernal sphere | 0.62 | 0.0123 |
 | Stanford torus | 0.32 | 0.0064 |
 | O'Neill cylinder | 0.80 | 0.0024 |
 | Hempsell | 0.62 → **5.54** ‡ | 0.0019 |
@@ -188,6 +188,10 @@ Population per tonne of shielding, which is what actually decides what a mass-li
 | Diskworld | 0.50 | 0.0015 |
 
 ‡ **The stacking types no longer have a single area ratio** — it depends on size, *and* on a roll. The first figure is one floor — what every host below a 5 km spin radius gets, and what half of the larger ones get too, since stacking is a 50/50 choice rather than the area-maximising answer (see *the level roll* in [sizing.md](sizing.md)). The second is a stacked habitat at the fiber structural ceiling, 10 floors. See *multi-level cylinders* in [sizing.md](sizing.md). This reorders the ranking outright above ~2 km hosts: the two artificially-lit stacking cylinders go from the bottom of the area table to several times the top of it, which is the intended consequence — shielding is bought once for the outside of a habitat, so floors added inside it are close to free.
+
+The Bernal's row was re-derived when its land widened from ±20° to ±38° of latitude — out to where its
+window ring begins, at the same ~0.8 g the stacked cylinders stop at — which nearly doubled its area
+ratio (0.34 → 0.62) and lifted its minimum and crossover hosts a few percent, since floors cost mass.
 
 Two results here contradict things assumed elsewhere in the notes:
 
@@ -356,7 +360,7 @@ The volume allowance still caps the result — a small sphere fills up at 1,000 
 |---|---|---|
 | Stanford torus | 6.1 km | — |
 | Diskworld | 7.3 km | — |
-| Bernal sphere | 9.0 km | — |
+| Bernal sphere | 9.3 km | — |
 | Kalpana | 9.7 km | **12.7 km** |
 | Hempsell | 10.1 km | **13.5 km** |
 | O'Neill cylinder † | 16.2 km | — |
@@ -373,7 +377,7 @@ Two changes from the version of this table that assumed a plateau at `r_max` and
 
 ### Metal-tier is where this bites hardest
 
-For M/X hosts, `r_max` collapses from ~90.6 km to 1.96 km — so `R_useful` is just **980 m** — and the crossover diameters collapse with it: **0.39 km (torus), 0.47 (Diskworld), 0.58 (Bernal), 0.62 (Kalpana), 0.65 (Hempsell), 1.04–1.28 (O'Neills)**. Essentially every M/X asteroid above ~1 km is already past the ceiling, so all of them converge on the same fixed-size habitat regardless of host size, wasting the rest. This is a strong, physically-grounded reason for metallic bodies to be **mined rather than settled** — which is also exactly what the composition table says they're worth.
+For M/X hosts, `r_max` collapses from ~90.6 km to 1.96 km — so `R_useful` is just **980 m** — and the crossover diameters collapse with it: **0.39 km (torus), 0.47 (Diskworld), 0.60 (Bernal), 0.62 (Kalpana), 0.65 (Hempsell), 1.04–1.28 (O'Neills)**. Essentially every M/X asteroid above ~1 km is already past the ceiling, so all of them converge on the same fixed-size habitat regardless of host size, wasting the rest. This is a strong, physically-grounded reason for metallic bodies to be **mined rather than settled** — which is also exactly what the composition table says they're worth.
 
 A note on the level roll: it is deliberately *not* another axis of the type distribution. It changes no habitat types — the eligibility gate asks about a 224 m hull, far below the 5 km a level needs, and the crossover weighting uses a shielding-only proxy — so the precomputed type assignment is untouched by it. It varies what a given type *looks like*, which is the layer this document otherwise leaves alone.
 

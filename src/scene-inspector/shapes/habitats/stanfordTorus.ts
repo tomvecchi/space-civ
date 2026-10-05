@@ -8,10 +8,11 @@ import {
   horizontalRing,
   hullPlating,
   radialCylinder,
+  sunMirror,
   toNonIndexed,
   type HabitatModel,
 } from './habitatModel';
-import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
+import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { landMaterial } from './landscape';
 
 /**
@@ -242,40 +243,13 @@ function buildSecondaryMirror(r: number): THREE.BufferGeometry {
 // ---------------------------------------------------------------------------
 
 /**
- * A flat elliptical mirror on the spin axis, tilted 45° so sunlight arriving across the axis from +X
- * (the model's sunward side — see SunAlignment's 'azimuth') leaves straight down it. Its footprint seen from above is a circle just
- * covering the secondary ring, which makes it √2 longer along the tilt. Held on a mast from the hub's
- * bearing, with a cross of trusses on its back.
+ * The stationary primary mirror (see sunMirror), sending sunlight down the axis onto the secondary
+ * ring: its footprint just covers that ring. Held on a mast from the hub's bearing.
  */
-function buildPrimaryMirror(
-  r: number,
-  materials: { mirror: THREE.Material; mirrorBack: THREE.Material; frame: THREE.Material },
-): THREE.Group {
+function buildPrimaryMirror(r: number, materials: HabitatMaterials): THREE.Group {
   const footprint = SECONDARY_OUTER_R * r * 1.05;
-  const thickness = r * 0.08;
   const height = footprint + r * 2.8;
-
-  const sun = new THREE.Vector3(1, 0, 0);
-  // Reflecting −sun into −Y needs a normal halfway between them, i.e. along sun − Y.
-  const normal = sun.clone().sub(new THREE.Vector3(0, 1, 0)).normalize();
-  const along = sun.clone().add(new THREE.Vector3(0, 1, 0)).normalize();
-  const across = new THREE.Vector3().crossVectors(along, normal);
-  const orientation = new THREE.Matrix4().makeBasis(along, normal, across).setPosition(0, height, 0);
-
-  const mirrorGroup = new THREE.Group();
-  mirrorGroup.matrixAutoUpdate = false;
-  mirrorGroup.matrix.copy(orientation);
-
-  // CylinderGeometry's groups: 0 = side (rim), 1 = top cap (+Y, the reflecting face), 2 = bottom cap.
-  const disc = new THREE.CylinderGeometry(1, 1, thickness, 96);
-  disc.scale(footprint * Math.SQRT2, 1, footprint);
-  mirrorGroup.add(new THREE.Mesh(disc, [materials.frame, materials.mirror, materials.mirrorBack]));
-
-  const trusses = [
-    new THREE.BoxGeometry(footprint * Math.SQRT2 * 2, r * 0.12, r * 0.16),
-    new THREE.BoxGeometry(r * 0.16, r * 0.12, footprint * 2),
-  ].map((truss) => truss.translate(0, -thickness / 2 - r * 0.06, 0));
-  mirrorGroup.add(new THREE.Mesh(mergeGeometries(trusses), materials.frame));
+  const mirror = sunMirror({ footprint, centreY: height, direction: -1, thickness: r * 0.08, truss: r * 0.16 }, materials);
 
   // The mast rises from the bearing to the mirror's centre.
   const mastBottom = r * 2.2;
@@ -283,6 +257,6 @@ function buildPrimaryMirror(
   mast.translate(0, (height + mastBottom) / 2, 0);
 
   const stator = new THREE.Group();
-  stator.add(mirrorGroup, new THREE.Mesh(mast, materials.frame));
+  stator.add(mirror, new THREE.Mesh(mast, materials.frame));
   return stator;
 }

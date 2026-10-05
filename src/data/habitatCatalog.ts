@@ -240,10 +240,12 @@ export const HABITAT_SUNLIT: Partial<Record<HabitatType, boolean>> = {
   dumbbell: false,
   // Lit from inside by its own fusion suns, as Candesce lights Virga — the sphere's skin is opaque.
   virgaSphere: false,
-  // Mirror-lit through an open roof: the defining feature of the type, so no lighting to pay for.
-  bishopRing: true,
-  // Artificially lit, which is *why* it can stack levels at all — see `multiDeck`. A window-lit
-  // cylinder would shade each floor with the one outside it.
+  // Open to the sky, but the sky is empty: lying flat to the Sun, the ring's land never sees it, so an
+  // artificial sun at the centre lights it, and every floor — open surface and sealed decks alike — is
+  // billed for its light like any other artificially lit floor.
+  bishopRing: false,
+  // Open to the axis like the Bishop ring, and lit the same way — by a linear sun down that axis, since
+  // land facing the axis all the way round never sees the real one — so every floor is billed for it.
   mckendreeCylinder: false,
 };
 
@@ -284,9 +286,10 @@ export interface RotatingGeometry {
   ceilingRangeM?: readonly [minM: number, maxM: number];
   /**
    * No roof: the habitable surface is open to space, its air held in by rim walls and its own depth
-   * rather than by a sealed hull. Only the Bishop ring.
+   * rather than by a sealed hull. The Bishop ring, and the McKendree cylinder, which is the same thing
+   * stretched along its axis.
    *
-   * Two things follow, and together they are the whole argument for the type:
+   * Two things follow, and together they are the whole argument for these types:
    *  - **It carries no shielding.** A full 1-atm column is `P/g₀` = 10,329 kg/m², which is
    *    SHIELDING_KG_PER_M2's 10 t/m² to within 3% — the atmosphere *is* the radiation shield. So
    *    `shieldedCoefficient: 0` is the physics rather than a fudge, and the mass that would have been
@@ -411,6 +414,18 @@ export const ZEROG_OCCUPANCY_FLOOR = 0.02;
 
 const PI = Math.PI;
 
+/**
+ * How far either side of the equator a Bernal sphere's land runs, degrees: out to where its window
+ * ring begins on the sun side, and the same on the other. Spin gravity at that latitude is
+ * cos 38° ≈ 0.79 g — the 0.8 g line DECK_MIN_GRAVITY_FRACTION draws for the stacked cylinders — so the
+ * whole band counts as habitable by the same standard. It was ±20°, which left two thirds of the
+ * usable interior bare.
+ *
+ * The land isn't level under its own gravity — at 38° it's tilted that far off — which is why its
+ * model has no lakes and a straight river down the equator (see bernalSphere.ts).
+ */
+export const BERNAL_LAND_HALF_LATITUDE_DEG = 38;
+
 export const ROTATING_GEOMETRY: Record<
   | 'stanfordTorus'
   | 'bernalSphere'
@@ -424,10 +439,11 @@ export const ROTATING_GEOMETRY: Record<
 > = {
   // Torus surface 4π²Rr with r = 0.1R; habitable deck = 2πR × 0.2R.
   stanfordTorus: { shieldedCoefficient: 0.4 * PI * PI, habitableCoefficient: 0.4 * PI },
-  // Full sphere shielded; habitable is the ±20° equatorial strip, 4πR²·sin(20°).
+  // Full sphere shielded; habitable is the equatorial zone out to ±BERNAL_LAND_HALF_LATITUDE_DEG,
+  // 4πR²·sin(38°) — the zone's area, 2πR·h with h = 2R·sin(38°).
   bernalSphere: {
     shieldedCoefficient: 4 * PI,
-    habitableCoefficient: 4 * PI * Math.sin((20 * PI) / 180),
+    habitableCoefficient: 4 * PI * Math.sin((BERNAL_LAND_HALF_LATITUDE_DEG * PI) / 180),
   },
   // 4:1 cylinder, L = 8R. Half the lateral area is window (unshielded, not habitable); both
   // endcaps are shielded but not counted as land.
@@ -494,19 +510,22 @@ export const ROTATING_GEOMETRY: Record<
     ceilingRangeM: [2_000, 8_000],
   },
 
-  // An O'Neill taken to the scale nanotube allows: L = 10R, so lateral area 20πR², half of it
-  // habitable land (10π) and half shielded window-free hull, plus 2πR² of endcaps -> 12π shielded.
-  // McKendree's canonical design is 460 km by 4,600 km, 39% of CNT's r_max/2.
+  // A Bishop ring stretched along its axis, as Orion's Arm draws it: L = 10R, open to the axis with
+  // no roof, its land the whole lateral wall — 2πR·10R = 20πR² — held down by spin gravity and closed
+  // at each end by a wall, its air its radiation shield exactly as the ring's is (see `openToSpace`),
+  // so nothing is shielded. Lit by a linear sun along the axis. McKendree's canonical design is 460 km
+  // by 4,600 km, 39% of CNT's r_max/2. Paired end to end on one axis, counter-rotating, which is what
+  // `alwaysPaired` buys it: no net angular momentum.
   //
-  // It stacks, where a classic O'Neill cannot, because it is artificially lit (see HABITAT_SUNLIT) —
-  // there is no radial light path for an inner floor to shade. But it stacks *spaciously*: its
-  // ceiling range starts where an ordinary cylinder's generous end stops, because a structure built
-  // at this scale is built for room, not for floor count.
+  // It stacks as the ring does — the open surface innermost, at 0.8 g on a full stack, its sealed decks
+  // under it — but *spaciously*: its ceiling range starts where an ordinary cylinder's generous end
+  // stops, because a structure built at this scale is built for room, not for floor count.
   mckendreeCylinder: {
-    shieldedCoefficient: 12 * PI,
-    habitableCoefficient: 10 * PI,
+    shieldedCoefficient: 0,
+    habitableCoefficient: 20 * PI,
     lengthCoefficient: 10,
     alwaysPaired: true,
+    openToSpace: true,
     multiDeck: true,
     ceilingRangeM: [1_000, 5_000],
   },
@@ -821,6 +840,24 @@ export const MULTI_LEVEL_PROBABILITY = 0.5;
  * way down is a Diskworld, which is already a separate type.
  */
 export const DECK_MIN_GRAVITY_FRACTION = 0.8;
+
+/**
+ * The Diskworld's levels: concentric floors from the rim all the way in to the hub — no 0.8 g stop,
+ * which is what distinguishes it from a stacked cylinder — DECK_SPACING_MIN_M apart, or wider on a
+ * large disk so there are never more than DISKWORLD_MAX_LEVELS of them.
+ *
+ * Each level's roof is a conical reflector tilted DISKWORLD_REFLECTOR_TILT_DEG from the spin axis,
+ * catching the sunlight that comes in through the disk's glazed face and throwing it across the floor
+ * like a sun 60° up the sky. Leaning out by tan(30°) per unit of depth, that roof would meet the floor
+ * below it at a depth of spacing / tan(30°); stopping DISKWORLD_HEADROOM of the spacing short of it, as
+ * room at the bottom of the level, fixes the disk's depth at about 1.3 spacings (see `diskworldDepthM`).
+ */
+export const DISKWORLD_MAX_LEVELS = 100;
+export const DISKWORLD_REFLECTOR_TILT_DEG = 30;
+export const DISKWORLD_HEADROOM = 0.25;
+/** Where the outermost floor sits, and the hub the innermost stops short of, as fractions of the radius. */
+export const DISKWORLD_OUTER_FLOOR_FRACTION = 0.998;
+export const DISKWORLD_HUB_FRACTION = 0.03;
 
 /** Fraction of a rubble pile's void volume that ends up as usable cavern, per notes/distribution.md's porosity gate. */
 export const CAVE_USABLE_VOID_FRACTION = 0.3;

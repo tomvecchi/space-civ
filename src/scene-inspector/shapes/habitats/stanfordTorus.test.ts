@@ -35,8 +35,8 @@ describe('buildStanfordTorus', () => {
       const positions = mesh.geometry.getAttribute('position');
       for (let index = 0; index < positions.count; index++) {
         vertex.fromBufferAttribute(positions, index).applyMatrix4(mesh.matrixWorld);
-        expect(Number.isFinite(vertex.x + vertex.y + vertex.z)).toBe(true);
-        farthest = Math.max(farthest, vertex.length());
+        // One assertion at the end, not one per vertex: NaN poisons the max into NaN, which fails it.
+        farthest = Number.isFinite(vertex.lengthSq()) ? Math.max(farthest, vertex.length()) : NaN;
       }
     }
     expect(farthest).toBeCloseTo(1, 5);

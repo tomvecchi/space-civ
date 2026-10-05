@@ -44,7 +44,37 @@ export interface LandStrip {
 export interface LandscapeOptions {
   densityPerKm2: number;
   seed: number;
+  /**
+   * 'pastoral' (the default): fields, woods, towns, a river — the countryside of an ordinary habitat.
+   * 'continental': for the megastructures, a thousand kilometres round, where that would average out
+   * to one green blur — oceans, continents, mountain ranges, deserts and forests and cities, with the
+   * pastoral landscape as the fine detail inside its farmland. See CONTINENT_SPACING_M.
+   */
+  style?: 'pastoral' | 'continental';
+  /**
+   * Its water. 'natural' (the default): a meandering river and scattered lakes. 'equatorial': no lakes
+   * and one straight river down the strip's centre line — for land that isn't level under its own
+   * gravity, a Bernal sphere's band, where standing water would just run downhill and pool along the
+   * equator anyway.
+   */
+  water?: 'natural' | 'equatorial';
+  /**
+   * For 'equatorial' water: the radius the land curves at across the strip (a Bernal sphere's), m. The
+   * river is the water pooled in the bottom of that curve, so this — with EQUATORIAL_RIVER_DEPTH_M — is
+   * what sets how wide it is.
+   */
+  curvatureRadiusM?: number;
+  /** A cloud deck over this land (see cloudCover), whose shadows it should show. */
+  clouds?: CloudCover;
 }
+
+/**
+ * Lattice spacing of the continental elevation field, m: the scale of a continent or an ocean, the
+ * coarsest of its octaves. Finer octaves, down to ~20 km, make coastlines, ranges and islands.
+ */
+export const CONTINENT_SPACING_M = 600_000;
+/** Lattice spacing of the continental city field, m — a city every hundred kilometres or so, tens of kilometres across. */
+export const CITY_SPACING_M = 40_000;
 
 /** Lattice spacing of the noise each regional feature comes from, m. A value-noise blob comes out at roughly half its lattice, so a town is a few hundred metres to a kilometre across. */
 export const TOWN_SPACING_M = 1_000;
@@ -54,6 +84,13 @@ export const LAKE_SPACING_M = 1_500;
 const RIVER_HALF_WIDTH_M = 30;
 /** Never more of the strip than this (half-width, as a fraction of the half-strip), so a 100 m strip isn't all river. */
 const RIVER_MAX_HALF_WIDTH = 0.075;
+/**
+ * How deep an equatorial river is at its centre, m. Its surface is level under spin gravity — a
+ * constant distance from the spin axis — so it meets the curved valley floor where R·cos(lat) = R − depth:
+ * a half-width of R·acos(1 − depth/R), about √(2·depth·R). Wider on a larger sphere, as the square root
+ * of its size: ~0.2 km across at 0.5 km radius, ~0.6 km at 4 km, ~1.9 km at 45 km.
+ */
+export const EQUATORIAL_RIVER_DEPTH_M = 10;
 
 /** The numbers landMaterial's shader paints with — derived from a strip and its habitat, and kept separate from the shader so they can be checked without a GPU. */
 export interface LandscapeParameters {
@@ -70,8 +107,18 @@ export interface LandscapeParameters {
   riverPhases: [number, number];
   /** In the shader's across units, −1…1 edge to edge. */
   riverHalfWidth: number;
+  /** How far the river winds: 1 for the natural meander, 0 for a straight river down the centre line. */
+  riverMeander: number;
+  /** Whether there are lakes. */
+  lakes: boolean;
   urbanFraction: number;
   seed: number;
+  /** Set for the 'continental' style: the strip's size in metres, and its continent and city lattices — whole along a ring, so the fields wrap. */
+  continental?: {
+    stripM: [length: number, width: number];
+    continentLattice: [along: number, across: number];
+    cityLattice: [along: number, across: number];
+  };
 }
 
 const TAU = 2 * Math.PI;
@@ -100,10 +147,35 @@ export function landscapeParameters(strip: LandStrip, options: LandscapeOptions)
     periodic,
     riverCycles,
     riverPhases: [hash(options.seed, 1) * TAU, hash(options.seed, 2) * TAU],
-    riverHalfWidth: Math.min(RIVER_MAX_HALF_WIDTH, RIVER_HALF_WIDTH_M / (widthM / 2)),
+    riverHalfWidth: riverHalfWidth(widthM, options),
+    riverMeander: options.water === 'equatorial' ? 0 : 1,
+    lakes: options.water !== 'equatorial',
     urbanFraction: townFraction(options.densityPerKm2),
     seed: options.seed >>> 0,
+    continental:
+      options.style === 'continental'
+        ? {
+            stripM: [lengthM, widthM],
+            continentLattice: [lattice(lengthM, CONTINENT_SPACING_M), widthM / CONTINENT_SPACING_M],
+            cityLattice: [lattice(lengthM, CITY_SPACING_M), widthM / CITY_SPACING_M],
+          }
+        : undefined,
   };
+
+  /** Lattice cells along the strip at this spacing — a whole number on a ring, so the noise wraps without a seam. */
+  function lattice(length: number, spacing: number): number {
+    return periodic ? Math.max(1, Math.round(length / spacing)) : length / spacing;
+  }
+}
+
+/** The river's half-width, as a fraction of the half-strip — see RIVER_HALF_WIDTH_M and EQUATORIAL_RIVER_DEPTH_M. */
+function riverHalfWidth(widthM: number, options: LandscapeOptions): number {
+  if (options.water === 'equatorial' && options.curvatureRadiusM !== undefined) {
+    const radiusM = options.curvatureRadiusM;
+    const halfWidthM = radiusM * Math.acos(Math.max(-1, 1 - EQUATORIAL_RIVER_DEPTH_M / radiusM));
+    return Math.min(1, halfWidthM / (widthM / 2));
+  }
+  return Math.min(RIVER_MAX_HALF_WIDTH, RIVER_HALF_WIDTH_M / (widthM / 2));
 }
 
 /** How much of the land is town: none at the emptiest density the catalogue allows, about half at the densest, on a log scale — a "dense city" at ~15,000/km² comes out around 45%. */
@@ -125,38 +197,52 @@ const STREET = new THREE.Color(0xd2cdc0);
 const WATER = new THREE.Color(0x3a6c8e);
 const PARK = new THREE.Color(0x64a046);
 
+/**
+ * The continental palette, indexed by the BIOME_* constants in the shader. Tones chosen to read as a
+ * planet from orbit: deep blue oceans, tan and ochre deserts, olive steppe, mid-green grassland,
+ * dark forest, grey-brown rock and white snow.
+ */
+const BIOMES = palette([
+  0x1b3a5e, // 0 deep ocean
+  0x2c6a8f, // 1 shallow sea
+  0xd6c79a, // 2 beach
+  0xd9bd84, // 3 desert, light
+  0xc49a62, // 4 desert, dark
+  0xa9a35e, // 5 steppe
+  0x86a44e, // 6 grassland
+  0x2f5a2c, // 7 forest
+  0x22512a, // 8 rainforest
+  0x8c8275, // 9 rock, light
+  0x6a6258, // 10 rock, dark
+  0xeef1f4, // 11 snow
+  0x8e977a, // 12 tundra
+  0x9b968b, // 13 city, from afar
+]);
+
+/** How much of the light a thick cloud keeps off the land below it. */
+const CLOUD_SHADOW = 0.45;
+
 /** How brightly the land glows in its own colours — the interior is lit by its mirrors and windows, not by whichever way the viewer's key light falls. */
 const LAND_GLOW = 0.35;
 
+/**
+ * `landInstance` is for an InstancedMesh of land rings (a Diskworld's levels): per instance, (scale,
+ * level) — the ring's length as a fraction of the strip's, and its index, which seeds it. A mesh
+ * without the attribute reads (0, 0), taken as an ordinary, unscaled strip.
+ */
 const LAND_VERTEX_DECLARATIONS = /* glsl */ `
 attribute vec3 landUV;
+attribute vec2 landInstance;
 varying vec3 vLand;
+flat varying float vLandScale;
 `;
 
 /**
- * The land-use painter, per pixel. `landUV` is (along 0…1, across 0…1, strip index): several strips
- * of one habitat — an O'Neill's three — share a material and differ only in seed. The hash is the
- * same integer hash as noise.ts's `hash`, which GLSL ES 3.0's unsigned arithmetic reproduces bit for
- * bit.
+ * The integer hash (the same as noise.ts's `hash`, which GLSL ES 3.0's unsigned arithmetic reproduces
+ * bit for bit), value noise periodic in x so it wraps round a ring, and fractal noise built on it —
+ * shared by the land and cloud shaders.
  */
-const LAND_FRAGMENT_DECLARATIONS = /* glsl */ `
-varying vec3 vLand;
-uniform vec2 uLandCells;
-uniform vec3 uFeaturesAlong;
-uniform vec3 uFeaturesAcross;
-uniform float uPeriodic;
-uniform vec2 uRiverCycles;
-uniform vec2 uRiverPhases;
-uniform float uRiverHalfWidth;
-uniform float uUrbanFraction;
-uniform uint uLandSeed;
-uniform vec3 uFieldGreens[${FIELD_GREENS.length}];
-uniform vec3 uForestGreens[${FOREST_GREENS.length}];
-uniform vec3 uBlockGreys[${BLOCK_GREYS.length}];
-uniform vec3 uStreet;
-uniform vec3 uWater;
-uniform vec3 uPark;
-
+const NOISE_GLSL = /* glsl */ `
 uint landMix(uint h, uint value) {
   h = (h ^ value) * 0x01000193u;
   h ^= h >> 15u;
@@ -184,6 +270,80 @@ float landNoise(float x, float y, float period, uint seed) {
   float top = mix(landHash(x0, y1, seed), landHash(x1, y1, seed), f.x);
   return mix(bottom, top, f.y);
 }
+/** Fractal value noise: 'octaves' layers, each twice the frequency and half the weight of the last. Periodic in x with whole-number 'period' at the base frequency — which stays whole at every octave. */
+float landFbm(vec2 q, float period, uint seed, int octaves) {
+  float sum = 0.0;
+  float weight = 0.5;
+  float total = 0.0;
+  float frequency = 1.0;
+  for (int octave = 0; octave < 6; octave++) {
+    if (octave >= octaves) break;
+    sum += weight * landNoise(q.x * frequency, q.y * frequency, period * frequency, seed + uint(octave) * 31u);
+    total += weight;
+    weight *= 0.5;
+    frequency *= 2.0;
+  }
+  return sum / total;
+}
+
+`;
+
+/** The cloud deck — see cloudCover. Shared by the clouds themselves and the land, which takes their shadows. */
+const CLOUD_GLSL = /* glsl */ `
+uniform vec2 uCloudLattice;
+uniform float uCloudPeriodic;
+uniform float uCloudTime;
+uniform float uCloudCover;
+uniform uint uCloudSeed;
+
+/**
+ * Cloud density, 0 (clear sky) to 1, at (along 0…1, across 0…1) on land strip 'strip': domain-warped
+ * fractal noise, drifting along the strip with time. Each strip of a habitat (an O'Neill-style
+ * cylinder's three) has its own weather.
+ */
+float cloudDensity(vec2 p, float strip) {
+  uint seed = uCloudSeed + uint(strip + 0.5) * 101u;
+  float period = uCloudPeriodic > 0.5 ? uCloudLattice.x : 1.0e7;
+  vec2 q = p * uCloudLattice + vec2(uCloudTime, 0.0);
+  vec2 warp = vec2(landFbm(q + vec2(1.7, 9.2), period, seed + 3u, 3), landFbm(q + vec2(8.3, 2.8), period, seed + 5u, 3)) - 0.5;
+  float n = landFbm(q + warp * 1.6, period, seed, 5);
+  return smoothstep(1.0 - uCloudCover, 1.0 - uCloudCover + 0.12, n);
+}
+`;
+
+/**
+ * The land-use painter, per pixel. `landUV` is (along 0…1, across 0…1, strip index): several strips
+ * of one habitat — an O'Neill's three — share a material and differ only in seed.
+ */
+const LAND_FRAGMENT_DECLARATIONS = /* glsl */ `
+varying vec3 vLand;
+flat varying float vLandScale;
+uniform vec2 uLandCells;
+uniform vec3 uFeaturesAlong;
+uniform vec3 uFeaturesAcross;
+uniform float uPeriodic;
+uniform vec2 uRiverCycles;
+uniform vec2 uRiverPhases;
+uniform float uRiverHalfWidth;
+uniform float uRiverMeander;
+uniform float uLakes;
+uniform float uUrbanFraction;
+uniform uint uLandSeed;
+uniform vec3 uFieldGreens[${FIELD_GREENS.length}];
+uniform vec3 uForestGreens[${FOREST_GREENS.length}];
+uniform vec3 uBlockGreys[${BLOCK_GREYS.length}];
+uniform vec3 uStreet;
+uniform vec3 uWater;
+uniform vec3 uPark;
+uniform float uContinental;
+uniform vec2 uStripM;
+uniform vec2 uContinentLattice;
+uniform vec2 uCityLattice;
+uniform vec3 uBiomes[${BIOMES.length}];
+uniform float uCloudShadow;
+
+${NOISE_GLSL}
+${CLOUD_GLSL}
 /** One feature's noise at a point given as (along 0…1, across 0…1). Off a ring, the period is just never reached. */
 float landFeature(vec2 p, float along, float across, uint seed) {
   float period = uPeriodic > 0.5 ? along : 1.0e7;
@@ -196,19 +356,22 @@ float landFeature(vec2 p, float along, float across, uint seed) {
  * it, towns become a mosaic of lot greys with the street tone mixed in — sampling the street grid
  * itself at a stride would alias into stripes.
  */
-vec3 landLevel(uint level, uint i0, uint j0, uint seed) {
+vec3 landLevel(uint level, uint i0, uint j0, uint seed, vec2 cells, vec3 featuresAlong) {
   uint size = 1u << level;
   uint i = (i0 >> level) * size + (size >> 1u);
   uint j = (j0 >> level) * size + (size >> 1u);
-  vec2 p = (vec2(float(i), float(j)) + 0.5) / uLandCells;
+  vec2 p = (vec2(float(i), float(j)) + 0.5) / cells;
   float b = p.y * 2.0 - 1.0;
 
-  float river = 0.42 * sin(uRiverCycles.x * p.x * 6.2831853 + uRiverPhases.x)
-              + 0.18 * sin(uRiverCycles.y * p.x * 6.2831853 + uRiverPhases.y);
-  if (abs(b - river) < uRiverHalfWidth || landFeature(p, uFeaturesAlong.z, uFeaturesAcross.z, seed + 17u) > 0.86) {
-    return uWater;
-  }
-  if (landFeature(p, uFeaturesAlong.x, uFeaturesAcross.x, seed + 5u) > 1.0 - uUrbanFraction) {
+  // Phases offset by the strip's own seed, as every other feature is: without it, every deck of a
+  // stacked habitat — every level of a Diskworld, every floor of a dumbbell — ran its river down
+  // exactly the same course, and seen end-on they lined up.
+  float river = uRiverMeander * (
+      0.42 * sin(uRiverCycles.x * p.x * 6.2831853 + uRiverPhases.x + 6.2831853 * landHash(seed, 31u, 1u))
+    + 0.18 * sin(uRiverCycles.y * p.x * 6.2831853 + uRiverPhases.y + 6.2831853 * landHash(seed, 31u, 2u)));
+  if (abs(b - river) < uRiverHalfWidth) return uWater;
+  if (uLakes > 0.5 && landFeature(p, featuresAlong.z, uFeaturesAcross.z, seed + 17u) > 0.86) return uWater;
+  if (landFeature(p, featuresAlong.x, uFeaturesAcross.x, seed + 5u) > 1.0 - uUrbanFraction) {
     if (level == 0u) {
       if (i % 6u == 0u || j % 5u == 0u) return uStreet;
       if (landHash(i / 6u, j / 5u, seed, 9u) < 0.12) return uPark;
@@ -219,7 +382,7 @@ vec3 landLevel(uint level, uint i0, uint j0, uint seed) {
     vec3 lot = uBlockGreys[int(fract(pick * 13.0) * ${BLOCK_GREYS.length}.0)];
     return mix(lot, uStreet, 0.33);
   }
-  if (landFeature(p, uFeaturesAlong.y, uFeaturesAcross.y, seed + 23u) > 0.6) {
+  if (landFeature(p, featuresAlong.y, uFeaturesAcross.y, seed + 23u) > 0.6) {
     // Woods: stands of trees two cells across.
     return uForestGreens[int(landHash(i >> 1u, j >> 1u, seed, 3u) * ${FOREST_GREENS.length}.0)];
   }
@@ -229,11 +392,111 @@ vec3 landLevel(uint level, uint i0, uint j0, uint seed) {
   return uFieldGreens[int(landHash(fieldColumn, fieldRow, seed, 8u) * ${FIELD_GREENS.length}.0)];
 }
 
-vec3 habitatLand(vec3 land) {
+// ---- Continental style ----------------------------------------------------------------------------
+
+/** Sea level, on the elevation scale continentElevation returns. */
+#define SEA_LEVEL 0.5
+// Set against the field's own spread (it has a long upper tail): about half the ring is sea, a tenth
+// mountain, and a few percent snow-capped peaks, varying a good deal ring to ring.
+#define ROCK_LINE (SEA_LEVEL + 0.24)
+#define SNOW_LINE (SEA_LEVEL + 0.34)
+
+/**
+ * Height at a point (along 0…1, across 0…1): a domain-warped fractal field at the continent scale, for
+ * coastlines that wander rather than blob; ridged noise raising mountain ranges where the land is
+ * already high; and uplift along both rims, so the land climbs to ranges against the walls.
+ */
+float continentElevation(vec2 p, uint seed) {
+  float period = uPeriodic > 0.5 ? uContinentLattice.x : 1.0e7;
+  vec2 q = p * uContinentLattice;
+  vec2 warp = vec2(landFbm(q + vec2(0.0, 7.3), period, seed + 41u, 3), landFbm(q + vec2(5.1, 0.0), period, seed + 43u, 3)) - 0.5;
+  q += warp * 1.4;
+  float e = landFbm(q, period, seed + 47u, 6);
+  float ridge = 1.0 - abs(2.0 * landFbm(q * 2.0, period * 2.0, seed + 53u, 4) - 1.0);
+  e += 0.15 * ridge * ridge * smoothstep(SEA_LEVEL + 0.05, SEA_LEVEL + 0.18, e);
+  e += 0.15 * smoothstep(0.88, 1.0, abs(p.y * 2.0 - 1.0));
+  return e;
+}
+
+float continentMoisture(vec2 p, uint seed) {
+  float period = uPeriodic > 0.5 ? uContinentLattice.x * 2.0 : 1.0e7;
+  return landFbm(p * uContinentLattice * 2.0 + vec2(13.7, 3.1), period, seed + 59u, 4);
+}
+
+/**
+ * The continental land at a level of detail, like landLevel: the cell containing base cell (i0, j0),
+ * painted as the land at its centre. Each coarse cell gets a little hashed variation, so from afar the
+ * biomes read as a pixelated mosaic rather than flat fills. Up close, farmland hands over to the
+ * pastoral landscape (landLevel), cities to street grids, forests to stands of trees.
+ */
+vec3 continentLevel(uint level, uint i0, uint j0, uint seed, vec2 cells, vec3 featuresAlong) {
+  uint size = 1u << level;
+  uint i = (i0 >> level) * size + (size >> 1u);
+  uint j = (j0 >> level) * size + (size >> 1u);
+  vec2 p = (vec2(float(i), float(j)) + 0.5) / cells;
+  float jitter = landHash(i >> level, j >> level, seed + level, 61u);
+  float e = continentElevation(p, seed);
+
+  if (e < SEA_LEVEL) {
+    float depth = smoothstep(SEA_LEVEL - 0.08, SEA_LEVEL, e);
+    return mix(uBiomes[0], uBiomes[1], depth) * (0.97 + 0.06 * jitter);
+  }
+  if (e < SEA_LEVEL + 0.008) return uBiomes[2];
+  if (e > SNOW_LINE) return uBiomes[11];
+  if (e > ROCK_LINE) return uBiomes[jitter < 0.5 ? 9 : 10];
+
+  if (e < SEA_LEVEL + 0.12 && landFeature(p, uCityLattice.x, uCityLattice.y, seed + 71u) > 1.0 - uUrbanFraction * 0.45) {
+    if (level == 0u) {
+      if (i % 6u == 0u || j % 5u == 0u) return uStreet;
+      if (landHash(i / 6u, j / 5u, seed, 9u) < 0.08) return uPark;
+      return uBlockGreys[int(landHash(i, j, seed, 4u) * ${BLOCK_GREYS.length}.0)];
+    }
+    return mix(uBiomes[13], uBlockGreys[int(jitter * ${BLOCK_GREYS.length}.0)], 0.5);
+  }
+
+  float m = continentMoisture(p, seed);
+  if (m < 0.38) return uBiomes[jitter < 0.6 ? 3 : 4];
+  if (m < 0.44) return uBiomes[5] * (0.94 + 0.12 * jitter);
+  if (e > ROCK_LINE - 0.05) return uBiomes[12];
+  if (m < 0.58) return landLevel(level, i0, j0, seed, cells, featuresAlong);
+  if (m < 0.66) return uForestGreens[int(landHash(i >> 1u, j >> 1u, seed, 3u) * ${FOREST_GREENS.length}.0)];
+  return uBiomes[8] * (0.92 + 0.16 * jitter);
+}
+
+/** Relief shading from the elevation field's slope, lit from one side of the strip, over land only. */
+float continentShade(vec2 p, float metresPerPixel, uint seed) {
+  float e = continentElevation(p, seed);
+  if (e < SEA_LEVEL) return 1.0;
+  float stepM = max(2000.0, 3.0 * metresPerPixel);
+  vec2 offset = stepM / uStripM;
+  float east = continentElevation(p + vec2(offset.x, 0.0), seed) - e;
+  float north = continentElevation(p + vec2(0.0, offset.y), seed) - e;
+  // Slope in elevation units per 100 km, lit from the −along, −across quarter.
+  float lit = -(east + north) / stepM * 100000.0;
+  return clamp(1.0 + 0.6 * lit, 0.6, 1.35);
+}
+
+/**
+ * The shadow of the cloud deck, if the habitat has one. The light it blocks comes from the spin axis
+ * (a Bishop ring's sun at its hub), so every cloud's shadow falls straight below it — at the same
+ * (along, across) — and seen from an angle the two separate by the cloud deck's height.
+ */
+float cloudShade(vec3 land) {
+  if (uCloudShadow < 0.5) return 1.0;
+  return 1.0 - ${CLOUD_SHADOW.toFixed(2)} * cloudDensity(land.xy, land.z);
+}
+
+vec3 habitatLand(vec3 land, float scale) {
   // Rounded, not truncated: the strip index is the same at every vertex, but interpolation can still
   // hand a pixel 0.9999999 for 1.0, and truncating that flickers it to another strip's seed.
   uint seed = uLandSeed + uint(land.z + 0.5) * 100u;
-  vec2 cellCoord = land.xy * uLandCells;
+  // An instanced ring drawn at 'scale' times the strip's length (see landInstance) keeps its cells and
+  // features their usual size on the ground by having proportionally fewer of them along — still whole
+  // numbers, so each ring closes on itself.
+  vec2 cells = vec2(max(1.0, floor(uLandCells.x * scale + 0.5)), uLandCells.y);
+  vec3 featuresAlong = max(vec3(1.0), floor(uFeaturesAlong * scale + 0.5));
+  if (uPeriodic < 0.5) featuresAlong = uFeaturesAlong * scale;
+  vec2 cellCoord = land.xy * cells;
   // Base cells per pixel decides the level: the finest grid whose cells are still about a pixel
   // wide. Between two levels, a short cross-fade rather than a pop.
   vec2 footprint = fwidth(cellCoord);
@@ -241,11 +504,17 @@ vec3 habitatLand(vec3 land) {
   uint level = uint(lod);
   float blend = smoothstep(0.35, 0.65, fract(lod));
 
-  uint i0 = uint(mod(floor(cellCoord.x), uLandCells.x));
-  uint j0 = uint(min(floor(cellCoord.y), ceil(uLandCells.y) - 1.0));
-  vec3 colour = landLevel(level, i0, j0, seed);
-  if (blend > 0.0) colour = mix(colour, landLevel(level + 1u, i0, j0, seed), blend);
-  return colour;
+  uint i0 = uint(mod(floor(cellCoord.x), cells.x));
+  uint j0 = uint(min(floor(cellCoord.y), ceil(cells.y) - 1.0));
+  if (uContinental > 0.5) {
+    vec3 continent = continentLevel(level, i0, j0, seed, cells, featuresAlong);
+    if (blend > 0.0) continent = mix(continent, continentLevel(level + 1u, i0, j0, seed, cells, featuresAlong), blend);
+    float metresPerPixel = max(footprint.x * uStripM.x / cells.x, footprint.y * uStripM.y / cells.y);
+    return continent * continentShade(land.xy, metresPerPixel, seed) * cloudShade(land);
+  }
+  vec3 colour = landLevel(level, i0, j0, seed, cells, featuresAlong);
+  if (blend > 0.0) colour = mix(colour, landLevel(level + 1u, i0, j0, seed, cells, featuresAlong), blend);
+  return colour * cloudShade(land);
 }
 `;
 
@@ -264,6 +533,8 @@ export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE
     uRiverCycles: { value: new THREE.Vector2(...parameters.riverCycles) },
     uRiverPhases: { value: new THREE.Vector2(...parameters.riverPhases) },
     uRiverHalfWidth: { value: parameters.riverHalfWidth },
+    uRiverMeander: { value: parameters.riverMeander },
+    uLakes: { value: parameters.lakes ? 1 : 0 },
     uUrbanFraction: { value: parameters.urbanFraction },
     uLandSeed: { value: parameters.seed },
     uFieldGreens: { value: FIELD_GREENS },
@@ -272,19 +543,120 @@ export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE
     uStreet: { value: STREET },
     uWater: { value: WATER },
     uPark: { value: PARK },
+    uContinental: { value: parameters.continental ? 1 : 0 },
+    uStripM: { value: new THREE.Vector2(...(parameters.continental?.stripM ?? [1, 1])) },
+    uContinentLattice: { value: new THREE.Vector2(...(parameters.continental?.continentLattice ?? [1, 1])) },
+    uCityLattice: { value: new THREE.Vector2(...(parameters.continental?.cityLattice ?? [1, 1])) },
+    uBiomes: { value: BIOMES },
+    // Shared with the cloud material by reference, so the two drift in step.
+    ...(options.clouds?.uniforms ?? noClouds()),
+    uCloudShadow: { value: options.clouds ? 1 : 0 },
   };
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${LAND_VERTEX_DECLARATIONS}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvLand = landUV;');
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n\tvLand = landUV + vec3(0.0, 0.0, landInstance.y);\n\tvLandScale = landInstance.x > 0.0 ? landInstance.x : 1.0;',
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${LAND_FRAGMENT_DECLARATIONS}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n\tvec3 landRGB = habitatLand(vLand);\n\tdiffuseColor.rgb *= landRGB;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n\tvec3 landRGB = habitatLand(vLand, vLandScale);\n\tdiffuseColor.rgb *= landRGB;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += landRGB * ${LAND_GLOW.toFixed(3)};`);
   };
   material.customProgramCacheKey = () => 'habitat-land';
   material.userData.landscape = parameters;
   return material;
 }
+
+// ---------------------------------------------------------------------------
+// Clouds
+// ---------------------------------------------------------------------------
+
+/** Lattice spacing of the cloud field, m: weather systems a few hundred kilometres across, broken into banks and streets by its finer octaves. */
+export const CLOUD_SPACING_M = 250_000;
+/** How much of the sky is cloud: the threshold the field must clear, as a fraction from the top. About a third of the sky, in practice. */
+const CLOUD_COVER = 0.45;
+/** Drift, in cloud lattice cells per second — a weather system's width every forty minutes, about 100 m/s: jet-stream fast, so it can be seen moving. */
+const CLOUD_DRIFT_PER_S = 1 / 2400;
+/** How opaque the thickest cloud is. */
+const CLOUD_OPACITY = 0.85;
+
+/**
+ * A habitat's cloud deck: the uniforms its clouds and its land's cloud shadows share, and `update` to
+ * drift them. Laid out on the same (along, across) strip as the land beneath, so a cloud and its shadow
+ * share coordinates.
+ */
+export interface CloudCover {
+  uniforms: {
+    uCloudLattice: { value: THREE.Vector2 };
+    uCloudPeriodic: { value: number };
+    uCloudTime: { value: number };
+    uCloudCover: { value: number };
+    uCloudSeed: { value: number };
+  };
+  update(elapsedS: number): void;
+}
+
+export function cloudCover(strip: LandStrip, seed: number): CloudCover {
+  const along = strip.periodic ? Math.max(1, Math.round(strip.lengthM / CLOUD_SPACING_M)) : strip.lengthM / CLOUD_SPACING_M;
+  const uniforms = {
+    uCloudLattice: { value: new THREE.Vector2(along, strip.widthM / CLOUD_SPACING_M) },
+    uCloudPeriodic: { value: strip.periodic ? 1 : 0 },
+    uCloudTime: { value: 0 },
+    uCloudCover: { value: CLOUD_COVER },
+    uCloudSeed: { value: (seed + 977) >>> 0 },
+  };
+  return {
+    uniforms,
+    update(elapsedS) {
+      uniforms.uCloudTime.value = elapsedS * CLOUD_DRIFT_PER_S;
+    },
+  };
+}
+
+/** The uniforms a land material without clouds still needs, since every land material shares one program. */
+function noClouds(): CloudCover['uniforms'] {
+  return {
+    uCloudLattice: { value: new THREE.Vector2(1, 1) },
+    uCloudPeriodic: { value: 0 },
+    uCloudTime: { value: 0 },
+    uCloudCover: { value: 0 },
+    uCloudSeed: { value: 0 },
+  };
+}
+
+/**
+ * The clouds themselves: white, lit like anything else, and as opaque as cloudDensity says — clear sky
+ * is fully transparent. For a sheet carrying `landUV` (along, across, strip) over the land it shades. Built on
+ * a stock material, with only its colour and opacity worked out per pixel, so its vertices take the same
+ * precise transform as everything else in the scene.
+ */
+export function cloudMaterial(cover: CloudCover): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1,
+    metalness: 0,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, cover.uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 landUV;\nvarying vec3 vCloud;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvCloud = landUV;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCloud;\n${NOISE_GLSL}\n${CLOUD_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>\n\tfloat cloud = cloudDensity(vCloud.xy, vCloud.z);\n\tdiffuseColor.a *= cloud * ${CLOUD_OPACITY.toFixed(2)};`,
+      )
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vec3(0.12) * cloud;');
+  };
+  material.customProgramCacheKey = () => 'habitat-clouds';
+  return material;
+}
+

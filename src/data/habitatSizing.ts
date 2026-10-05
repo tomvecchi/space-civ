@@ -4,21 +4,31 @@ import {
   AMBIENT_LIGHTING_W_PER_M2,
   CABIN_AIR_DENSITY_KG_PER_M3,
   CAVE_USABLE_VOID_FRACTION,
+  comfortSpinRadiusM,
   COMPUTRONIUM_DENSITY_KG_M3,
   COMPUTRONIUM_TEMPERATURE_K,
-  comfortSpinRadiusM,
-  DUMBBELL_FLOOR_SPACING_M,
-  HABITAT_ATMOSPHERIC_PRESSURE_PA,
-  MILLENNIAL_COMPARTMENT_WALL_FACTOR,
-  DUMBBELL_TETHER_RADIUS_RATIO,
   DECK_MIN_GRAVITY_FRACTION,
   DECK_SPACING_MAX_M,
   DECK_SPACING_MIN_M,
   DEFAULT_CEILING_HEIGHT_M,
+  DISKWORLD_HEADROOM,
+  DISKWORLD_HUB_FRACTION,
+  DISKWORLD_MAX_LEVELS,
+  DISKWORLD_OUTER_FLOOR_FRACTION,
+  DISKWORLD_REFLECTOR_TILT_DEG,
+  DUMBBELL_FLOOR_SPACING_M,
+  DUMBBELL_TETHER_RADIUS_RATIO,
   FLOOR_FIXED_LOAD_KG_PER_M2,
   FULL_AIR_COLUMN_KG_PER_M2,
+  HABITAT_ATMOSPHERIC_PRESSURE_PA,
+  HABITAT_SUNLIT,
+  HABITAT_VOCATION,
+  type HabitatType,
   internalLoadKgPerM2,
+  isRotatingGeometryType,
+  MILLENNIAL_COMPARTMENT_WALL_FACTOR,
   MULTI_LEVEL_PROBABILITY,
+  POWER_PER_RESIDENT_W,
   ROTATING_DENSITY_AREA_EXPONENT,
   ROTATING_DENSITY_FLOOR_PER_KM2,
   ROTATING_DENSITY_LOG_SIGMA,
@@ -26,16 +36,9 @@ import {
   ROTATING_DENSITY_MIN_PER_KM2,
   ROTATING_DENSITY_REFERENCE_AREA_KM2,
   ROTATING_DENSITY_REFERENCE_PER_KM2,
-  ZEROG_OCCUPANCY_EXPONENT,
-  ZEROG_OCCUPANCY_FLOOR,
-  ZEROG_OCCUPANCY_REFERENCE_RADIUS_M,
-  ZEROG_THERMAL_LOAD_MAX,
-  ZEROG_THERMAL_LOAD_MIN,
-  HABITAT_SUNLIT,
-  HABITAT_VOCATION,
-  isRotatingGeometryType,
-  POWER_PER_RESIDENT_W,
   ROTATING_GEOMETRY,
+  type RotatingGeometry,
+  type RotatingGeometryType,
   SHIELDING_KG_PER_M2,
   TENTED_CRATER_SURFACE_FRACTION,
   TENTED_DENSITY_FLOOR_PER_KM2,
@@ -44,9 +47,11 @@ import {
   TENTED_DENSITY_REFERENCE_AREA_KM2,
   TENTED_DENSITY_REFERENCE_PER_KM2,
   VOLUME_PER_RESIDENT_M3,
-  type HabitatType,
-  type RotatingGeometry,
-  type RotatingGeometryType,
+  ZEROG_OCCUPANCY_EXPONENT,
+  ZEROG_OCCUPANCY_FLOOR,
+  ZEROG_OCCUPANCY_REFERENCE_RADIUS_M,
+  ZEROG_THERMAL_LOAD_MAX,
+  ZEROG_THERMAL_LOAD_MIN,
 } from './habitatCatalog';
 import type { HabitatDesign, LimitingFactor, ZeroGLimit } from './habitatDesign';
 import { seededRandom } from './proceduralSeed';
@@ -438,16 +443,6 @@ function floorsOf(
       radiusM,
     })),
   ];
-}
-
-/**
- * Area of the one floor an unroofed geometry has under the open sky — its innermost, which is the
- * *last* `floorsOf` returns. Exported because the authored-record validator has to agree with the
- * sizing pass about which floor that is.
- */
-export function openSurfaceAreaM2(geometry: RotatingGeometry, spinRadiusM: number, plan: DeckPlan): number {
-  const floors = floorsOf(geometry, spinRadiusM, plan);
-  return floors[floors.length - 1].areaM2;
 }
 
 /** Total floor area of one hull: the 1 g surface plus every stacked level. */
@@ -890,35 +885,50 @@ function terrariumGravityLimits(composition: AsteroidComposition): { material: n
   };
 }
 
+/** The spacing between a Diskworld's levels, m — see DISKWORLD_MAX_LEVELS. */
+export function diskworldLevelSpacingM(spinRadiusM: number): number {
+  const spanM = (DISKWORLD_OUTER_FLOOR_FRACTION - DISKWORLD_HUB_FRACTION) * spinRadiusM;
+  return Math.max(DECK_SPACING_MIN_M, spanM / DISKWORLD_MAX_LEVELS);
+}
+
+/** Radius of each Diskworld level's floor, m, outermost first — each with a full spacing between it and the hub (or the next floor in), for its reflector. */
+export function diskworldLevelRadiiM(spinRadiusM: number): number[] {
+  const spacingM = diskworldLevelSpacingM(spinRadiusM);
+  const hubM = DISKWORLD_HUB_FRACTION * spinRadiusM;
+  const radii: number[] = [];
+  for (
+    let radiusM = DISKWORLD_OUTER_FLOOR_FRACTION * spinRadiusM;
+    radiusM - spacingM >= hubM - 1e-9 * spinRadiusM && radii.length < DISKWORLD_MAX_LEVELS;
+    radiusM -= spacingM
+  ) {
+    radii.push(radiusM);
+  }
+  return radii;
+}
+
+/** A Diskworld's depth along its axis, m — about 1.3 level spacings; see DISKWORLD_REFLECTOR_TILT_DEG. */
+export function diskworldDepthM(spinRadiusM: number): number {
+  const tilt = (DISKWORLD_REFLECTOR_TILT_DEG * Math.PI) / 180;
+  return (diskworldLevelSpacingM(spinRadiusM) * (1 - DISKWORLD_HEADROOM)) / Math.tan(tilt);
+}
+
 /**
  * Lighting load for a habitat's floor, W. Zero for a sunlit design — its mirrors are free — and for
- * the weightless types, which have no floor to light (see HabitatDesign.habitableAreaM2).
+ * the weightless types, which have no floor to light (see HabitatDesign.habitableAreaM2). Every other
+ * floor, from a Kalpana's sealed decks to the open land under a Bishop ring's artificial sun, pays
+ * AMBIENT_LIGHTING_W_PER_M2 over its whole area.
  */
-export function habitatLightingW(
-  type: HabitatType,
-  habitableAreaM2: number | undefined,
-  sunlitAreaM2?: number,
-): number {
-  if (habitableAreaM2 === undefined) return 0;
-  // Lighting is charged on the floor the sun doesn't reach. `HABITAT_SUNLIT` answers that for a type
-  // whose floors are all alike — all of them lit, or none. An open ring is the one type where it is
-  // neither: its 1 g floor is under the sky and its sub-decks are windowless basements, so it states
-  // its own sunlit area and the rest is billed (see RotatingDesign.sunlitAreaM2).
-  const sunlit = sunlitAreaM2 ?? (HABITAT_SUNLIT[type] !== false ? habitableAreaM2 : 0);
-  return Math.max(0, habitableAreaM2 - sunlit) * AMBIENT_LIGHTING_W_PER_M2;
+export function habitatLightingW(type: HabitatType, habitableAreaM2: number | undefined): number {
+  if (habitableAreaM2 === undefined || HABITAT_SUNLIT[type] !== false) return 0;
+  return habitableAreaM2 * AMBIENT_LIGHTING_W_PER_M2;
 }
 
 /**
  * Everything the habitat draws: its residents' own per-capita share, plus the ambient lighting its
  * floor needs whether or not anyone is standing on it.
  */
-export function habitatPowerW(
-  type: HabitatType,
-  population: number,
-  habitableAreaM2: number | undefined,
-  sunlitAreaM2?: number,
-): number {
-  return population * POWER_PER_RESIDENT_W + habitatLightingW(type, habitableAreaM2, sunlitAreaM2);
+export function habitatPowerW(type: HabitatType, population: number, habitableAreaM2: number | undefined): number {
+  return population * POWER_PER_RESIDENT_W + habitatLightingW(type, habitableAreaM2);
 }
 
 /**
@@ -973,10 +983,6 @@ export function habitatDesign(
         // stack all sit at DEFAULT_CEILING_HEIGHT_M, and a row reading "1 km" on every single torus,
         // sphere, disk and O'Neill is a fact about the catalogue rather than about the habitat.
         ...(geometry.multiDeck === true ? { ceilingHeightM: plan.ceilingHeightM } : {}),
-        // The innermost floor is the one under the sky; everything outward of it is sealed deck.
-        ...(geometry.openToSpace === true
-          ? { sunlitAreaM2: openSurfaceAreaM2(geometry, radiusM, plan) * hullCount }
-          : {}),
         // Set whenever stacking was on the table, including when this habitat turned it down: for a
         // type that could have stacked, one floor is a choice worth showing (see
         // MULTI_LEVEL_PROBABILITY). Too small for any level to fit and there was no choice to make,

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { RotatingDesign } from '../../../data/habitatDesign';
 import { buildBernalSphere } from './bernalSphere';
+import type { LandscapeParameters } from './landscape';
 
 function design(overrides: Partial<RotatingDesign> = {}): RotatingDesign {
   return {
@@ -49,7 +50,7 @@ describe('buildBernalSphere', () => {
     model.dispose();
   });
 
-  it('keeps its land within the ±20° equatorial band, inside the hull', () => {
+  it('runs its land out to ±38° latitude, where the windows begin, inside the hull', () => {
     const model = buildBernalSphere(design(), 1);
     const content = model.object.children[0].children[0];
     const floor = meshes(content).find((mesh) => (mesh.material as THREE.Material).customProgramCacheKey() === 'habitat-land')!;
@@ -62,7 +63,7 @@ describe('buildBernalSphere', () => {
       maxLatitude = Math.max(maxLatitude, Math.abs(Math.asin(vertex.y / vertex.length())));
       maxRadius = Math.max(maxRadius, vertex.length());
     }
-    expect(maxLatitude).toBeCloseTo((20 * Math.PI) / 180, 5);
+    expect(maxLatitude).toBeCloseTo((38 * Math.PI) / 180, 5);
     expect(maxRadius).toBeLessThan(1);
     model.dispose();
   });
@@ -75,4 +76,36 @@ describe('buildBernalSphere', () => {
     expect(stator.rotation.y).toBe(0);
     model.dispose();
   });
+
+  it('gives its sloping land no lakes, and one straight river down the equator', () => {
+    const model = buildBernalSphere(design(), 1);
+    const floor = meshes(model.object).find((mesh) => (mesh.material as THREE.Material).customProgramCacheKey() === 'habitat-land')!;
+    const parameters = (floor.material as THREE.Material).userData.landscape as LandscapeParameters;
+    expect(parameters.lakes).toBe(false);
+    expect(parameters.riverMeander).toBe(0);
+    model.dispose();
+  });
+
+  it('fills the valley floor with a river 10 m deep at its centre — wider on a bigger sphere', () => {
+    /** The river's full width, m, on a sphere of this radius. */
+    const riverWidthM = (spinRadiusM: number): number => {
+      const model = buildBernalSphere(design({ spinRadiusM }), 1);
+      const floor = meshes(model.object).find((mesh) => (mesh.material as THREE.Material).customProgramCacheKey() === 'habitat-land')!;
+      const parameters = (floor.material as THREE.Material).userData.landscape as LandscapeParameters;
+      model.dispose();
+      // Half-width as a fraction of the half-strip, which is 38° of arc on the land's radius.
+      const halfStripM = 0.985 * spinRadiusM * ((38 * Math.PI) / 180);
+      return 2 * parameters.riverHalfWidth * halfStripM;
+    };
+    // A level water surface 10 m below the valley floor's lowest line meets the floor ~√(2·10·R) out.
+    for (const spinRadiusM of [500, 4_000, 45_000]) {
+      const landRadiusM = 0.985 * spinRadiusM;
+      const expected = 2 * landRadiusM * Math.acos(1 - 10 / landRadiusM);
+      expect(riverWidthM(spinRadiusM)).toBeCloseTo(expected, 3);
+    }
+    expect(riverWidthM(45_000)).toBeGreaterThan(riverWidthM(4_000));
+    expect(riverWidthM(4_000)).toBeGreaterThan(500);
+    expect(riverWidthM(4_000)).toBeLessThan(650);
+  });
 });
+

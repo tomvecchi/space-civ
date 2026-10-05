@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BERNAL_LAND_HALF_LATITUDE_DEG } from '../../../data/habitatCatalog';
 import type { RotatingDesign } from '../../../data/habitatDesign';
 import {
+  dockingModule,
   finishModel,
   gridSurface,
   horizontalRing,
@@ -21,9 +23,11 @@ import { landMaterial } from './landscape';
  *
  * Built at R = 1 (the spin radius, which for a sphere is its radius) and normalised by finishModel.
  * From the catalogue and the design record:
- *  - the land is the ±20° equatorial band — ROTATING_GEOMETRY's habitable 4πR²·sin 20°, which is
- *    exactly that zone's area — and, being on a sphere, rises toward the axis at its edges, a valley
- *    with no terracing needed;
+ *  - the land is the equatorial band out to ±38° latitude, where the windows begin on the sun side —
+ *    spin gravity there is cos 38° ≈ 0.79 g, the same 0.8 g line the stacked cylinders stop at. Being on
+ *    a sphere it rises toward the axis at its edges: a valley, its slopes steepening to 38° off level
+ *    at the rims. Land that isn't level holds no lakes — any water would run downhill and pool along the
+ *    equator — so it has none, and one straight river down the equator instead;
  *  - land use follows the design's population density, on the shared landscape (landscape.ts);
  *  - the sphere turns at the design's own spin rate.
  *
@@ -74,10 +78,10 @@ export function buildBernalSphere(design: RotatingDesign, seed: number, finish?:
 const DEG = Math.PI / 180;
 const TAU = 2 * Math.PI;
 
-/** Half-width of the land band, from the catalogue's habitable 4πR²·sin 20°. */
-const LAND_HALF_LATITUDE = 20 * DEG;
 /** The window ring round the Sun-side pole — where the lampshade's light comes in (see the file comment). */
-const WINDOW_LATITUDES: [number, number] = [38 * DEG, 74 * DEG];
+/** Half-width of the land band — the catalogue's, which is set by where the windows begin, on both sides. */
+const LAND_HALF_LATITUDE = BERNAL_LAND_HALF_LATITUDE_DEG * DEG;
+const WINDOW_LATITUDES: [number, number] = [LAND_HALF_LATITUDE, 74 * DEG];
 const LAND_RADIUS_R = 0.985;
 
 /** The lampshade: a cone of mirror panels, inner edge low, outer edge high, at 60° to the equatorial plane. */
@@ -143,10 +147,14 @@ function buildWindows(R: number): THREE.BufferGeometry {
   });
 }
 
-/** The equatorial valley, on the inside, facing the axis — a ring, so its landscape closes on itself. Painted by landMaterial at the habitat's real size: the equator round, the band's 40° of arc across. */
+/**
+ * The equatorial valley, on the inside, facing the axis — a ring, so its landscape closes on itself.
+ * Painted by landMaterial at the habitat's real size, the equator round by the band's arc across, with
+ * its 'equatorial' water: no lakes on slopes, and a straight river down the equator.
+ */
 function buildLand(R: number, design: RotatingDesign, seed: number): THREE.Mesh {
   const radius = LAND_RADIUS_R * R;
-  const geometry = gridSurface(144, 10, (u, v) => {
+  const geometry = gridSurface(144, 20, (u, v) => {
     const theta = u * TAU;
     const latitude = (v * 2 - 1) * LAND_HALF_LATITUDE;
     return {
@@ -158,7 +166,7 @@ function buildLand(R: number, design: RotatingDesign, seed: number): THREE.Mesh 
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
     { lengthM: TAU * radius * metresPerUnit, widthM: 2 * LAND_HALF_LATITUDE * radius * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed },
+    { densityPerKm2: design.densityPerKm2, seed, water: 'equatorial', curvatureRadiusM: radius * metresPerUnit },
   );
   return new THREE.Mesh(geometry, material);
 }
@@ -252,21 +260,12 @@ function buildAgriculturalRings(R: number): THREE.BufferGeometry {
 // The stationary docking module and radiators (shadow side)
 // ---------------------------------------------------------------------------
 
-/** Docking module: a drum beyond the bearing, with a docking ring and ports at its end and spars out to the radiator wings. */
+/** The stationary docking module beyond the bearing (see dockingModule), with spars out to the radiator wings. */
 function buildDockingModule(R: number): THREE.BufferGeometry {
-  const top = BEARING_Y - 0.04;
-  const bottom = BEARING_Y - 0.6;
-  const parts: THREE.BufferGeometry[] = [
-    new THREE.CylinderGeometry(R * 0.16, R * 0.16, (top - bottom) * R, 24).translate(0, ((top + bottom) / 2) * R, 0),
-    horizontalRing(R * 0.22, bottom * R, R * 0.035, 48),
-    new THREE.CylinderGeometry(R * 0.1, R * 0.1, R * 0.08, 16).translate(0, (bottom - 0.04) * R, 0),
-  ];
-  for (let k = 0; k < 4; k++) {
-    parts.push(radialCylinder((k / 4) * TAU + Math.PI / 4, R * 0.16, R * 0.26, R * 0.035, 8, (bottom + 0.12) * R));
-  }
-  // Spars carrying the radiator wings.
+  const parts = dockingModule(BEARING_Y * R, R, -1);
+  const spanCentreY = (BEARING_Y - 0.32) * R;
   for (const side of [1, -1]) {
-    parts.push(new THREE.BoxGeometry(R * 1.45, R * 0.04, R * 0.04).translate(side * R * 0.86, ((top + bottom) / 2) * R, 0));
+    parts.push(new THREE.BoxGeometry(R * 1.45, R * 0.04, R * 0.04).translate(side * R * 0.86, spanCentreY, 0));
   }
   return mergeGeometries(parts.map(toNonIndexed));
 }

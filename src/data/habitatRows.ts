@@ -11,7 +11,7 @@ import {
   LIMITING_FACTOR_LABEL,
   type HabitatDesign,
 } from './habitatDesign';
-import { habitatLightingW, habitatPowerW } from './habitatSizing';
+import { diskworldDepthM, diskworldLevelRadiiM, diskworldLevelSpacingM, habitatLightingW, habitatPowerW } from './habitatSizing';
 
 /**
  * Turns a {@link HabitatDesign} into the inspector's rows. **The only place a habitat row is
@@ -38,9 +38,8 @@ export function habitatRows(design: HabitatDesign): HabitatParameter[] {
   // so it can't drift between them, and ahead of the limiting factor, which reads as the
   // block's conclusion.
   if (design.population !== undefined && design.population > 0) {
-    const sunlitAreaM2 = design.geometry.kind === 'rotating' ? design.geometry.sunlitAreaM2 : undefined;
-    const lightingW = habitatLightingW(design.type, design.habitableAreaM2, sunlitAreaM2);
-    const totalW = habitatPowerW(design.type, design.population, design.habitableAreaM2, sunlitAreaM2);
+    const lightingW = habitatLightingW(design.type, design.habitableAreaM2);
+    const totalW = habitatPowerW(design.type, design.population, design.habitableAreaM2);
     const lightingShare = lightingW / totalW;
     rows.push({
       label: 'Energy use',
@@ -82,6 +81,13 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
           label: unroofed ? 'Deck height' : 'Ceiling',
           value: formatLengthM(geometry.ceilingHeightM),
         });
+      }
+      // A Diskworld's levels aren't in its design record — they follow from its radius alone (see
+      // DISKWORLD_MAX_LEVELS) — so they're derived here, from the same functions the model draws with.
+      if (design.type === 'diskworld') {
+        rows.push({ label: 'Ceiling', value: formatLengthM(diskworldLevelSpacingM(geometry.spinRadiusM)) });
+        rows.push({ label: 'Levels', value: `${diskworldLevelRadiiM(geometry.spinRadiusM).length} (to the hub)` });
+        rows.push({ label: 'Depth', value: formatLengthM(diskworldDepthM(geometry.spinRadiusM)) });
       }
       // Present whenever stacking was on the table, including when this habitat turned it down: for
       // a type that could have stacked, one floor is a choice worth seeing. The spacing isn't

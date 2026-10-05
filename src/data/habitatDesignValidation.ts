@@ -23,7 +23,6 @@ import {
 import {
   canStackAtRadiusM,
   computroniumFluxWPerM2,
-  openSurfaceAreaM2,
   solarFluxWPerM2,
   STATITE_AREAL_DENSITY_KG_PER_M2,
   STATITE_MAX_TEMPERATURE_K,
@@ -73,7 +72,7 @@ function isClose(actual: number, expected: number, tolerance = 1e-9): boolean {
 const GEOMETRY_FIELDS: Record<string, { required: string[]; optional: string[] }> = {
   rotating: {
     required: ['hullCount', 'spinRadiusM', 'spinRateRpm', 'densityPerKm2', 'shieldingMassKg', 'structuralMassKg'],
-    optional: ['lengthM', 'ceilingHeightM', 'sunlitAreaM2', 'levelCount'],
+    optional: ['lengthM', 'ceilingHeightM', 'levelCount'],
   },
   dumbbell: {
     required: [
@@ -261,22 +260,6 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
         }
       } else if (geometry.ceilingHeightM !== undefined) {
         fail(`a ${design.type} does not stack, so its ceiling is fixed — drop ceilingHeightM`);
-      }
-
-      // Only an unroofed geometry has a sunlit *part*; every other type is all sun or all lamps.
-      if (catalogue.openToSpace === true) {
-        const expectedSunlit =
-          openSurfaceAreaM2(catalogue, geometry.spinRadiusM, {
-            ceilingHeightM: geometry.ceilingHeightM ?? DEFAULT_CEILING_HEIGHT_M,
-            stacked: (geometry.levelCount ?? 1) > 1,
-          }) * geometry.hullCount;
-        if (geometry.sunlitAreaM2 === undefined) {
-          fail(`a ${design.type} is open to the sky, so it must state its sunlitAreaM2`);
-        } else if (!isClose(geometry.sunlitAreaM2, expectedSunlit, 1e-6)) {
-          fail(`sunlitAreaM2 ${Math.round(geometry.sunlitAreaM2).toLocaleString()} should be ${Math.round(expectedSunlit).toLocaleString()} — the innermost floor alone`);
-        }
-      } else if (geometry.sunlitAreaM2 !== undefined) {
-        fail(`a ${design.type} has no open roof — drop sunlitAreaM2`);
       }
 
       const ceilingHeightM = geometry.ceilingHeightM ?? DEFAULT_CEILING_HEIGHT_M;
