@@ -13,6 +13,7 @@ import {
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { landMaterial } from './landscape';
+import { separatePowerGear, tetherDisk, type PowerSupply } from './powerSource';
 
 /**
  * The dumbbell — after the tethered-sphere habitats of arXiv:2004.02241: 2 to 10 spheres spun round a
@@ -44,22 +45,31 @@ import { landMaterial } from './landscape';
  * The spin axis points at the Sun (SunAlignment 'axis'), so the spheres sweep a plane square to the
  * sunlight and never shadow one another. On the shadow side of the hub a spindle runs out to a
  * stationary **docking module**, as on the other spun habitats.
+ *
+ * Its **power** (powerSource.ts): that same plane is square to the Sun, so when the design's
+ * `solarArrayAreaM2` fits inside the spheres' inner faces it is a **disk** of panels across the tethers,
+ * turning with them. Otherwise a stationary annulus beyond the docking module, out past the spheres'
+ * sweep; past SOLAR_POWER_MAX_AU, a fusion plant there instead.
  */
-export function buildDumbbell(design: DumbbellDesign, seed: number, maxRadiusM: number, finish?: StructuralFinish): HabitatModel {
+export function buildDumbbell(design: DumbbellDesign, seed: number, maxRadiusM: number, finish?: StructuralFinish, power?: PowerSupply): HabitatModel {
   const R = 1;
   const r = design.sphereRadiusM / design.spinRadiusM;
   const materials = habitatMaterials(finish);
   const floors = floorHeights(r, design.floorsPerSphere);
 
-  // One sphere's meshes, shared by every sphere — built with its tether running along +Y (outward,
-  // the direction of spin gravity), then turned out to each sphere's place round the hub.
-  const sphereMeshes = buildSphere(r, floors, design, seed, materials);
+  // One sphere's shell, ceilings and frames, shared by every sphere — built with its tether running
+  // along +Y (outward, the direction of spin gravity), then turned out to each sphere's place round the
+  // hub. Its floors are each sphere's own (see buildFloors), so no two spheres share a landscape.
+  const sphereMeshes = buildSphere(r, floors, seed, materials);
+  const landWidthM = 2 * design.sphereRadiusM;
+  const land = landMaterial({ lengthM: landWidthM, widthM: landWidthM, periodic: false }, { densityPerKm2: design.densityPerKm2, seed });
   const centreRadius = R - r;
   const rotor = new THREE.Group();
   for (let k = 0; k < design.sphereCount; k++) {
     const angle = (k / design.sphereCount) * TAU;
     const sphere = new THREE.Group();
     for (const mesh of sphereMeshes) sphere.add(mesh.clone());
+    sphere.add(buildFloors(r, floors, k, land));
     // Local +Y (outward along the tether) → +X, then round to this sphere's angle.
     sphere.quaternion
       .setFromAxisAngle(UP, -angle)
@@ -69,10 +79,22 @@ export function buildDumbbell(design: DumbbellDesign, seed: number, maxRadiusM: 
   }
   rotor.add(new THREE.Mesh(buildTethersAndRoad(R, r, design.sphereCount, maxRadiusM / design.spinRadiusM), materials.frame));
 
+  const unitM = design.spinRadiusM / R;
+  if (power?.mounting === 'tetherDisk' && power.solarArrayAreaM2 !== undefined) {
+    rotor.add(...tetherDisk(power.solarArrayAreaM2 / unitM ** 2, HUB_RADIUS * r, materials, seed));
+  }
   const stator = new THREE.Mesh(mergeGeometries(dockingModule(-hubSpindleLength(r), dockScale(r), -1).map(toNonIndexed)), materials.frame);
 
   const content = new THREE.Group();
   content.add(rotor, stator);
+  content.add(
+    ...separatePowerGear(
+      power,
+      { unitM, anchorY: -hubSpindleLength(r) - 0.68 * dockScale(r), alignment: 'axis', clearRadius: 1.05 * R },
+      materials,
+      seed,
+    ),
+  );
   return finishModel({
     content,
     kmPerUnit: design.spinRadiusM / 1000 / R,
@@ -146,12 +168,11 @@ function spherePoint(r: number, phi: number, theta: number): THREE.Vector3 {
 // One sphere
 // ---------------------------------------------------------------------------
 
-function buildSphere(r: number, floors: number[], design: DumbbellDesign, seed: number, materials: HabitatMaterials): THREE.Mesh[] {
+function buildSphere(r: number, floors: number[], seed: number, materials: HabitatMaterials): THREE.Mesh[] {
   const { opaque, windows } = buildShell(r, seed);
   return [
     new THREE.Mesh(opaque, materials.hull),
     new THREE.Mesh(windows, materials.glass),
-    buildFloors(r, floors, design, seed),
     new THREE.Mesh(buildCeilings(r, floors), materials.artificialSky),
     new THREE.Mesh(buildFloorRims(r, floors), materials.frame),
     new THREE.Mesh(buildWindowFrames(r), materials.frame),
@@ -200,11 +221,15 @@ function floorDisk(r: number, y: number, facing: number, level: number | null): 
   });
 }
 
-/** Every floor, facing up — toward the hub, against spin gravity — covered in landscape at its real size, each seeded by its level. */
-function buildFloors(r: number, floors: number[], design: DumbbellDesign, seed: number): THREE.Mesh {
-  const geometry = mergeGeometries(floors.map((y, level) => floorDisk(r, y, -1, level)));
-  const widthM = 2 * design.sphereRadiusM;
-  const material = landMaterial({ lengthM: widthM, widthM, periodic: false }, { densityPerKm2: design.densityPerKm2, seed });
+/**
+ * One sphere's floors, facing up — toward the hub, against spin gravity — covered in landscape at its
+ * real size. The landscape is seeded by strip index, so each floor gets its own: numbered on from the
+ * spheres before it (`sphereIndex` × floors per sphere), so that no floor repeats another anywhere in
+ * the cluster.
+ */
+function buildFloors(r: number, floors: number[], sphereIndex: number, material: THREE.Material): THREE.Mesh {
+  const firstLevel = sphereIndex * floors.length;
+  const geometry = mergeGeometries(floors.map((y, level) => floorDisk(r, y, -1, firstLevel + level)));
   return new THREE.Mesh(geometry, material);
 }
 

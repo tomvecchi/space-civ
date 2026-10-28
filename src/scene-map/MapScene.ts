@@ -213,6 +213,8 @@ export class MapScene {
     // something that should require hovering the map first (see handleKeyDown's input-focus guard
     // for why it's still safe to leave this on window).
     window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleBlur);
 
     // Seeds the zoom slider's initial position immediately, rather than waiting for the first
     // periodic sync in `animate` — avoids it ever briefly showing the store's placeholder default.
@@ -373,6 +375,8 @@ export class MapScene {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+    // WASD/QE flight (see CameraController.setKey) — held, so it's tracked on keyup too.
+    if (this.cameraController.setKey(event.code, true, event.shiftKey)) return;
 
     switch (event.key.toLowerCase()) {
       case 'f':
@@ -382,6 +386,15 @@ export class MapScene {
         this.zoomToSelection();
         break;
     }
+  };
+
+  /** Unfiltered by focus, unlike keydown: a release must always land, or the camera keeps flying. */
+  private handleKeyUp = (event: KeyboardEvent): void => {
+    this.cameraController.setKey(event.code, false, event.shiftKey);
+  };
+
+  private handleBlur = (): void => {
+    this.cameraController.releaseKeys();
   };
 
   /**
@@ -630,6 +643,8 @@ export class MapScene {
     // Cheap regardless of dataset size: a few dozen distance checks for planets/major moons, plus
     // exactly one for the selected minor planet/minor moon (see each class's comment for why).
     this.planetSphereField.updateVisibility(this.camera, this.viewportHeightPx, this.planetMarkers);
+    this.camera.updateMatrixWorld();
+    this.planetSphereField.update(performance.now() / 1000, this.camera);
     this.selectedBodySphere.updateVisibility(this.camera, this.viewportHeightPx);
 
     this.renderer.render(this.scene, this.camera);
@@ -650,7 +665,9 @@ export class MapScene {
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('click', this.handleClick);
     window.removeEventListener('keydown', this.handleKeyDown);
-    this.cameraController.controls.dispose();
+    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleBlur);
+    this.cameraController.dispose();
     this.planetSphereField.dispose();
     this.syntheticField?.dispose();
     this.selectedBodySphere.dispose();

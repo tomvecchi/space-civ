@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { InspectableObject } from '../../data/CelestialObject';
 import { spectralTypeAppearance } from '../../data/spectralTypeColor';
+import { FINE_SPHERE_SEGMENTS, planetTexture } from './planetTextures';
 
-const SPHERE_SEGMENTS = 48;
+/** Fine enough for an atmosphere drawn against a perfect sphere (see FINE_SPHERE_SEGMENTS) — affordable, since the inspector shows one body at a time. */
+const SPHERE_SEGMENTS = FINE_SPHERE_SEGMENTS;
 
 /**
  * Builds the standalone 3D mesh shown in the inspector sidebar, dispatching on `shapeType`.
@@ -51,8 +53,14 @@ function buildSpheroid(object: InspectableObject): THREE.Mesh {
   return new THREE.Mesh(geometry, buildBodyMaterial(object));
 }
 
-/** Exported for InspectorScene, which builds the real 'irregular' mesh itself once AsteroidShapeGenerator's async result comes back, rather than through buildShapeMesh above. Flat kind-based color — fine for a planet/major moon (sphere/spheroid) or the synchronous safety-net fallback above, but NOT composition-realistic, so the real 'irregular' mesh uses buildIrregularBodyMaterial below instead. */
+/**
+ * Exported for InspectorScene, which builds the real 'irregular' mesh itself once AsteroidShapeGenerator's async result comes back, rather than through buildShapeMesh above.
+ *
+ * A body with a surface map (see planetTextures.ts — Earth, and terraformed Venus and Moon) wears it. Anything else gets a flat kind-based color — fine for a planet/major moon (sphere/spheroid) or the synchronous safety-net fallback above, but NOT composition-realistic, so the real 'irregular' mesh uses buildIrregularBodyMaterial below instead.
+ */
 export function buildBodyMaterial(object: InspectableObject): THREE.Material {
+  const map = planetTexture(object.id);
+  if (map) return new THREE.MeshStandardMaterial({ map, roughness: 0.85, metalness: 0 });
   const color = object.kind === 'minorPlanet' ? 0x8a7f6b : 0x9fb4d8;
   return new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.05 });
 }

@@ -1,10 +1,12 @@
 {
-  "generatedAt": "2026-10-05",
+  "generatedAt": "2026-10-20",
   "epochLabel": "2900-01-01",
   "totalObjects": 1565743,
   "inhabitedObjects": 1237656,
-  "totalPopulation": 11892570346337.37,
-  "medianInhabitedPopulation": 473012.08803663525,
+  "estimatedInhabitedObjects": 146365147.3072654,
+  "totalPopulation": 12251033578834.465,
+  "medianInhabitedPopulation": 514164.9772691951,
+  "estimatedMedianInhabitedPopulation": 10234.103253696898,
   "largestHabitat": {
     "name": "SJL4 Cylinder 1",
     "typeLabel": "McKendree cylinder",
@@ -16,147 +18,227 @@
       "key": "planetary",
       "label": "Planets & moons",
       "objects": 458,
-      "population": 115941197612.93156
+      "population": 116450888648.21329,
+      "estimatedObjects": 458,
+      "estimatedPopulation": 116450888648.21329
     },
     {
       "key": "atmospheric",
       "label": "Atmospheric habitats",
       "objects": 4,
-      "population": 1277478000000
+      "population": 1277478000000,
+      "estimatedObjects": 4,
+      "estimatedPopulation": 1277478000000
     },
     {
       "key": "synthetic",
       "label": "Synthetic bodies (user-defined)",
       "objects": 5711,
-      "population": 95428792384.63176
+      "population": 95428792384.63176,
+      "estimatedObjects": 5711,
+      "estimatedPopulation": 95428792384.63176
     },
     {
       "key": "megastructure",
       "label": "Megastructures",
       "objects": 2137,
-      "population": 1876422592734.5925
+      "population": 1876422592734.5925,
+      "estimatedObjects": 2137,
+      "estimatedPopulation": 1876422592734.5925
     },
     {
       "key": "neo",
       "label": "Near-Earth Object",
       "objects": 42183,
-      "population": 7148368334.17481
+      "population": 7198210235.871853,
+      "estimatedObjects": 72180.58322401482,
+      "estimatedPopulation": 8058019415.774152
     },
     {
       "key": "mbo",
       "label": "Main-Belt Object",
       "objects": 1489546,
-      "population": 7378235941320.09
+      "population": 7687281302196.0205,
+      "estimatedObjects": 121076232.99991427,
+      "estimatedPopulation": 17409640935732.557
     },
     {
       "key": "trojan",
       "label": "Jupiter Trojan",
       "objects": 17383,
-      "population": 649243593566.6139
+      "population": 691639307973.9706,
+      "estimatedObjects": 75552664.70765005,
+      "estimatedPopulation": 3770129702315.3955
     },
     {
       "key": "centaur",
       "label": "Centaur",
       "objects": 1038,
-      "population": 54573612849.25693
+      "population": 59357177519.16731,
+      "estimatedObjects": 3495985.232786838,
+      "estimatedPopulation": 59357177519.16731
     },
     {
       "key": "kbo",
       "label": "Kuiper Belt Object",
       "objects": 6322,
-      "population": 376479992139.53516
+      "population": 377044524973.41125,
+      "estimatedObjects": 100000003816,
+      "estimatedPopulation": 377044524973.41125
     },
     {
       "key": "sdo",
       "label": "Scattered Disk Object",
       "objects": 961,
-      "population": 61618255393.86933
+      "population": 62732782168.160286,
+      "estimatedObjects": 7800000297,
+      "estimatedPopulation": 62732782168.160286
     }
   ],
   "byFamily": [
     {
       "key": "rotating",
       "label": "Rotating (spin gravity)",
-      "objects": 616376,
-      "population": 2877306052318.728
+      "objects": 616388,
+      "population": 3103282000629.9663,
+      "estimatedObjects": 56578298.53823203,
+      "estimatedPopulation": 4688593985533.828
     },
     {
       "key": "zeroG",
       "label": "Zero-g (enclosed volume)",
-      "objects": 601203,
-      "population": 7578604386600.917
+      "objects": 601191,
+      "population": 7711091670787.92,
+      "estimatedObjects": 89667434.98902717,
+      "estimatedPopulation": 18926271280080.34
     },
     {
       "key": "tented",
       "label": "Tented (roofed surface)",
       "objects": 20050,
-      "population": 60694267416.69534
+      "population": 60694267416.69534,
+      "estimatedObjects": 119386.78018309291,
+      "estimatedPopulation": 61912510276.57262
     },
     {
       "key": "uninhabited",
       "label": "Uninhabited (industry, mining, bare rock)",
       "objects": 328086,
-      "population": 0
+      "population": 0,
+      "estimatedObjects": 107853844338.21626,
+      "estimatedPopulation": 0
     },
     {
       "key": "planetary",
       "label": "Planets & major moons (hand-placed)",
-      "objects": 28,
-      "population": 1375965640000
+      "objects": 24,
+      "population": 98487640000,
+      "estimatedObjects": 24,
+      "estimatedPopulation": 98487640000
+    },
+    {
+      "key": "atmospheric",
+      "label": "Atmospheric (floating bubble habitats)",
+      "objects": 4,
+      "population": 1277478000000,
+      "estimatedObjects": 4,
+      "estimatedPopulation": 1277478000000
     }
   ],
   "bySettlementSize": [
     {
       "key": "small",
       "label": "Under 1 M",
-      "objects": 747320,
-      "population": 174487124338.19104
+      "objects": 736077,
+      "population": 177987531561.93503,
+      "estimatedObjects": 143525447.81974846,
+      "estimatedPopulation": 6804576897003.099
     },
     {
       "key": "million",
       "label": "1 M – 10 M",
-      "objects": 357130,
-      "population": 1290066479433.312
+      "objects": 364561,
+      "population": 1313981672415.0798,
+      "estimatedObjects": 2649585.858013045,
+      "estimatedPopulation": 6073969918919.497
     },
     {
       "key": "tenMillion",
       "label": "10 M – 100 M",
-      "objects": 117053,
-      "population": 3361629348560.439
+      "objects": 120118,
+      "population": 3458716708090.1943,
+      "estimatedObjects": 172022.3493372243,
+      "estimatedPopulation": 4723317450175.627
     },
     {
       "key": "hundredMillion",
       "label": "100 M – 1 B",
-      "objects": 15912,
-      "population": 3551641910832.459
+      "objects": 16621,
+      "population": 3727387268027.083,
+      "estimatedObjects": 17812.280264662004,
+      "estimatedPopulation": 3877918751053.384
     },
     {
       "key": "billion",
       "label": "1 B and up",
-      "objects": 241,
-      "population": 3514745483171.7393
+      "objects": 276,
+      "population": 2295482398740.0205,
+      "estimatedObjects": 276,
+      "estimatedPopulation": 2295482398740.0186
+    },
+    {
+      "key": "atmospheric",
+      "label": "Atmospheric habitats (millions of bubbles)",
+      "objects": 3,
+      "population": 1277478000000,
+      "estimatedObjects": 3,
+      "estimatedPopulation": 1277478000000
     }
   ],
   "byType": [
     {
       "key": "millennialSphere",
       "label": "Millennial sphere",
-      "objects": 409078,
-      "population": 6327949064727.584,
+      "objects": 404553,
+      "population": 6460435972494.359,
+      "estimatedObjects": 84783539.17006764,
+      "estimatedPopulation": 17613204039138.797,
       "familyKey": "zeroG"
     },
     {
-      "key": "planetary",
-      "label": "Planet or major moon",
-      "objects": 28,
-      "population": 1375965640000,
-      "familyKey": "planetary"
+      "key": "atmospheric",
+      "label": "Atmospheric bubble habitats",
+      "objects": 4,
+      "population": 1277478000000,
+      "estimatedObjects": 4,
+      "estimatedPopulation": 1277478000000,
+      "familyKey": "atmospheric"
+    },
+    {
+      "key": "dumbbell",
+      "label": "Dumbbell",
+      "objects": 91241,
+      "population": 577269343554.2522,
+      "estimatedObjects": 18337898.96748558,
+      "estimatedPopulation": 978278182959.9528,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "oneillClassic",
+      "label": "O'Neill cylinder",
+      "objects": 157668,
+      "population": 522691060873.70605,
+      "estimatedObjects": 4105085.7181978505,
+      "estimatedPopulation": 876027455621.4321,
+      "familyKey": "rotating"
     },
     {
       "key": "mckendreeCylinder",
       "label": "McKendree cylinder",
       "objects": 7,
       "population": 840188544585.7034,
+      "estimatedObjects": 7,
+      "estimatedPopulation": 840188544585.7034,
       "familyKey": "rotating"
     },
     {
@@ -164,6 +246,8 @@
       "label": "Virga sphere",
       "objects": 3,
       "population": 701797687166.5803,
+      "estimatedObjects": 3,
+      "estimatedPopulation": 701797687166.5803,
       "familyKey": "zeroG"
     },
     {
@@ -171,20 +255,26 @@
       "label": "Asteroid caves",
       "objects": 192122,
       "population": 548857634706.6089,
+      "estimatedObjects": 4879379.818941545,
+      "estimatedPopulation": 611269177355.7386,
       "familyKey": "zeroG"
     },
     {
-      "key": "dumbbell",
-      "label": "Dumbbell",
-      "objects": 100118,
-      "population": 545671388367.7484,
+      "key": "kalpana",
+      "label": "Kalpana cylinder",
+      "objects": 66775,
+      "population": 288593763978.05884,
+      "estimatedObjects": 3610910.088640676,
+      "estimatedPopulation": 496318656616.2359,
       "familyKey": "rotating"
     },
     {
-      "key": "oneillClassic",
-      "label": "O'Neill cylinder",
-      "objects": 160225,
-      "population": 482659129641.6242,
+      "key": "hempsell",
+      "label": "Hempsell cylinder",
+      "objects": 62551,
+      "population": 282001034102.1871,
+      "estimatedObjects": 2269804.6439602165,
+      "estimatedPopulation": 417436261330.9628,
       "familyKey": "rotating"
     },
     {
@@ -192,69 +282,89 @@
       "label": "Bishop ring",
       "objects": 24,
       "population": 334436360982.309,
-      "familyKey": "rotating"
-    },
-    {
-      "key": "hempsell",
-      "label": "Hempsell cylinder",
-      "objects": 61157,
-      "population": 244598492554.18857,
-      "familyKey": "rotating"
-    },
-    {
-      "key": "kalpana",
-      "label": "Kalpana cylinder",
-      "objects": 64921,
-      "population": 239068384987.64725,
+      "estimatedObjects": 24,
+      "estimatedPopulation": 334436360982.309,
       "familyKey": "rotating"
     },
     {
       "key": "bernalSphere",
       "label": "Bernal sphere",
-      "objects": 90334,
-      "population": 101655427332.72218,
+      "objects": 92767,
+      "population": 127140920918.90965,
+      "estimatedObjects": 4195034.586701016,
+      "estimatedPopulation": 298427252925.77936,
       "familyKey": "rotating"
     },
     {
       "key": "stanfordTorus",
       "label": "Stanford torus",
-      "objects": 91533,
-      "population": 49383977179.15519,
+      "objects": 95490,
+      "population": 73990436802.04921,
+      "estimatedObjects": 16795861.46178662,
+      "estimatedPopulation": 261254259545.07993,
       "familyKey": "rotating"
+    },
+    {
+      "key": "diskworld",
+      "label": "Diskworld",
+      "objects": 49173,
+      "population": 56950298747.1863,
+      "estimatedObjects": 7260122.772524083,
+      "estimatedPopulation": 186173407237.16602,
+      "familyKey": "rotating"
+    },
+    {
+      "key": "planetary",
+      "label": "Planet or major moon",
+      "objects": 24,
+      "population": 98487640000,
+      "estimatedObjects": 24,
+      "estimatedPopulation": 98487640000,
+      "familyKey": "planetary"
     },
     {
       "key": "tentedAsteroid",
       "label": "Tented asteroid",
       "objects": 16606,
       "population": 41088874449.32078,
+      "estimatedObjects": 115942.78018309802,
+      "estimatedPopulation": 42307117309.19802,
       "familyKey": "tented"
-    },
-    {
-      "key": "diskworld",
-      "label": "Diskworld",
-      "objects": 47286,
-      "population": 39620872606.49243,
-      "familyKey": "rotating"
     },
     {
       "key": "tentedCraters",
       "label": "Tented craters",
       "objects": 3444,
       "population": 19605392967.374645,
+      "estimatedObjects": 3444,
+      "estimatedPopulation": 19605392967.374638,
       "familyKey": "tented"
     },
     {
       "key": "robinsonTerrarium",
       "label": "Robinson terrarium",
-      "objects": 771,
-      "population": 23474080.909377992,
+      "objects": 692,
+      "population": 20236085.484013245,
+      "estimatedObjects": 3549.298926107638,
+      "estimatedPopulation": 53603729.24242479,
       "familyKey": "rotating"
+    },
+    {
+      "key": "modular",
+      "label": "Modular station",
+      "objects": 4513,
+      "population": 376420.1025500698,
+      "estimatedObjects": 4513,
+      "estimatedPopulation": 376420.1025500698,
+      "familyKey": "zeroG"
     },
     {
       "key": "undeveloped",
       "label": "Undeveloped",
       "objects": 39411,
       "population": 0,
+      "estimatedObjects": 107807772392.85349,
+      "estimatedPopulation": 0,
       "familyKey": "uninhabited"
     },
     {
@@ -262,6 +372,8 @@
       "label": "Mining remains",
       "objects": 177775,
       "population": 0,
+      "estimatedObjects": 33843273.26609247,
+      "estimatedPopulation": 0,
       "familyKey": "uninhabited"
     },
     {
@@ -269,6 +381,8 @@
       "label": "Mining complex",
       "objects": 61087,
       "population": 0,
+      "estimatedObjects": 5557643.016586676,
+      "estimatedPopulation": 0,
       "familyKey": "uninhabited"
     },
     {
@@ -276,6 +390,8 @@
       "label": "Solar datacenter",
       "objects": 23501,
       "population": 0,
+      "estimatedObjects": 3174239.341140494,
+      "estimatedPopulation": 0,
       "familyKey": "uninhabited"
     },
     {
@@ -283,6 +399,8 @@
       "label": "Beamed energy complex",
       "objects": 24209,
       "population": 0,
+      "estimatedObjects": 3494686.738958053,
+      "estimatedPopulation": 0,
       "familyKey": "uninhabited"
     },
     {
@@ -290,6 +408,8 @@
       "label": "Moon brain",
       "objects": 3,
       "population": 0,
+      "estimatedObjects": 3,
+      "estimatedPopulation": 0,
       "familyKey": "uninhabited"
     },
     {
@@ -297,6 +417,8 @@
       "label": "Dyson statite",
       "objects": 2100,
       "population": 0,
+      "estimatedObjects": 2100,
+      "estimatedPopulation": 0,
       "familyKey": "uninhabited"
     }
   ],
@@ -384,6 +506,6 @@
       }
     ],
     "estimatedObjects": 108000181570.52367,
-    "estimatedPopulation": 24564754549232.297
+    "estimatedPopulation": 25052743415891.902
   }
 }

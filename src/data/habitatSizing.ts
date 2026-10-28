@@ -35,7 +35,18 @@ import {
   type HabitatType,
   internalLoadKgPerM2,
   isRotatingGeometryType,
+  FUSION_EFFICIENCY,
+  FUSION_POWER_DENSITY_W_PER_M3,
+  FUSION_RADIATOR_K,
   MILLENNIAL_COMPARTMENT_WALL_FACTOR,
+  MIRROR_MAX_LEVELS,
+  MIRRORED_CYLINDER_TYPES,
+  RADIATOR_RING_TYPES,
+  SOLAR_POWER_MAX_AU,
+  STANFORD_TUBE_FRACTION,
+  MODULAR_VOLUME_PER_RESIDENT_M3,
+  MODULE_LENGTH_M,
+  MODULE_RADIUS_M,
   MULTI_LEVEL_PROBABILITY,
   POWER_PER_RESIDENT_W,
   ROTATING_DENSITY_AREA_EXPONENT,
@@ -62,7 +73,7 @@ import {
   ZEROG_THERMAL_LOAD_MAX,
   ZEROG_THERMAL_LOAD_MIN,
 } from './habitatCatalog';
-import type { HabitatDesign, LimitingFactor, ZeroGLimit } from './habitatDesign';
+import type { HabitatDesign, LimitingFactor, RotatingDesign, ZeroGLimit } from './habitatDesign';
 import { seededRandom } from './proceduralSeed';
 import { AU_KM } from '../orbital-mechanics/coordinates';
 import { SPEED_OF_LIGHT_M_S } from '../orbital-mechanics/brachistochrone';
@@ -423,6 +434,39 @@ export function moonBrainSolarBalanceAU(): number {
   return Math.sqrt((Math.PI * SOLAR_CONSTANT_W_M2) / radiatedPerR2);
 }
 
+/**
+ * A zero-g sphere's radiator belt: a flat ring round its equator, radiating from both faces and held
+ * edge-on to the Sun, as a Kalpana's is (notes/types.md: "above 1× the habitat has to shed heat through
+ * dedicated external radiator arrays"). Its panels run warmer than the skin — BELT_RADIATOR_TEMPERATURE_K
+ * — and, edge-on, take only a sliver of sunlight (BELT_RADIATOR_ABSORPTANCE), so each m² sheds
+ * `2εσT⁴ − α·S`; floored, like the skin's, at 15% of its clear-sky budget for the few very close in.
+ */
+export function beltRadiatorFluxWPerM2(distanceAU: number): number {
+  const clearSky = 2 * HABITAT_EMISSIVITY * STEFAN_BOLTZMANN * BELT_RADIATOR_TEMPERATURE_K ** 4;
+  return Math.max(clearSky - (BELT_RADIATOR_ABSORPTANCE * SOLAR_CONSTANT_W_M2) / distanceAU ** 2, clearSky * 0.15);
+}
+
+/** A belt radiator's panel temperature, K — the habitat's coolant loop, a little above room temperature. */
+const BELT_RADIATOR_TEMPERATURE_K = 300;
+/** Sunlight an edge-on belt still catches, as a fraction of the flux at its distance. */
+const BELT_RADIATOR_ABSORPTANCE = 0.05;
+
+/**
+ * The radiator a habitat with `skinAreaM2` of hull needs to shed `heatW` at `distanceAU` — the heat past
+ * what its own skin can shed there, over what an edge-on radiator sheds per m². Absent (no field at all)
+ * when the skin copes: any Millennial Sphere at or under 1× its thermal load, and most cylinders.
+ *
+ * Everything a habitat draws ends up as heat, so `heatW` is its power draw — for a sphere, its
+ * residents'; for a cylinder, its residents' and its lighting's (see habitatPowerW). The light a
+ * cylinder's sun mirror brings in is taken to be let in at the level its lamps would otherwise give.
+ */
+function radiatorBelt(heatW: number, skinAreaM2: number, distanceAU: number): { radiatorAreaM2?: number } {
+  const excessW = heatW - skinAreaM2 * habitatRadiatingCapacityWPerM2(distanceAU);
+  // A sliver over, from rounding at exactly 1×, isn't a belt.
+  if (excessW <= skinAreaM2 * habitatRadiatingCapacityWPerM2(distanceAU) * 1e-6) return {};
+  return { radiatorAreaM2: excessW / beltRadiatorFluxWPerM2(distanceAU) };
+}
+
 /** Spin radius a geometry's shielding budget can afford on this host: `R_mass = √(shielding_mass / (10 t/m² · k_shielded · hulls))`. */
 export function massBudgetSpinRadiusM(shieldingMassKg: number, shieldedCoefficient: number, hullCount: number): number {
   return Math.sqrt(shieldingMassKg / (SHIELDING_KG_PER_M2 * shieldedCoefficient * hullCount));
@@ -445,6 +489,25 @@ function rollHullCount(random: () => number): number {
 
 export function hullCountFor(type: HabitatType, random: () => number): number {
   return isRotatingGeometryType(type) && ROTATING_GEOMETRY[type].alwaysPaired ? rollHullCount(random) : 1;
+}
+
+/**
+ * How many hulls a rotating habitat actually builds: the rolled count (`hullCountFor` — 1, or an
+ * O'Neill complex's 2/4/6/8) when its host's share per hull stays under the structural ceiling
+ * (`maxUsefulSpinRadiusM`), and otherwise as many as it takes to spend the whole budget without any
+ * hull passing it. A hull can't grow past that ceiling, so a host with more mass than one can use used
+ * to leave the rest as surplus — up to 99% of the rock on the largest metal hosts; now it builds more
+ * of them instead, as many as the rock pays for, each taking an equal share (so each sits a little
+ * under the ceiling and nothing is left over). Pairs stay pairs.
+ *
+ * The open-to-space megastructures are authored, never generated, and keep the count they're given.
+ */
+export function rotatingHullCount(type: RotatingGeometryType, composition: AsteroidComposition, rolledHulls: number, plan: DeckPlan): number {
+  const geometry = ROTATING_GEOMETRY[type];
+  if (geometry.openToSpace === true) return rolledHulls;
+  const atCeilingKg = rotatingMassBreakdownKg(geometry, maxUsefulSpinRadiusM(composition.tier), maxSpinRadiusM(composition.tier), plan).totalKg;
+  const hulls = Math.max(rolledHulls, Math.ceil(composition.shieldingMassKg / atCeilingKg));
+  return geometry.alwaysPaired === true ? 2 * Math.ceil(hulls / 2) : hulls;
 }
 
 /**
@@ -817,8 +880,8 @@ export function millennialSphereMassKg(radiusM: number, maxRadiusM: number): num
 
 /**
  * Largest sphere this host can afford once its air has somewhere to push against. Shielding alone
- * would give `√(M / 4πS)`; the wall term pulls that down, hard on metal-tier hosts whose `r_max` is
- * 46× smaller.
+ * would give `√(M / 4πS)`; the wall term pulls that down, harder on metal-tier hosts whose `r_max` is
+ * 8× smaller.
  */
 export function millennialSphereRadiusM(budgetKg: number, maxRadiusM: number): number {
   let high = Math.sqrt(budgetKg / (SHIELDING_KG_PER_M2 * 4 * Math.PI));
@@ -829,6 +892,113 @@ export function millennialSphereRadiusM(budgetKg: number, maxRadiusM: number): n
     else high = mid;
   }
   return low;
+}
+
+/**
+ * One modular-station module, kg: shielding over its whole skin (the barrel and both ends), the
+ * pressure wall holding its air in, and the air. The wall is a cylinder's — hoop stress `P·r/t`, twice
+ * a sphere's `P·r/2t` — but at 4 m it is a few kg/m² against the 10 t/m² of shielding, so it barely
+ * registers; it's charged so the gate and the sizing agree, as the sphere's is.
+ *
+ * The arrays and radiators aren't charged: at 5 kg/m² they come to under 0.01% of a module's
+ * shielding per resident it houses.
+ */
+export function moduleMassKg(maxRadiusM: number): number {
+  const skinM2 = 2 * Math.PI * MODULE_RADIUS_M * MODULE_LENGTH_M + 2 * Math.PI * MODULE_RADIUS_M ** 2;
+  const wallKgPerM2 = (HABITAT_ATMOSPHERIC_PRESSURE_PA * MODULE_RADIUS_M) / (G0 * maxRadiusM);
+  return skinM2 * (SHIELDING_KG_PER_M2 + wallKgPerM2) + moduleVolumeM3() * CABIN_AIR_DENSITY_KG_PER_M3;
+}
+
+/** One module's pressurised volume, m³. */
+export function moduleVolumeM3(): number {
+  return Math.PI * MODULE_RADIUS_M ** 2 * MODULE_LENGTH_M;
+}
+
+/** How many modules a host's shielding budget pays for. */
+export function modularModuleCount(budgetKg: number, maxRadiusM: number): number {
+  return Math.floor(budgetKg / moduleMassKg(maxRadiusM));
+}
+
+/**
+ * Where a habitat's power comes from, and so what the model draws for it:
+ *  - 'hull' — panels on the spinning hull itself. Only the types whose hull turns its *side* to the Sun
+ *    (Kalpana, Hempsell, Stanford torus) may, since everything else turns a lit habitable face, a
+ *    window or a mirror's light path that way; and only when the panels fit at all — the area needed
+ *    is no more than the hull's cross-section to the Sun (`hullSolarCrossSectionM2`). Spin doesn't
+ *    change that limit: a panel spun round averages exactly what the hull's shadow intercepts.
+ *  - 'tetherDisk' — a dumbbell's equivalent: a disk across its tethers, square to the Sun along the
+ *    spin axis, inside the spheres' inner faces.
+ *  - 'array' — separate, non-spinning arrays, when neither of those can carry the load (or the type
+ *    may not try).
+ *  - 'fusion' — past SOLAR_POWER_MAX_AU, or on anything with no `solarArrayAreaM2`.
+ * Undefined for a design with no power to source (nobody lives there, or it is its own power plant).
+ * Derived rather than stored, so the inspector's row and the model can't disagree about it.
+ */
+export type PowerMounting = 'hull' | 'tetherDisk' | 'array' | 'fusion';
+
+export function powerMounting(design: HabitatDesign): PowerMounting | undefined {
+  const geometry = design.geometry;
+  if (design.population === undefined || design.population <= 0) return undefined;
+  switch (geometry.kind) {
+    case 'rotating':
+    case 'dumbbell':
+    case 'terrarium':
+    case 'millennialSphere':
+    case 'modular':
+    case 'caves':
+    case 'tented': {
+      const areaM2 = geometry.solarArrayAreaM2;
+      if (areaM2 === undefined) return 'fusion';
+      const hullM2 = hullSolarCrossSectionM2(design);
+      if (hullM2 !== undefined && areaM2 <= hullM2) return geometry.kind === 'dumbbell' ? 'tetherDisk' : 'hull';
+      return 'array';
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** The types that may put panels on their spinning hull — see PowerMounting's 'hull'. */
+const HULL_SOLAR_TYPES: ReadonlySet<HabitatType> = new Set(['kalpana', 'hempsell', 'stanfordTorus']);
+
+/**
+ * The most panel area a habitat's own structure can carry, m² — the hull's cross-section to the Sun
+ * for a type allowed to use it, or a dumbbell's tether disk — or undefined where it may not:
+ *  - a Kalpana or Hempsell, side-on to the Sun: 2R × L per hull;
+ *  - a Stanford torus, its ring edge-on to the Sun: the outer bowl's 2r band, 2R across — 2R × 2r per hull;
+ *  - a dumbbell: a disk out to its spheres' inner faces, π(R − 2r)², R the tether and r a sphere.
+ */
+export function hullSolarCrossSectionM2(design: HabitatDesign): number | undefined {
+  const geometry = design.geometry;
+  if (geometry.kind === 'dumbbell') return Math.PI * Math.max(geometry.spinRadiusM - 2 * geometry.sphereRadiusM, 0) ** 2;
+  if (geometry.kind !== 'rotating' || !HULL_SOLAR_TYPES.has(design.type)) return undefined;
+  const radiusM = geometry.spinRadiusM;
+  if (design.type === 'stanfordTorus') return geometry.hullCount * 2 * radiusM * 2 * STANFORD_TUBE_FRACTION * radiusM;
+  return geometry.hullCount * 2 * radiusM * (geometry.lengthM ?? 0);
+}
+
+/**
+ * The solar array a weightless habitat drawing `powerW` needs at `distanceAU`, m² — at PANEL_EFFICIENCY,
+ * the industrial arrays' — as the field to spread into its design; nothing past SOLAR_POWER_MAX_AU,
+ * where it runs on fusion instead.
+ */
+export function solarPower(powerW: number, distanceAU: number): { solarArrayAreaM2?: number } {
+  if (distanceAU > SOLAR_POWER_MAX_AU) return {};
+  return { solarArrayAreaM2: powerW / (solarFluxWPerM2(distanceAU) * PANEL_EFFICIENCY) };
+}
+
+/**
+ * A fusion plant putting out `powerW` of electricity: its reactor's volume, m³, and its radiators' area,
+ * m² (one face; they shed from both), for the rest of the reactor's heat. Derived rather than stored on a
+ * design — they follow from the population alone, as the power does — so the model draws them from the
+ * same numbers the inspector would.
+ */
+export function fusionPlant(powerW: number): { reactorVolumeM3: number; radiatorAreaM2: number } {
+  const wasteW = powerW * (1 / FUSION_EFFICIENCY - 1);
+  return {
+    reactorVolumeM3: powerW / FUSION_EFFICIENCY / FUSION_POWER_DENSITY_W_PER_M3,
+    radiatorAreaM2: wasteW / (2 * HABITAT_EMISSIVITY * STEFAN_BOLTZMANN * FUSION_RADIATOR_K ** 4),
+  };
 }
 
 /** Bisection steps for the spin-radius solve — 40 halvings of the 45.3 km fiber range lands well under a micrometre, far past what any display needs. */
@@ -978,19 +1148,53 @@ export function diskworldDepthM(spinRadiusM: number): number {
  * Lighting load for a habitat's floor, W. Zero for a sunlit design — its mirrors are free — and for
  * the weightless types, which have no floor to light (see HabitatDesign.habitableAreaM2). Every other
  * floor, from a Kalpana's sealed decks to the open land under a Bishop ring's artificial sun, pays
- * AMBIENT_LIGHTING_W_PER_M2 over its whole area.
+ * AMBIENT_LIGHTING_W_PER_M2 over its whole area — less `mirrorLitM2`, the part a stacking cylinder's
+ * sun mirror lights for free (see mirrorLitAreaM2).
  */
-export function habitatLightingW(type: HabitatType, habitableAreaM2: number | undefined): number {
+export function habitatLightingW(type: HabitatType, habitableAreaM2: number | undefined, mirrorLitM2 = 0): number {
   if (habitableAreaM2 === undefined || HABITAT_SUNLIT[type] !== false) return 0;
-  return habitableAreaM2 * AMBIENT_LIGHTING_W_PER_M2;
+  return Math.max(0, habitableAreaM2 - mirrorLitM2) * AMBIENT_LIGHTING_W_PER_M2;
 }
 
 /**
  * Everything the habitat draws: its residents' own per-capita share, plus the ambient lighting its
  * floor needs whether or not anyone is standing on it.
  */
-export function habitatPowerW(type: HabitatType, population: number, habitableAreaM2: number | undefined): number {
-  return population * POWER_PER_RESIDENT_W + habitatLightingW(type, habitableAreaM2);
+export function habitatPowerW(type: HabitatType, population: number, habitableAreaM2: number | undefined, mirrorLitM2 = 0): number {
+  return population * POWER_PER_RESIDENT_W + habitatLightingW(type, habitableAreaM2, mirrorLitM2);
+}
+
+/**
+ * Floor a Kalpana or Hempsell's sun mirror lights, m², over every hull: the innermost level, the one
+ * floor sunlight down the axis reaches — the whole floor of a single-level hull. Zero on any other
+ * type, and on a stack deeper than MIRROR_MAX_LEVELS, which isn't built with a mirror at all.
+ *
+ * Derived from the stored geometry rather than stored itself: the levels sit one `ceilingHeightM`
+ * apart inward of the 1 g floor (see deckRadiiM), so the innermost is at R − (levels − 1)·ceiling,
+ * and its floor is 2πrL.
+ */
+export function mirrorLitAreaM2(
+  type: HabitatType,
+  geometry: Pick<RotatingDesign, 'hullCount' | 'spinRadiusM' | 'lengthM' | 'ceilingHeightM' | 'levelCount'>,
+): number {
+  const levels = geometry.levelCount ?? 1;
+  if (!MIRRORED_CYLINDER_TYPES.has(type) || levels > MIRROR_MAX_LEVELS || geometry.lengthM === undefined) return 0;
+  const innermostM = geometry.spinRadiusM - (levels - 1) * (geometry.ceilingHeightM ?? DEFAULT_CEILING_HEIGHT_M);
+  return 2 * Math.PI * Math.max(0, innermostM) * geometry.lengthM * geometry.hullCount;
+}
+
+/** habitatLightingW for a finished design. */
+export function designLightingW(design: HabitatDesign): number {
+  return habitatLightingW(design.type, design.habitableAreaM2, designMirrorLitM2(design));
+}
+
+/** habitatPowerW for a finished design — what its energy row reports and its power plant is sized to. */
+export function designPowerW(design: HabitatDesign): number {
+  return habitatPowerW(design.type, design.population ?? 0, design.habitableAreaM2, designMirrorLitM2(design));
+}
+
+function designMirrorLitM2(design: HabitatDesign): number {
+  return design.geometry.kind === 'rotating' ? mirrorLitAreaM2(design.type, design.geometry) : 0;
 }
 
 /**
@@ -1018,8 +1222,8 @@ export function habitatDesign(
 
   if (isRotatingGeometryType(type)) {
     const geometry = ROTATING_GEOMETRY[type];
-    const hullCount = hullCountFor(type, random);
     const plan = deckPlanFor(identity, type);
+    const hullCount = rotatingHullCount(type, composition, hullCountFor(type, random), plan);
     const radiusM = rotatingSpinRadiusM(type, composition, hullCount, plan);
     const mass = rotatingMassBreakdownKg(geometry, radiusM, maxSpinRadiusM(composition.tier), plan);
     const levelCount = 1 + deckRadiiM(geometry, radiusM, plan).length;
@@ -1029,6 +1233,26 @@ export function habitatDesign(
     const densityPerKm2 = rotatingPopulationDensity(identity, habitableAreaM2 / 1e6);
     const population = (habitableAreaM2 / 1e6) * densityPerKm2;
 
+    // The hull's dimensions, apart so the mirror's share of the lighting can be read off them.
+    const shape = {
+      hullCount,
+      spinRadiusM: radiusM,
+      ...(geometry.lengthCoefficient !== undefined ? { lengthM: radiusM * geometry.lengthCoefficient } : {}),
+      // Set only on the types that draw a ceiling (the stacking cylinders). The four that can't
+      // stack all sit at DEFAULT_CEILING_HEIGHT_M, and a row reading "1 km" on every single torus,
+      // sphere, disk and O'Neill is a fact about the catalogue rather than about the habitat.
+      ...(geometry.multiDeck === true ? { ceilingHeightM: ceilingHeightAtRadiusM(geometry, radiusM, plan.ceilingHeightM) } : {}),
+      // Set whenever stacking was on the table, including when this habitat turned it down: for a
+      // type that could have stacked, one floor is a choice worth showing (see
+      // MULTI_LEVEL_PROBABILITY). Too small for any level to fit and there was no choice to make,
+      // so it stays unset and the row stays hidden.
+      ...(geometry.multiDeck === true && canStackAtRadiusM(geometry, radiusM, plan.ceilingHeightM)
+        ? { levelCount }
+        : {}),
+    };
+
+    const powerW = habitatPowerW(type, population, habitableAreaM2, mirrorLitAreaM2(type, shape));
+
     return {
       type,
       population,
@@ -1037,24 +1261,15 @@ export function habitatDesign(
       limitingFactor: rotatingLimitingFactor(radiusM, maxUsefulSpinRadiusM(composition.tier)),
       geometry: {
         kind: 'rotating',
-        hullCount,
-        spinRadiusM: radiusM,
-        ...(geometry.lengthCoefficient !== undefined ? { lengthM: radiusM * geometry.lengthCoefficient } : {}),
+        ...shape,
         spinRateRpm: spinRateRpm(radiusM),
-        // Set only on the types that draw a ceiling (the stacking cylinders). The four that can't
-        // stack all sit at DEFAULT_CEILING_HEIGHT_M, and a row reading "1 km" on every single torus,
-        // sphere, disk and O'Neill is a fact about the catalogue rather than about the habitat.
-        ...(geometry.multiDeck === true ? { ceilingHeightM: ceilingHeightAtRadiusM(geometry, radiusM, plan.ceilingHeightM) } : {}),
-        // Set whenever stacking was on the table, including when this habitat turned it down: for a
-        // type that could have stacked, one floor is a choice worth showing (see
-        // MULTI_LEVEL_PROBABILITY). Too small for any level to fit and there was no choice to make,
-        // so it stays unset and the row stays hidden.
-        ...(geometry.multiDeck === true && canStackAtRadiusM(geometry, radiusM, plan.ceilingHeightM)
-          ? { levelCount }
-          : {}),
         densityPerKm2,
         shieldingMassKg: mass.shieldingKg * hullCount,
         structuralMassKg: mass.structuralKg * hullCount,
+        // An open-to-space megastructure runs on the fusion sun that lights it (see HABITAT_SUNLIT).
+        ...(geometry.openToSpace === true ? {} : solarPower(powerW, distanceAU)),
+        // What the cylinders' hulls can't shed goes out through the radiator ring round each one's waist.
+        ...(RADIATOR_RING_TYPES.has(type) ? radiatorBelt(powerW, geometry.shieldedCoefficient * radiusM ** 2 * hullCount, distanceAU) : {}),
       },
     };
   }
@@ -1127,6 +1342,7 @@ export function habitatDesign(
           shieldingMassKg: shellMassKg,
           deckMassKg,
           tetherMassKg,
+          ...solarPower(habitatPowerW(type, population, builtAreaM2), distanceAU),
         },
       };
     }
@@ -1148,8 +1364,8 @@ export function habitatDesign(
       const { population, limitedBy } = zeroGPopulation(volumeM3, shellAreaM2, distanceAU, thermalLoad);
       // Whichever of the three the host is really spending its mass on. Both r³ terms eventually
       // overtake the r² shielding, and which one gets there first is a fact about the material: a
-      // fiber-tier sphere is beaten by its own air at 25 km, while metal-tier's r_max is 46× smaller
-      // so its much thicker wall dominates instead. These are the zero-g echo of the rotating types'
+      // fiber-tier sphere's air outweighs its wall 18×, a metal-tier one's (r_max 8× smaller, so a
+      // wall 8× thicker) only ~2×. These are the zero-g echo of the rotating types'
       // structure-vs-shielding crossover.
       const massLimit: LimitingFactor =
         airKg > shieldingKg && airKg > wallKg
@@ -1172,6 +1388,35 @@ export function habitatDesign(
           shieldingMassKg: shieldingKg,
           pressureWallMassKg: wallKg,
           airMassKg: airKg,
+          ...radiatorBelt(population * POWER_PER_RESIDENT_W, shellAreaM2, distanceAU),
+          ...solarPower(habitatPowerW(type, population, undefined), distanceAU),
+        },
+      };
+    }
+
+    case 'modular': {
+      // At least one, so sizing a host the gate would have turned away still describes a station. A
+      // host at the gate's floor buys MODULAR_MIN_MODULES.
+      const moduleCount = Math.max(1, modularModuleCount(composition.shieldingMassKg, maxSpinRadiusM(composition.tier)));
+      const volumeM3 = moduleCount * moduleVolumeM3();
+      const population = volumeM3 / MODULAR_VOLUME_PER_RESIDENT_M3;
+      const powerW = population * POWER_PER_RESIDENT_W;
+      const skinM2 = 2 * Math.PI * MODULE_RADIUS_M * MODULE_LENGTH_M + 2 * Math.PI * MODULE_RADIUS_M ** 2;
+      return {
+        type,
+        population,
+        structuralMaterial: STRUCTURAL_MATERIAL[composition.spectralType],
+        limitingFactor: 'hostShieldingMass',
+        geometry: {
+          kind: 'modular',
+          moduleCount,
+          moduleRadiusM: MODULE_RADIUS_M,
+          moduleLengthM: MODULE_LENGTH_M,
+          pressurisedVolumeM3: volumeM3,
+          shieldingMassKg: moduleCount * skinM2 * SHIELDING_KG_PER_M2,
+          ...solarPower(powerW, distanceAU),
+          // All its heat goes out through radiators held edge-on to the Sun, as a sphere's belt does.
+          radiatorAreaM2: powerW / beltRadiatorFluxWPerM2(distanceAU),
         },
       };
     }
@@ -1193,6 +1438,7 @@ export function habitatDesign(
           cavernVolumeM3: usableVolumeM3,
           thermalLoad,
           populationLimitedBy: limitedBy,
+          ...solarPower(habitatPowerW(type, population, undefined), distanceAU),
         },
       };
     }
@@ -1203,10 +1449,11 @@ export function habitatDesign(
       const enclosedFraction = type === 'tentedCraters' ? TENTED_CRATER_SURFACE_FRACTION : 1;
       const enclosedAreaM2 = surfaceAreaM2 * enclosedFraction;
       const densityPerKm2 = tentedPopulationDensity(identity, enclosedAreaM2 / 1e6);
+      const population = (enclosedAreaM2 / 1e6) * densityPerKm2;
 
       return {
         type,
-        population: (enclosedAreaM2 / 1e6) * densityPerKm2,
+        population,
         habitableAreaM2: enclosedAreaM2,
         // Nothing structural or thermal binds a tent: it covers the ground there is, and that's that.
         limitingFactor: 'hostSurfaceArea',
@@ -1215,6 +1462,7 @@ export function habitatDesign(
           enclosedFraction,
           densityPerKm2,
           surfaceGravityMS2: surfaceGravity(composition),
+          ...solarPower(habitatPowerW(type, population, enclosedAreaM2), distanceAU),
         },
       };
     }
@@ -1228,10 +1476,11 @@ export function habitatDesign(
       const gravity = terrariumGravity(composition);
       const habitableAreaM2 = 2 * Math.PI * cavityRadiusM * cavityLengthM;
       const densityPerKm2 = rotatingPopulationDensity(identity, habitableAreaM2 / 1e6);
+      const population = (habitableAreaM2 / 1e6) * densityPerKm2;
 
       return {
         type,
-        population: (habitableAreaM2 / 1e6) * densityPerKm2,
+        population,
         habitableAreaM2,
         structuralMaterial: terrariumMaterial(composition).name,
         limitingFactor: terrariumLimitingFactor(composition),
@@ -1242,6 +1491,7 @@ export function habitatDesign(
           cavityGravityMS2: gravity,
           spinRateRpm: spinRateRpm(cavityRadiusM, gravity),
           densityPerKm2,
+          ...solarPower(habitatPowerW(type, population, habitableAreaM2), distanceAU),
         },
       };
     }

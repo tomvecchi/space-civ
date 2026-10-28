@@ -1,73 +1,145 @@
 import * as THREE from 'three';
+import { AU_KM } from '../orbital-mechanics/coordinates';
 
 /**
- * How much an analytically-shadowed vertex is darkened (a multiplier on the base material color,
- * applied via vertex colors) — not fully black, since a real ring/planet shadow isn't perfectly
- * opaque either (some light scatters in), and a hard black patch reads as a rendering glitch
- * rather than a shadow.
+ * The shadows between a ringed planet and its rings — the planet's across the rings, the rings' across
+ * the planet — worked out **per pixel** in each material's shader. They used to be baked into vertex
+ * colours, each vertex either in shadow or out, which drew every shadow's edge as a sawtooth along the
+ * triangles.
+ *
+ * The Sun is far enough off for its rays to be parallel, so both are exact geometry: the planet's shadow
+ * is a cylinder of its radius, a ring's a slab of annulus swept along the Sun's direction. Each is worked
+ * in its own mesh's frame and measured in planet radii, so the numbers stay small and precise whatever
+ * the scene's scale (the map's is AU). An edge is softened over the real penumbra — the Sun's angular
+ * radius times how far the shadow has travelled from what casts it — and never less than a pixel, so
+ * it's smooth at any zoom. Only ever set up once per material: the app's epoch, and so every shadow, is
+ * fixed.
+ */
+
+/**
+ * How much a fully shadowed point is darkened — a multiplier on its colour — not fully black, since a
+ * real ring/planet shadow isn't perfectly opaque either (some light scatters in), and a hard black
+ * patch reads as a rendering glitch rather than a shadow. A ring's own shadow is scaled by how opaque
+ * the ring is.
  */
 export const SHADOW_DARKEN_FACTOR = 0.2;
 
-/**
- * Whether a point (relative to a planet's center) falls in that planet's own shadow, given the
- * Sun's direction from the planet as a unit vector — a parallel-ray sphere-shadow test (the Sun
- * is effectively infinitely far away at planet-and-ring scale, so its rays are parallel rather
- * than radiating from a nearby point): the point is shadowed if the ray from it toward the Sun
- * passes within `planetRadius` of the planet's center before actually reaching the Sun. Used for
- * a ring's shadow-from-its-planet.
- */
-export function isPointInSphereShadow(point: THREE.Vector3, sunDir: THREE.Vector3, planetRadius: number): boolean {
-  const b = point.dot(sunDir);
-  if (b >= 0) return false; // the planet is behind the point, not between it and the Sun
-  const distMinSq = point.lengthSq() - b * b;
-  return distMinSq < planetRadius * planetRadius;
+/** The Sun's radius, AU — its angular radius from a body `a` AU out is this over `a`, which sets how soft a shadow's edge is. */
+const SUN_RADIUS_AU = 696_000 / AU_KM;
+
+/** The Sun's angular radius, radians, from `distanceAU` out. */
+export function sunAngularRadius(distanceAU: number): number {
+  return SUN_RADIUS_AU / distanceAU;
 }
 
 /**
- * Whether a point on a planet's own surface (relative to its center) falls in the shadow of its
- * ring — parallel-ray test against the ring's flat annulus: shadowed if the ray toward the Sun
- * crosses the ring plane within the ring's inner/outer radius before actually reaching the Sun.
- * Used for a planet's shadow-from-its-own-ring (the dark band a ring casts across its planet).
+ * The planet's shadow across its ring, added to the ring's material. `sunLocal` is toward the Sun in the
+ * ring mesh's own frame — where the planet is at the origin — and `planetRadius` is in that frame's
+ * units. A point is in it if it lies on the far side from the Sun and within one radius of the axis
+ * through the planet's centre.
  */
-export function isPointInRingShadow(
-  point: THREE.Vector3,
-  sunDir: THREE.Vector3,
-  ringNormal: THREE.Vector3,
-  innerRadius: number,
-  outerRadius: number,
-): boolean {
-  const denom = sunDir.dot(ringNormal);
-  if (Math.abs(denom) < 1e-12) return false; // Sun exactly edge-on to the ring plane — no meaningful shadow band
-  const t = -point.dot(ringNormal) / denom;
-  if (t <= 0) return false; // the ring crossing isn't between the point and the Sun
-  const crossingRadius = Math.hypot(point.x + t * sunDir.x, point.y + t * sunDir.y, point.z + t * sunDir.z);
-  return crossingRadius >= innerRadius && crossingRadius <= outerRadius;
+export function addPlanetShadow(material: THREE.MeshStandardMaterial, sunLocal: THREE.Vector3, planetRadius: number, sunAngle: number): void {
+  const uniforms = {
+    uShadowSun: { value: sunLocal.clone().normalize() },
+    uShadowPlanetRadius: { value: planetRadius },
+    uShadowSunAngle: { value: sunAngle },
+  };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vShadowLocal;\nuniform float uShadowPlanetRadius;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvShadowLocal = position / uShadowPlanetRadius;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vShadowLocal;\nuniform vec3 uShadowSun;\nuniform float uShadowSunAngle;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+\t{
+\t\tfloat along = dot(vShadowLocal, uShadowSun);
+\t\t// From the shadow's axis, in planet radii.
+\t\tfloat off = sqrt(max(dot(vShadowLocal, vShadowLocal) - along * along, 0.0));
+\t\tfloat soft = max(-along * uShadowSunAngle, fwidth(off));
+\t\tfloat shadow = along < 0.0 ? 1.0 - smoothstep(1.0 - soft, 1.0 + soft, off) : 0.0;
+\t\tdiffuseColor.rgb *= mix(1.0, ${SHADOW_DARKEN_FACTOR.toFixed(2)}, shadow);
+\t}`,
+      );
+  };
+  material.customProgramCacheKey = () => 'ring-planet-shadow';
 }
 
+/** A ring, as its shadow needs it: inner and outer radius, in planet radii, and how opaque it is. */
+export interface RingShadowCaster {
+  inner: number;
+  outer: number;
+  opacity: number;
+}
+
+/** At most this many rings cast on one planet. */
+export const MAX_RING_SHADOWS = 4;
+
 /**
- * Builds a per-vertex color attribute for `positionAttribute` (1,1,1 = fully lit,
- * SHADOW_DARKEN_FACTOR grey = shadowed) by testing each vertex against `isShadowed`, after
- * `toWorldPosition` maps it from raw local geometry coordinates into whatever consistent frame
- * `isShadowed` expects (e.g. scaled by a sphere's radius, or rotated by a ring mesh's own
- * orientation quaternion). Combined with the mesh's base material color via `vertexColors: true`,
- * this leaves the base color untouched everywhere outside the shadowed region — only ever computed
- * once, at construction, since the app's epoch (and so every shadow's shape) is fixed.
+ * The rings' shadow across their planet, added to the planet's material. The planet's mesh is a unit
+ * sphere, so its own frame is already in planet radii; `sunLocal` and `ringNormalLocal` are in it. A
+ * point on the surface is in a ring's shadow if the ray from it toward the Sun crosses the ring plane
+ * between the ring's inner and outer radius — darkened as far as that ring is opaque, the darkest ring
+ * winning where two would overlap.
  */
-export function buildShadowColorAttribute(
-  positionAttribute: THREE.BufferAttribute,
-  toWorldPosition: (localVertex: THREE.Vector3) => THREE.Vector3,
-  isShadowed: (worldPosition: THREE.Vector3) => boolean,
-): THREE.BufferAttribute {
-  const count = positionAttribute.count;
-  const colors = new Float32Array(count * 3);
-  const vertex = new THREE.Vector3();
-  for (let i = 0; i < count; i++) {
-    vertex.fromBufferAttribute(positionAttribute, i);
-    const shadowed = isShadowed(toWorldPosition(vertex));
-    const value = shadowed ? SHADOW_DARKEN_FACTOR : 1;
-    colors[i * 3] = value;
-    colors[i * 3 + 1] = value;
-    colors[i * 3 + 2] = value;
-  }
-  return new THREE.BufferAttribute(colors, 3);
+export function addRingShadow(
+  material: THREE.MeshStandardMaterial,
+  rings: RingShadowCaster[],
+  sunLocal: THREE.Vector3,
+  ringNormalLocal: THREE.Vector3,
+  sunAngle: number,
+): void {
+  const casters = rings.slice(0, MAX_RING_SHADOWS);
+  const uniforms = {
+    uRingSun: { value: sunLocal.clone().normalize() },
+    uRingNormal: { value: ringNormalLocal.clone().normalize() },
+    uRingSunAngle: { value: sunAngle },
+    uRingCount: { value: casters.length },
+    uRings: {
+      value: Array.from({ length: MAX_RING_SHADOWS }, (_, k) => {
+        const ring = casters[k];
+        return ring ? new THREE.Vector3(ring.inner, ring.outer, ring.opacity) : new THREE.Vector3();
+      }),
+    },
+  };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRingShadowLocal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRingShadowLocal = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vRingShadowLocal;
+uniform vec3 uRingSun;
+uniform vec3 uRingNormal;
+uniform float uRingSunAngle;
+uniform int uRingCount;
+uniform vec3 uRings[${MAX_RING_SHADOWS}];`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+\t{
+\t\tfloat towardPlane = dot(uRingSun, uRingNormal);
+\t\tfloat shadow = 0.0;
+\t\tif (abs(towardPlane) > 1.0e-6) {
+\t\t\t// How far toward the Sun the ring plane is, in planet radii, and where the ray crosses it.
+\t\t\tfloat t = -dot(vRingShadowLocal, uRingNormal) / towardPlane;
+\t\t\tfloat r = length(vRingShadowLocal + t * uRingSun);
+\t\t\tfloat soft = max(t * uRingSunAngle, fwidth(r));
+\t\t\tfor (int k = 0; k < ${MAX_RING_SHADOWS}; k++) {
+\t\t\t\tif (k >= uRingCount || t <= 0.0) break;
+\t\t\t\tfloat inside = smoothstep(uRings[k].x - soft, uRings[k].x + soft, r) * (1.0 - smoothstep(uRings[k].y - soft, uRings[k].y + soft, r));
+\t\t\t\tshadow = max(shadow, inside * uRings[k].z);
+\t\t\t}
+\t\t}
+\t\tdiffuseColor.rgb *= mix(1.0, ${SHADOW_DARKEN_FACTOR.toFixed(2)}, shadow);
+\t}`,
+      );
+  };
+  material.customProgramCacheKey = () => `planet-ring-shadow`;
 }

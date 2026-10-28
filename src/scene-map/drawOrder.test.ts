@@ -22,9 +22,8 @@ describe('map draw order', () => {
   const planets = buildPlanets();
   const EPOCH_JD = 2780264;
 
-  // By geometry type, so the four ringed planets are included: their spheres get `vertexColors` from
-  // the ring-shadow bake, and filtering those out would have skipped exactly the bodies whose rings
-  // depend on the sphere drawing first.
+  // By geometry type, so the four ringed planets are included — they're the bodies whose rings depend
+  // on the sphere drawing first, and their materials differ (ring shadows, maps) from the rest.
   const sphereMaterials = (): THREE.MeshStandardMaterial[] => {
     const field = new PlanetSphereField(planets, EPOCH_JD);
     return field.group.children

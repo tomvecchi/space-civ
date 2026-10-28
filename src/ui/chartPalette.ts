@@ -14,14 +14,25 @@ import { MINOR_PLANET_CATEGORY_COLOR, type MinorPlanetCategory } from '../data/m
 export const NEUTRAL_COLOR = '#5b6170';
 
 /**
+ * The atmospheric worlds' colour, in every chart they appear in — region, family, type table and the
+ * urbanisation bar — so the one category that is split out of all of them reads as the same thing
+ * throughout. Gas-giant rust: the banded warm cast of the thing itself.
+ */
+export const ATMOSPHERIC_COLOR = '#b3472f';
+
+/**
  * Categorical slots in the order the family chart draws them. Validated as a four-hue set against
  * this surface: worst adjacent CVD ΔE 9.4, worst normal-vision ΔE 24.6, all four clear of 3:1.
+ *
+ * The atmospheric rust is the closest pair in the set, ΔE 19.3 (CIE76) against zero-g's orange — over
+ * the 15 floor, and never adjacent: the donut sorts by size, and the two sit with rotating between them.
  */
 export const FAMILY_COLOR: Record<string, string> = {
   rotating: '#3987e5',
   zeroG: '#d95926',
   tented: '#199e70',
   planetary: '#9085e9',
+  atmospheric: ATMOSPHERIC_COLOR,
   uninhabited: NEUTRAL_COLOR,
 };
 
@@ -37,8 +48,8 @@ export const FAMILY_COLOR: Record<string, string> = {
  */
 const PLANETARY_REGION_COLOR = '#199e70';
 const SYNTHETIC_REGION_COLOR = '#3987e5';
-/** Gas-giant rust: the banded warm cast of the thing itself, and the only warm slot left that clears its neighbours. */
-const ATMOSPHERIC_REGION_COLOR = '#b3472f';
+/** ATMOSPHERIC_COLOR — the only warm slot left that clears its neighbours here. */
+const ATMOSPHERIC_REGION_COLOR = ATMOSPHERIC_COLOR;
 /** Magenta — the one genuinely unoccupied region of this hue space, which suits the one genuinely exotic category. */
 const MEGASTRUCTURE_REGION_COLOR = '#9d2c89';
 
@@ -72,6 +83,15 @@ const NON_DYNAMICAL_REGION_COLOR: Record<string, string> = {
 
 /** Blue sequential ramp, dark-surface steps, monotone lightness ascending with settlement size. */
 export const SETTLEMENT_COLOR = ['#1c5cab', '#3987e5', '#6da7ec', '#9ec5f4', '#cde2fb'];
+
+/**
+ * Colour for one urbanisation bucket: its step of the ramp, or ATMOSPHERIC_COLOR for the atmospheric
+ * bucket — which is not a size band, so it takes a hue off the ramp rather than a step on it.
+ */
+export function settlementColor(key: string, index: number): string {
+  if (key === 'atmospheric') return ATMOSPHERIC_COLOR;
+  return SETTLEMENT_COLOR[index] ?? SETTLEMENT_COLOR.at(-1)!;
+}
 
 function hex(color: number): string {
   return `#${color.toString(16).padStart(6, '0')}`;

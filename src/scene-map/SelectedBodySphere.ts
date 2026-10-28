@@ -322,7 +322,6 @@ export class SelectedBodySphere {
    */
   render(mainCamera: THREE.PerspectiveCamera): void {
     if (this.root.visible) {
-      this.habitatModel?.update(performance.now() / 1000);
       const distance = mainCamera.position.distanceTo(this.root.position);
       const margin = this.radiusSceneUnits * CAMERA_MARGIN_RADII;
       this.camera.position.copy(mainCamera.position);
@@ -331,6 +330,8 @@ export class SelectedBodySphere {
       this.camera.near = Math.max(distance * CAMERA_NEAR_FRACTION, 1e-15);
       this.camera.far = distance + margin;
       this.camera.updateProjectionMatrix();
+      // After the camera is placed: a model that draws detail near the camera needs to know where it is.
+      this.habitatModel?.update(performance.now() / 1000, { camera: this.camera, heightPx: this.renderer.domElement.clientHeight });
     }
     this.renderer.render(this.scene, this.camera);
   }

@@ -23,6 +23,36 @@ export const CAMERA_MAX_DISTANCE_AU = 3000;
 /** How long an animated camera move (see `focusOn`/`flyTo`) takes, in milliseconds. */
 const TRANSITION_DURATION_MS = 900;
 
+/**
+ * How far a held movement key carries the camera per second, as a multiple of its distance to the
+ * orbit target. Relative rather than absolute for the same reason wheel-zoom is multiplicative: the
+ * map spans ~10 orders of magnitude, and a fixed speed would crawl across the outer system and
+ * overshoot a moon system in a single frame.
+ */
+const FLY_SPEED_PER_DISTANCE = 0.8;
+/** Shift's multiplier on FLY_SPEED_PER_DISTANCE. */
+const FLY_BOOST = 4;
+/** Caps a frame's step, so a hitch (a tab switch, a long GC pause) doesn't fling the camera. */
+const MAX_FLY_STEP_S = 0.1;
+
+/**
+ * Movement keys, by `KeyboardEvent.code` — the physical key, so WASD stays under the left hand on
+ * AZERTY and Dvorak too. Each entry is [right, up, forward] in the camera's own frame.
+ */
+const FLY_KEYS: Record<string, [number, number, number]> = {
+  KeyW: [0, 0, 1],
+  KeyS: [0, 0, -1],
+  KeyA: [-1, 0, 0],
+  KeyD: [1, 0, 0],
+  KeyE: [0, 1, 0],
+  KeyQ: [0, -1, 0],
+};
+
+/** Free-look radians per pixel of drag, per viewport height — the same feel as OrbitControls' default rotateSpeed of 1. */
+const LOOK_RADIANS_PER_HEIGHT = 2 * Math.PI;
+/** Free-look stops this far short of looking straight along the up axis, where OrbitControls' spherical coordinates degenerate and the view would flip. */
+const LOOK_POLE_MARGIN_RAD = 0.01;
+
 interface CameraTransition {
   startPosition: THREE.Vector3;
   startTarget: THREE.Vector3;
@@ -57,9 +87,20 @@ export class CameraController {
   readonly controls: OrbitControls;
   private camera: THREE.PerspectiveCamera;
   private transition: CameraTransition | null = null;
+  /** Movement keys currently held — see FLY_KEYS. */
+  private heldKeys = new Set<string>();
+  private boost = false;
+  private lastUpdateMs = performance.now();
+  private domElement: HTMLElement;
+  /** The pointer driving a free-look drag, and where it last was — see handleLookStart. */
+  private look: { pointerId: number; x: number; y: number } | null = null;
 
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
     this.camera = camera;
+    this.domElement = domElement;
+    // Registered before OrbitControls' own pointerdown, and as a capture listener, so it runs first
+    // and can take the gesture away from it — see handleLookStart.
+    domElement.addEventListener('pointerdown', this.handleLookStart, { capture: true });
     this.controls = new OrbitControls(camera, domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
@@ -106,6 +147,110 @@ export class CameraController {
     this.camera.position.copy(this.controls.target).addScaledVector(direction, distance);
   }
 
+  /**
+   * Feeds a key press or release to the WASD fly controls (see FLY_KEYS); returns whether the key was
+   * one of them. Flying moves the camera and its orbit target together, so the view's angle and
+   * distance-to-focus are kept and drag-orbiting afterwards pivots around a point the same distance
+   * ahead — this is what gets the camera *through* space, where wheel-zoom can only close in on the
+   * target and never pass it.
+   */
+  setKey(code: string, down: boolean, shift: boolean): boolean {
+    this.boost = shift;
+    if (!(code in FLY_KEYS)) return false;
+    if (down) {
+      this.heldKeys.add(code);
+      this.transition = null;
+    } else {
+      this.heldKeys.delete(code);
+    }
+    return true;
+  }
+
+  /** Lets go of every movement key — for when the window loses focus and the matching keyups will never arrive. */
+  releaseKeys(): void {
+    this.heldKeys.clear();
+    this.boost = false;
+  }
+
+  private advanceFlight(dtS: number): void {
+    if (this.heldKeys.size === 0) return;
+    const move = new THREE.Vector3();
+    for (const code of this.heldKeys) {
+      const [right, up, forward] = FLY_KEYS[code];
+      move.x += right;
+      move.y += up;
+      move.z -= forward; // the camera looks down its own −Z
+    }
+    if (move.lengthSq() === 0) return;
+    const speed = this.controls.getDistance() * FLY_SPEED_PER_DISTANCE * (this.boost ? FLY_BOOST : 1);
+    move.normalize().applyQuaternion(this.camera.quaternion).multiplyScalar(speed * dtS);
+    this.camera.position.add(move);
+    this.controls.target.add(move);
+  }
+
+  /**
+   * Shift + right-drag turns the camera in place — free-look — instead of orbiting it around the
+   * target. OrbitControls would otherwise claim this gesture (its right button pans, and a modifier
+   * swaps that to orbit), so it's switched off for the duration of the drag; its pointerdown handler
+   * runs after this one and bails out on `enabled === false`.
+   */
+  private handleLookStart = (event: PointerEvent): void => {
+    if (event.button !== 2 || !event.shiftKey || this.look) return;
+    this.transition = null;
+    this.controls.enabled = false;
+    this.look = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    this.domElement.setPointerCapture(event.pointerId);
+    this.domElement.addEventListener('pointermove', this.handleLookMove);
+    this.domElement.addEventListener('pointerup', this.handleLookEnd);
+    this.domElement.addEventListener('pointercancel', this.handleLookEnd);
+  };
+
+  private handleLookMove = (event: PointerEvent): void => {
+    const look = this.look;
+    if (!look || event.pointerId !== look.pointerId) return;
+    const radiansPerPx = LOOK_RADIANS_PER_HEIGHT / Math.max(this.domElement.clientHeight, 1);
+    this.turnInPlace(-(event.clientX - look.x) * radiansPerPx, -(event.clientY - look.y) * radiansPerPx);
+    look.x = event.clientX;
+    look.y = event.clientY;
+  };
+
+  private handleLookEnd = (event: PointerEvent): void => {
+    if (!this.look || event.pointerId !== this.look.pointerId) return;
+    this.look = null;
+    this.controls.enabled = true;
+    if (this.domElement.hasPointerCapture(event.pointerId)) this.domElement.releasePointerCapture(event.pointerId);
+    this.domElement.removeEventListener('pointermove', this.handleLookMove);
+    this.domElement.removeEventListener('pointerup', this.handleLookEnd);
+    this.domElement.removeEventListener('pointercancel', this.handleLookEnd);
+  };
+
+  /**
+   * Swings the orbit target around the camera rather than the camera around the target: yaw about
+   * the up axis, then pitch about the camera's right. The target stays at the same distance, so the
+   * zoom level (and everything keyed to it — clip planes, fog, the zoom slider) is unchanged, and
+   * an ordinary drag afterwards orbits the new point straight ahead.
+   */
+  private turnInPlace(yawRad: number, pitchRad: number): void {
+    const up = this.camera.up;
+    const offset = this.controls.target.clone().sub(this.camera.position);
+    offset.applyAxisAngle(up, yawRad);
+    // Clamp the pitch so the view never passes over the pole (see LOOK_POLE_MARGIN_RAD).
+    const elevation = Math.asin(THREE.MathUtils.clamp(offset.clone().normalize().dot(up), -1, 1));
+    const limit = Math.PI / 2 - LOOK_POLE_MARGIN_RAD;
+    const clampedPitch = THREE.MathUtils.clamp(elevation + pitchRad, -limit, limit) - elevation;
+    const right = new THREE.Vector3().crossVectors(offset, up).normalize();
+    if (right.lengthSq() > 0) offset.applyAxisAngle(right, clampedPitch);
+    this.controls.target.copy(this.camera.position).add(offset);
+  }
+
+  dispose(): void {
+    this.domElement.removeEventListener('pointerdown', this.handleLookStart, { capture: true });
+    this.domElement.removeEventListener('pointermove', this.handleLookMove);
+    this.domElement.removeEventListener('pointerup', this.handleLookEnd);
+    this.domElement.removeEventListener('pointercancel', this.handleLookEnd);
+    this.controls.dispose();
+  }
+
   private beginTransition(endPosition: THREE.Vector3, endTarget: THREE.Vector3): void {
     this.transition = {
       startPosition: this.camera.position.clone(),
@@ -140,9 +285,13 @@ export class CameraController {
     if (t >= 1) this.transition = null;
   }
 
-  /** Called once per frame: advances any in-flight animated move, then advances damping and adapts clip planes to the current zoom level. */
+  /** Called once per frame: advances any in-flight animated move and WASD flight, then advances damping and adapts clip planes to the current zoom level. */
   update(): void {
+    const nowMs = performance.now();
+    const dtS = Math.min((nowMs - this.lastUpdateMs) / 1000, MAX_FLY_STEP_S);
+    this.lastUpdateMs = nowMs;
     this.advanceTransition();
+    this.advanceFlight(dtS);
     this.controls.update();
 
     // This floor only guards against a literal-zero distance (avoiding near/far collapsing to 0);

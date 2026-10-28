@@ -45,6 +45,12 @@ export function habitatEnvelope(design: HabitatDesign, hostRadiusKm: number): Ha
       return sheet(Math.sqrt(geometry.panelAreaM2) / 2 / M_PER_KM);
     case 'terrarium':
       return { radiusKm: geometry.cavityRadiusM / M_PER_KM, lengthKm: geometry.cavityLengthM / M_PER_KM };
+    case 'modular': {
+      // Nominal until the model fixes the layout: the modules clustered about √n to a side, with the
+      // arrays and radiators reaching out past them.
+      const spanM = geometry.moduleLengthM * Math.max(1, Math.sqrt(geometry.moduleCount));
+      return { radiusKm: spanM / M_PER_KM, lengthKm: spanM / M_PER_KM };
+    }
     case 'tented':
     case 'caves':
     case 'mining':

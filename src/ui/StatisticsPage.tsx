@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Statistics } from '../../shared/statistics-schema';
-import { FAMILY_COLOR, regionColor, SETTLEMENT_COLOR } from './chartPalette';
+import { FAMILY_COLOR, regionColor, settlementColor } from './chartPalette';
 import { Donut, type DonutSegment } from './charts/Donut';
 import { OrdinalBar, type OrdinalBand } from './charts/OrdinalBar';
 
@@ -10,6 +10,10 @@ import { OrdinalBar, type OrdinalBand } from './charts/OrdinalBar';
  *
  * Every chart here is part-to-whole, which is the one job a pie form does well, and each is backed
  * by the same numbers in text so nothing depends on reading a colour.
+ *
+ * The charts count the bodies surveys haven't found yet as well as the catalogued ones — each bucket's
+ * `estimated*` figures — so they add up to the headline population rather than to the half of it on
+ * catalogued bodies. The atmospheric worlds are split out of every one of them (ATMOSPHERIC_WORLD_IDS).
  */
 
 function formatPopulation(value: number): string {
@@ -75,52 +79,60 @@ export function StatisticsPage() {
   const regionSegments: DonutSegment[] = statistics.byRegion.map((bucket) => ({
     key: bucket.key,
     label: bucket.label,
-    value: bucket.population,
+    value: bucket.estimatedPopulation,
     color: regionColor(bucket.key),
   }));
 
   // The uninhabited group holds no residents, so it would be a zero-width slice — it belongs in the
   // object counts below, not in a population chart.
   const familySegments: DonutSegment[] = statistics.byFamily
-    .filter((bucket) => bucket.population > 0)
+    .filter((bucket) => bucket.estimatedPopulation > 0)
     .map((bucket) => ({
       key: bucket.key,
       label: bucket.label,
-      value: bucket.population,
+      value: bucket.estimatedPopulation,
       color: FAMILY_COLOR[bucket.key] ?? FAMILY_COLOR.uninhabited,
     }));
 
   const settlementBands: OrdinalBand[] = statistics.bySettlementSize.map((bucket, index) => ({
     key: bucket.key,
     label: bucket.label,
-    value: bucket.population,
-    contextValue: bucket.objects,
-    color: SETTLEMENT_COLOR[index] ?? SETTLEMENT_COLOR.at(-1)!,
+    value: bucket.estimatedPopulation,
+    contextValue: bucket.estimatedObjects,
+    color: settlementColor(bucket.key, index),
   }));
 
-  const inhabitedShare = (statistics.inhabitedObjects / statistics.totalObjects) * 100;
+  const estimatedPopulation = statistics.completeness.estimatedPopulation;
+  const populationShare = (population: number) => (population / estimatedPopulation) * 100;
+  const region = (key: string) => statistics.byRegion.find((bucket) => bucket.key === key);
+  const planetary = region('planetary');
+  const atmospheric = region('atmospheric');
   // Keyed rather than sliced by index, so re-cutting the bands in the pipeline can't silently
   // repoint the sentence in the caption at a different pair of bands.
   const BIG = new Set(['hundredMillion', 'billion']);
   const big = statistics.bySettlementSize.filter((bucket) => BIG.has(bucket.key));
-  const bigObjects = big.reduce((sum, bucket) => sum + bucket.objects, 0);
-  const bigPopulation = big.reduce((sum, bucket) => sum + bucket.population, 0);
+  const bigObjects = big.reduce((sum, bucket) => sum + bucket.estimatedObjects, 0);
+  const bigPopulation = big.reduce((sum, bucket) => sum + bucket.estimatedPopulation, 0);
   const smallest = statistics.bySettlementSize[0];
+  const atmosphericSettlement = statistics.bySettlementSize.find((bucket) => bucket.key === 'atmospheric');
+  // The atmospheric worlds aren't settlements in the bands' sense, so the shares of "inhabited objects"
+  // the caption quotes are shares of the bodies the bands do hold.
+  const bandedObjects = statistics.estimatedInhabitedObjects - (atmosphericSettlement?.estimatedObjects ?? 0);
 
   return (
     <div className="statistics">
       <header className="statistics__header">
         <h1>Census of the settled solar system, {statistics.epochLabel.slice(0, 4)}</h1>
         <p>
-          Every catalogued minor planet with the habitat the generator placed on it, plus the planets and moons. The headline
-          population allows for bodies surveys haven&rsquo;t found yet; every chart below counts only
-          catalogued objects.
+          Every catalogued minor planet with the habitat the generator placed on it, plus the planets and moons, and an
+          estimate of the bodies surveys haven&rsquo;t found yet. Each uncatalogued body is taken to be settled like the
+          catalogued ones of its class and size, so every chart below counts them too.
         </p>
       </header>
 
       <section className="statistics__kpis">
         <Stat
-          value={formatPopulation(statistics.completeness.estimatedPopulation)}
+          value={formatPopulation(estimatedPopulation)}
           label="Total population"
           note={`${formatPopulation(statistics.totalPopulation)} on catalogued bodies alone`}
         />
@@ -130,14 +142,14 @@ export function StatisticsPage() {
           note={`minor planets, planets and moons, of an estimated ${formatEstimate(statistics.completeness.estimatedObjects)} over 100 m`}
         />
         <Stat
-          value={formatCount(statistics.inhabitedObjects)}
+          value={formatEstimate(statistics.estimatedInhabitedObjects)}
           label="Inhabited objects"
-          note={`${inhabitedShare.toFixed(1)}% of the catalogue`}
+          note={`${formatCount(statistics.inhabitedObjects)} of them catalogued`}
         />
         <Stat
-          value={formatPopulation(statistics.medianInhabitedPopulation)}
+          value={formatPopulation(statistics.estimatedMedianInhabitedPopulation)}
           label="Median settlement"
-          note="half of all habitats are smaller"
+          note={`half of all habitats are smaller; ${formatPopulation(statistics.medianInhabitedPopulation)} among catalogued ones`}
         />
       </section>
 
@@ -145,14 +157,16 @@ export function StatisticsPage() {
         <article className="statistics__panel">
           <h2>Population by region</h2>
           <p className="statistics__caption">
-            Where people live. The main belt holds the overwhelming majority — it has both the objects and the
-            accessibility — but the planets and their moons, 462 bodies against a million and a half, still carry
-            a tenth of everyone between them.
+            Where people live. The main belt holds the large majority — it has both the objects and the
+            accessibility. The four giants&rsquo; floating bubble habitats are their own category, and carry{' '}
+            {atmospheric && <strong>{populationShare(atmospheric.estimatedPopulation).toFixed(1)}%</strong>} of everyone
+            between three worlds; every rocky planet and moon together carries{' '}
+            {planetary && <strong>{populationShare(planetary.estimatedPopulation).toFixed(1)}%</strong>}.
           </p>
           <Donut
             segments={regionSegments}
-            centreValue={formatPopulation(statistics.totalPopulation)}
-            centreLabel="catalogued"
+            centreValue={formatPopulation(estimatedPopulation)}
+            centreLabel="estimated"
             formatValue={formatPopulation}
           />
         </article>
@@ -161,13 +175,14 @@ export function StatisticsPage() {
           <h2>Population by habitat family</h2>
           <p className="statistics__caption">
             Rotating and zero-g habitats are held at a roughly even split by <em>count</em>, but zero-g is far more
-            mass-efficient per resident, so it carries most of the population. Planets and major moons have no habitat
-            geometry at all — their populations are hand-authored rather than derived.
+            mass-efficient per resident, so it carries most of the population. Planets, major moons and the giants&rsquo;
+            atmospheric habitats have no habitat geometry at all — their populations are hand-authored rather than
+            derived.
           </p>
           <Donut
             segments={familySegments}
-            centreValue={formatPopulation(statistics.totalPopulation)}
-            centreLabel="catalogued"
+            centreValue={formatPopulation(estimatedPopulation)}
+            centreLabel="estimated"
             formatValue={formatPopulation}
           />
         </article>
@@ -177,18 +192,18 @@ export function StatisticsPage() {
         <h2>Urbanisation</h2>
         <p className="statistics__caption">
           How concentrated the population is, by the size of the habitat people live in. The settled solar system is
-          extremely top-heavy: <strong>{((bigPopulation / statistics.totalPopulation) * 100).toFixed(1)}%</strong> of
-          everyone lives on the <strong>{((bigObjects / statistics.inhabitedObjects) * 100).toFixed(1)}%</strong> of
-          inhabited objects carrying more than 100 million residents, while the{' '}
-          <strong>{((smallest.objects / statistics.inhabitedObjects) * 100).toFixed(0)}%</strong> of habitats holding
-          fewer than a million account for{' '}
-          <strong>{((smallest.population / statistics.totalPopulation) * 100).toFixed(1)}%</strong> of the population
-          between them.
+          top-heavy: <strong>{populationShare(bigPopulation).toFixed(1)}%</strong> of everyone lives on the{' '}
+          <strong>{formatPercent((bigObjects / bandedObjects) * 100)}</strong> of inhabited objects carrying more than
+          100 million residents, while the <strong>{((smallest.estimatedObjects / bandedObjects) * 100).toFixed(0)}%</strong>{' '}
+          of habitats holding fewer than a million account for{' '}
+          <strong>{populationShare(smallest.estimatedPopulation).toFixed(1)}%</strong> of the population between them —
+          most of them small bodies surveys haven&rsquo;t found yet. The giants&rsquo; atmospheric habitats are shown
+          apart: their residents live in millions of separate bubbles, not one settlement per world.
         </p>
         <OrdinalBar
           bands={settlementBands}
           formatValue={formatPopulation}
-          formatContext={formatCount}
+          formatContext={formatEstimate}
           contextLabel="objects"
         />
       </section>
@@ -196,12 +211,12 @@ export function StatisticsPage() {
       <section className="statistics__panel statistics__panel--wide">
         <h2>What the catalogue is missing</h2>
         <p className="statistics__caption">
-          Everything above counts only <em>catalogued</em> objects, and the catalogue is a detected sample: a body had
-          to be bright enough to find. Debiasing each class against a published population estimate — anchored where
-          the survey is believed complete, then continued as a size-frequency power law down to 100 m — is where the
-          headline <strong>{formatPopulation(statistics.completeness.estimatedPopulation)}</strong> comes from, against{' '}
+          The catalogue is a detected sample: a body had to be bright enough to find. Debiasing each class against a
+          published population estimate — anchored where the survey is believed complete, then continued as a
+          size-frequency power law down to 100 m — is where the uncatalogued bodies in the charts above, and the
+          headline <strong>{formatPopulation(estimatedPopulation)}</strong>, come from, against{' '}
           <strong>{formatPopulation(statistics.totalPopulation)}</strong> on catalogued bodies alone — a factor of{' '}
-          <strong>{(statistics.completeness.estimatedPopulation / statistics.totalPopulation).toFixed(1)}×</strong>.
+          <strong>{(estimatedPopulation / statistics.totalPopulation).toFixed(1)}×</strong>.
         </p>
         <p className="statistics__caption">
           That it is only a factor of two, when the catalogue holds well under 1% of the objects, is the useful result:{' '}
@@ -248,14 +263,16 @@ export function StatisticsPage() {
       <section className="statistics__panel statistics__panel--wide">
         <h2>By habitat type</h2>
         <p className="statistics__caption">
-          The same figures per type, ordered by population — the exact numbers behind the charts above.
+          The same figures per type, ordered by population — the exact numbers behind the charts above. Objects and
+          residents include the uncatalogued bodies; most of the estimated bare rock is the outer system&rsquo;s, which
+          is counted but not taken to be settled.
         </p>
         <table className="statistics__table">
           <thead>
             <tr>
               <th scope="col">Habitat type</th>
-              <th scope="col">Objects</th>
-              <th scope="col">Share of objects</th>
+              <th scope="col">Catalogued</th>
+              <th scope="col">Estimated objects</th>
               <th scope="col">Residents</th>
               <th scope="col">Share of population</th>
             </tr>
@@ -272,9 +289,9 @@ export function StatisticsPage() {
                   {bucket.label}
                 </th>
                 <td>{formatCount(bucket.objects)}</td>
-                <td>{((bucket.objects / statistics.totalObjects) * 100).toFixed(2)}%</td>
-                <td>{bucket.population > 0 ? formatPopulation(bucket.population) : '—'}</td>
-                <td>{bucket.population > 0 ? `${((bucket.population / statistics.totalPopulation) * 100).toFixed(2)}%` : '—'}</td>
+                <td>{formatEstimate(bucket.estimatedObjects)}</td>
+                <td>{bucket.estimatedPopulation > 0 ? formatPopulation(bucket.estimatedPopulation) : '—'}</td>
+                <td>{bucket.estimatedPopulation > 0 ? `${populationShare(bucket.estimatedPopulation).toFixed(2)}%` : '—'}</td>
               </tr>
             ))}
           </tbody>

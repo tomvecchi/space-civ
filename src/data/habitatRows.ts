@@ -11,7 +11,16 @@ import {
   LIMITING_FACTOR_LABEL,
   type HabitatDesign,
 } from './habitatDesign';
-import { diskworldDepthM, diskworldLevelRadiiM, diskworldLevelSpacingM, habitatLightingW, habitatPowerW } from './habitatSizing';
+import {
+  diskworldDepthM,
+  diskworldLevelRadiiM,
+  diskworldLevelSpacingM,
+  designLightingW,
+  designPowerW,
+  isInhabited,
+  powerMounting,
+  type PowerMounting,
+} from './habitatSizing';
 
 /**
  * Turns a {@link HabitatDesign} into the inspector's rows. **The only place a habitat row is
@@ -38,8 +47,8 @@ export function habitatRows(design: HabitatDesign): HabitatParameter[] {
   // so it can't drift between them, and ahead of the limiting factor, which reads as the
   // block's conclusion.
   if (design.population !== undefined && design.population > 0) {
-    const lightingW = habitatLightingW(design.type, design.habitableAreaM2);
-    const totalW = habitatPowerW(design.type, design.population, design.habitableAreaM2);
+    const lightingW = designLightingW(design);
+    const totalW = designPowerW(design);
     const lightingShare = lightingW / totalW;
     rows.push({
       label: 'Energy use',
@@ -60,7 +69,11 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
 
   switch (geometry.kind) {
     case 'rotating': {
-      if (geometry.hullCount > 1) rows.push({ label: 'Cylinders', value: `${geometry.hullCount}` });
+      // A cylinder's hulls are cylinders; a torus's, sphere's or disk's are just hulls.
+      if (geometry.hullCount > 1) {
+        const cylindrical = isRotatingGeometryType(design.type) && ROTATING_GEOMETRY[design.type].lengthCoefficient !== undefined;
+        rows.push({ label: cylindrical ? 'Cylinders' : 'Hulls', value: geometry.hullCount.toLocaleString() });
+      }
       rows.push({ label: 'Spin radius', value: formatLengthM(geometry.spinRadiusM) });
       // An open ring's span across is its *width*, not a length — it has no axis to run along. Read
       // off the catalogue's `openToSpace` rather than the type name, so any future unroofed geometry
@@ -70,6 +83,7 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
         rows.push({ label: unroofed ? 'Width' : 'Length', value: formatLengthM(geometry.lengthM) });
       }
       rows.push({ label: 'Spin rate', value: `${geometry.spinRateRpm.toFixed(2)} rpm` });
+      pushRimSpeed(rows, geometry.spinRadiusM, geometry.spinRateRpm);
       // Only for the types that draw a ceiling; on the four that can't stack it would read "1 km"
       // every time, which is a fact about the catalogue rather than about the habitat.
       //
@@ -110,7 +124,8 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
         rows.push({ label: 'Surface gravity', value: `${(surfaceRadiusM / geometry.spinRadiusM).toFixed(2)} g` });
       }
       pushHabitableArea(rows, design, 'Habitable area');
-      rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
+      pushPowerSource(rows, design);
+      if (geometry.radiatorAreaM2 !== undefined) rows.push({ label: 'Radiator ring', value: formatAreaM2(geometry.radiatorAreaM2) });
       // Zero is meaningful rather than missing: an unroofed ring carries no regolith at all, because
       // the 10,329 kg/m² of atmosphere standing on its floor *is* the shield. Saying so beats a bare
       // "0 t", which reads as absent data.
@@ -131,8 +146,9 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
       });
       rows.push({ label: 'Spin radius', value: formatLengthM(geometry.spinRadiusM) });
       rows.push({ label: 'Spin rate', value: `${geometry.spinRateRpm.toFixed(2)} rpm` });
+      pushRimSpeed(rows, geometry.spinRadiusM, geometry.spinRateRpm);
       pushHabitableArea(rows, design, 'Habitable area');
-      rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
+      pushPowerSource(rows, design);
       rows.push({ label: 'Shielding mass', value: formatMassKg(geometry.shieldingMassKg) });
       rows.push({ label: 'Deck mass', value: formatMassKg(geometry.deckMassKg) });
       rows.push({ label: 'Tether mass', value: formatMassKg(geometry.tetherMassKg) });
@@ -142,10 +158,11 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
     case 'millennialSphere': {
       rows.push({ label: 'Radius', value: formatLengthM(geometry.radiusM) });
       rows.push({ label: 'Enclosed volume', value: formatVolumeM3(geometry.enclosedVolumeM3) });
-      pushZeroGDensity(rows, geometry.enclosedVolumeM3, design.population);
       if (geometry.populationLimitedBy === 'thermal') {
         rows.push({ label: 'Thermal load', value: formatThermalLoad(geometry.thermalLoad) });
       }
+      if (geometry.radiatorAreaM2 !== undefined) rows.push({ label: 'Radiator belt', value: formatAreaM2(geometry.radiatorAreaM2) });
+      pushPowerSource(rows, design);
       rows.push({ label: 'Shielding mass', value: formatMassKg(geometry.shieldingMassKg) });
       rows.push({ label: 'Pressure wall', value: formatMassKg(geometry.pressureWallMassKg) });
       rows.push({ label: 'Atmosphere', value: formatMassKg(geometry.airMassKg) });
@@ -194,18 +211,27 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
     case 'caves': {
       rows.push({ label: 'Macroporosity', value: `${Math.round(geometry.macroporosity * 100)}%` });
       rows.push({ label: 'Cavern volume', value: formatVolumeM3(geometry.cavernVolumeM3) });
-      pushZeroGDensity(rows, geometry.cavernVolumeM3, design.population);
       if (geometry.populationLimitedBy === 'thermal') {
         rows.push({ label: 'Thermal load', value: formatThermalLoad(geometry.thermalLoad) });
       }
+      pushPowerSource(rows, design);
+      return rows;
+    }
+
+    case 'modular': {
+      rows.push({ label: 'Modules', value: `${geometry.moduleCount} (${formatLengthM(2 * geometry.moduleRadiusM)} × ${formatLengthM(geometry.moduleLengthM)})` });
+      rows.push({ label: 'Pressurised volume', value: formatVolumeM3(geometry.pressurisedVolumeM3) });
+      pushPowerSource(rows, design);
+      rows.push({ label: 'Radiator area', value: formatAreaM2(geometry.radiatorAreaM2) });
+      rows.push({ label: 'Shielding mass', value: formatMassKg(geometry.shieldingMassKg) });
       return rows;
     }
 
     case 'tented': {
       pushHabitableArea(rows, design, 'Enclosed area');
       rows.push({ label: 'Surface enclosed', value: `${Math.round(geometry.enclosedFraction * 100)}%` });
-      rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
       rows.push({ label: 'Surface gravity', value: `${(geometry.surfaceGravityMS2 / G0).toExponential(1)} g` });
+      pushPowerSource(rows, design);
       return rows;
     }
 
@@ -214,8 +240,9 @@ function variantRows(design: HabitatDesign): HabitatParameter[] {
       rows.push({ label: 'Cavity length', value: formatLengthM(geometry.cavityLengthM) });
       rows.push({ label: 'Cavity gravity', value: `${(geometry.cavityGravityMS2 / G0).toFixed(2)} g` });
       rows.push({ label: 'Spin rate', value: `${geometry.spinRateRpm.toFixed(2)} rpm` });
+      pushRimSpeed(rows, geometry.cavityRadiusM, geometry.spinRateRpm);
       pushHabitableArea(rows, design, 'Habitable area');
-      rows.push({ label: 'Density', value: formatDensity(geometry.densityPerKm2) });
+      pushPowerSource(rows, design);
       return rows;
     }
 
@@ -255,14 +282,83 @@ function pushHabitableArea(rows: HabitatParameter[], design: HabitatDesign, labe
   rows.push({ label, value: formatAreaM2(design.habitableAreaM2) });
 }
 
-function pushZeroGDensity(rows: HabitatParameter[], volumeM3: number, population: number | undefined): void {
-  if (population === undefined) return;
-  rows.push({ label: 'Density', value: formatZeroGDensity(volumeM3, population) });
+/**
+ * How fast the floor is moving, derived from the spin radius and rate rather than stored. Worth a
+ * row of its own because it's what a resident actually notices: a train running spinward weighs more
+ * than one running antispinward, and a dropped ball visibly curves — both scale with this speed.
+ */
+function pushRimSpeed(rows: HabitatParameter[], radiusM: number, spinRateRpm: number): void {
+  const speedMS = ((2 * Math.PI * spinRateRpm) / 60) * radiusM;
+  rows.push({ label: 'Tangential velocity', value: formatSpeedMS(speedMS) });
+}
+
+const POWER_SOURCE_LABEL: Record<Exclude<PowerMounting, 'fusion'>, string> = {
+  hull: 'Hull-mounted solar',
+  tetherDisk: 'Solar disk on tethers',
+  array: 'Solar arrays',
+};
+
+/** What a habitat runs on, and where its panels are (see powerMounting): nothing for a design with no power to source. */
+function pushPowerSource(rows: HabitatParameter[], design: HabitatDesign): void {
+  const mounting = powerMounting(design);
+  if (mounting === undefined) return;
+  const areaM2 = (design.geometry as { solarArrayAreaM2?: number }).solarArrayAreaM2;
+  if (mounting === 'fusion' || areaM2 === undefined) {
+    rows.push({ label: 'Power source', value: 'Fusion reactor' });
+    return;
+  }
+  // The area *installed*. Everywhere but the hull that's the sun-pointing area itself; a hull band wraps
+  // the whole way round to show the Sun that much of it at once, which takes π times the panels.
+  const installedM2 = mounting === 'hull' ? Math.PI * areaM2 : areaM2;
+  rows.push({ label: 'Power source', value: `${POWER_SOURCE_LABEL[mounting]}, ${formatAreaM2(installedM2)}` });
+}
+
+
+/**
+ * The population tab's rows: who lives here, and how closely packed. Kept apart from habitatRows
+ * because they describe the people rather than the structure — though density is still read off the
+ * same design record, so the two tabs can't disagree. Empty for anything nobody lives in.
+ */
+export function populationRows(design: HabitatDesign): HabitatParameter[] {
+  const rows: HabitatParameter[] = [];
+  if (!isInhabited(design.type) || design.population === undefined) return rows;
+  rows.push({ label: 'Residents', value: formatPopulation(design.population) });
+  const density = densityValue(design, design.population);
+  if (density !== undefined) rows.push({ label: 'Density', value: density });
+  return rows;
+}
+
+/** Per km² of floor where there's gravity to stand in, per resident's share of volume where there isn't. */
+function densityValue(design: HabitatDesign, population: number): string | undefined {
+  const geometry = design.geometry;
+  switch (geometry.kind) {
+    case 'rotating':
+    case 'dumbbell':
+    case 'tented':
+    case 'terrarium':
+      return formatDensity(geometry.densityPerKm2);
+    case 'millennialSphere':
+      return formatZeroGDensity(geometry.enclosedVolumeM3, population);
+    case 'caves':
+      return formatZeroGDensity(geometry.cavernVolumeM3, population);
+    case 'modular':
+      return formatZeroGDensity(geometry.pressurisedVolumeM3, population);
+    default:
+      return undefined;
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------
+
+/** m/s, with km/h alongside — the speed a reader has a feel for. */
+function formatSpeedMS(metresPerSecond: number): string {
+  const kmh = metresPerSecond * 3.6;
+  // A low-gravity cavity on a small host can turn at walking pace, where whole numbers lose the detail.
+  const digits = metresPerSecond < 10 ? 1 : 0;
+  return `${metresPerSecond.toFixed(digits)} m/s (${kmh.toFixed(digits)} km/h)`;
+}
 
 function formatLengthM(metres: number): string {
   if (metres < 1000) return `${Math.round(metres).toLocaleString()} m`;

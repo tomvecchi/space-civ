@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ceilingHeightAtRadiusM, DEFAULT_CEILING_HEIGHT_M, ROTATING_GEOMETRY } from '../../../data/habitatCatalog';
+import { ceilingHeightAtRadiusM, DEFAULT_CEILING_HEIGHT_M, MIRROR_MAX_LEVELS, ROTATING_GEOMETRY } from '../../../data/habitatCatalog';
 import type { RotatingDesign } from '../../../data/habitatDesign';
 import {
   dockingModule,
@@ -17,6 +17,7 @@ import {
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { landMaterial } from './landscape';
+import { hullSolarBand, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
  * The Kalpana and Hempsell cylinders: short, wide cylinders spun about their long axis, at proportions
@@ -41,19 +42,27 @@ import { landMaterial } from './landscape';
  *  - `levelCount` floors, `ceilingHeightM` apart, each a land-covered cylinder, every deck's underside
  *    glowing blue: the **artificial sky** that lights the level beneath it, which no sunlight reaches;
  *  - beyond the lit end, a stationary 45° **mirror** facing the Sun across the axis (SunAlignment
- *    'azimuth', as for the torus), turning sunlight along it into the habitat;
+ *    'azimuth', as for the torus), turning sunlight along it into the habitat — on a cylinder of up to
+ *    MIRROR_MAX_LEVELS levels. Sunlight down the axis only ever reaches the innermost level, so on a
+ *    deeper stack the mirror lights a sliver of the floor area and isn't worth building: those go
+ *    without, and a Kalpana's lit cap is plated over like its docking end;
  *  - at the other end, a spindle out to a stationary **docking module**, as on the Bernal sphere;
- *  - out from the waist, like Saturn's rings, a flat annular **radiator**: in the plane the Sun always
- *    lies in for this alignment, so it stays edge-on to the Sun all the way round the spin;
+ *  - out from the waist, like Saturn's rings, a flat annular **radiator** for the heat the hull can't
+ *    shed (`radiatorAreaM2`; none when it can): in the plane the Sun always lies in for this alignment,
+ *    so it stays edge-on to the Sun, and stationary on a bearing race the hull turns inside;
+ *  - its **power** (powerSource.ts): a band of panels round the waist of the hull when they fit there, as
+ *    wide as `solarArrayAreaM2` needs given that the hull, side-on to the Sun, only ever shows it a
+ *    2R × L silhouette; otherwise stationary wings off the docking module; past SOLAR_POWER_MAX_AU a
+ *    fusion plant there instead;
  *  - the hull turns at the design's own spin rate.
  */
-export function buildKalpanaCylinder(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {
-  return buildDeckedCylinder(design, seed, finish, 'kalpana');
+export function buildKalpanaCylinder(design: RotatingDesign, seed: number, finish?: StructuralFinish, power?: PowerSupply): HabitatModel {
+  return buildDeckedCylinder(design, seed, finish, 'kalpana', power);
 }
 
 /** The Hempsell cylinder — see buildKalpanaCylinder for both. */
-export function buildHempsellCylinder(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {
-  return buildDeckedCylinder(design, seed, finish, 'hempsell');
+export function buildHempsellCylinder(design: RotatingDesign, seed: number, finish?: StructuralFinish, power?: PowerSupply): HabitatModel {
+  return buildDeckedCylinder(design, seed, finish, 'hempsell', power);
 }
 
 type Variant = 'kalpana' | 'hempsell';
@@ -66,9 +75,11 @@ interface Layout {
   capBulge: number;
   /** Radius of a Hempsell's transparent ceiling, inside which the core is vacuum; null for a Kalpana, whose air fills the core. */
   coreRadius: number | null;
+  /** Whether it has a sun mirror at the lit end — see MIRROR_MAX_LEVELS. */
+  mirrored: boolean;
 }
 
-function buildDeckedCylinder(design: RotatingDesign, seed: number, finish: StructuralFinish | undefined, variant: Variant): HabitatModel {
+function buildDeckedCylinder(design: RotatingDesign, seed: number, finish: StructuralFinish | undefined, variant: Variant, power: PowerSupply | undefined): HabitatModel {
   const R = 1;
   const lengthCoefficient = ROTATING_GEOMETRY[variant].lengthCoefficient ?? 1.3;
   const L = (design.lengthM ?? lengthCoefficient * design.spinRadiusM) / design.spinRadiusM;
@@ -86,22 +97,36 @@ function buildDeckedCylinder(design: RotatingDesign, seed: number, finish: Struc
     // One ceiling height above the innermost floor — or, on a habitat too small for that, enough core
     // left open to read as one.
     coreRadius: variant === 'hempsell' ? Math.max(innermost - deckSpacing, MIN_CORE_RADIUS_R * R) : null,
+    mirrored: (design.levelCount ?? 1) <= MIRROR_MAX_LEVELS,
   };
 
   const rotor = new THREE.Group();
   rotor.add(
     new THREE.Mesh(buildShell(layout, seed), materials.hull),
-    new THREE.Mesh(buildGlazing(layout), materials.glass),
     buildLand(layout, deckRadii, design, seed),
     new THREE.Mesh(buildRotorFrame(layout), materials.frame),
-    new THREE.Mesh(buildRadiators(R), materials.radiator),
   );
+  const glazing = buildGlazing(layout);
+  if (glazing) rotor.add(new THREE.Mesh(glazing, materials.glass));
   const deckThickness = DECK_THICKNESS * deckSpacing;
   if (deckRadii.length > 0) rotor.add(new THREE.Mesh(buildDeckUndersides(L, deckRadii, deckThickness), materials.artificialSky));
   rotor.add(new THREE.Mesh(buildDeckEnds(layout, deckRadii, deckThickness), materials.frame));
+  const unitM = design.spinRadiusM / R;
+  if (power?.mounting === 'hull' && power.solarArrayAreaM2 !== undefined) {
+    // Side-on to the Sun, a band `width` long shows it 2R × width however it turns.
+    const width = Math.min(power.solarArrayAreaM2 / unitM ** 2 / (2 * R), L);
+    rotor.add(hullSolarBand(144, Math.max(2, Math.round((width / L) * 24)), (angle, along) => ({
+      position: cylinderPoint(R * HULL_SOLAR_OFFSET, angle, (along - 0.5) * width),
+      normal: outward(angle),
+    }), materials, seed));
+  }
 
   const content = new THREE.Group();
-  content.add(rotor, buildStator(layout, materials));
+  const stator = buildStator(layout, materials);
+  if (design.radiatorAreaM2 !== undefined) stator.add(...radiatorRing(R, design.radiatorAreaM2 / design.hullCount / unitM ** 2, materials));
+  // Past the docking module's far end.
+  stator.add(...separatePowerGear(power, { unitM, anchorY: dockingBearingY(layout) - 0.68 * R, alignment: 'azimuth' }, materials, seed));
+  content.add(rotor, stator);
   return finishModel({
     content,
     kmPerUnit: design.spinRadiusM / 1000 / R,
@@ -119,6 +144,8 @@ function buildDeckedCylinder(design: RotatingDesign, seed: number, finish: Struc
 
 const TAU = 2 * Math.PI;
 
+/** Hull-mounted panels sit this far out from the hull, in R — clear of its plating. */
+const HULL_SOLAR_OFFSET = 1.004;
 /** How far a Kalpana's domed end caps bulge past the cylinder's ends, in R. */
 const CAP_BULGE_R = 0.12;
 /** Clearance between the lit end and the near edge of its mirror, in R. */
@@ -139,9 +166,8 @@ const MIRROR_END = 1;
 const DOCKING_END = -1;
 /** How far beyond the docking end's pole its bearing sits, in R. */
 const DOCKING_SPINDLE_R = 0.25;
-/** The radiator ring's inner and outer radii, in R. */
+/** Where the radiator ring's panels start, in R — at its bearing race, round the hull's waist. */
 const RADIATOR_INNER_R = 1.01;
-const RADIATOR_OUTER_R = 1.38;
 /** Spokes holding each end's hub across a Hempsell's open core. */
 const CORE_SPOKES = 6;
 
@@ -224,17 +250,22 @@ function buildShell(layout: Layout, seed: number): THREE.BufferGeometry {
       hullPlating(seed),
     ),
   ];
-  if (coreRadius === null) parts.push(gridSurface(around, 10, domeSurface(layout, DOCKING_END), hullPlating(seed + 1)));
+  if (coreRadius === null) {
+    parts.push(gridSurface(around, 10, domeSurface(layout, DOCKING_END), hullPlating(seed + 1)));
+    // With no mirror to light it, the lit end's cap is hull too.
+    if (!layout.mirrored) parts.push(gridSurface(around, 10, domeSurface(layout, MIRROR_END), hullPlating(seed + 2)));
+  }
   return mergeGeometries(parts);
 }
 
 /**
- * The glass: a Kalpana's glazed cap at the lit end; or a Hempsell's transparent ceiling round the core,
- * full length, and both its annular end walls, glazed so the stacked levels show end-on through them.
+ * The glass: a Kalpana's glazed cap at the lit end, if it has a mirror to light it (none otherwise); or
+ * a Hempsell's transparent ceiling round the core, full length, and both its annular end walls, glazed
+ * so the stacked levels show end-on through them.
  */
-function buildGlazing(layout: Layout): THREE.BufferGeometry {
+function buildGlazing(layout: Layout): THREE.BufferGeometry | null {
   const { R, L, coreRadius } = layout;
-  if (coreRadius === null) return gridSurface(96, 10, domeSurface(layout, MIRROR_END));
+  if (coreRadius === null) return layout.mirrored ? gridSurface(96, 10, domeSurface(layout, MIRROR_END)) : null;
   const ceiling = gridSurface(96, 2, (u, v) => {
     const angle = u * TAU;
     return { position: cylinderPoint(coreRadius, angle, (v - 0.5) * L), normal: outward(angle).negate() };
@@ -307,7 +338,7 @@ function buildDeckEnds(layout: Layout, deckRadii: number[], thickness: number): 
 /**
  * Hoops along the hull; the glazing bars (over a Kalpana's cap, or along a Hempsell's ceiling, with
  * spokes across its open core at each end); a hub at each pole; the spindle and bearing at the docking
- * end; and the radiator ring's structure.
+ * end.
  */
 function buildRotorFrame(layout: Layout): THREE.BufferGeometry {
   const { R, L, coreRadius } = layout;
@@ -320,20 +351,7 @@ function buildRotorFrame(layout: Layout): THREE.BufferGeometry {
   }
 
   if (coreRadius === null) {
-    // Over the glazed cap: rings of latitude, and ribs from rim to pole.
-    const end = MIRROR_END;
-    for (const t of [0.3, 0.55, 0.78]) {
-      const point = capPoint(layout, R, 0, t, end);
-      parts.push(horizontalRing(Math.hypot(point.x, point.z) * 1.003, point.y + end * R * 0.002, R * 0.008, 96));
-    }
-    const ribs = 16;
-    const steps = 8;
-    for (let k = 0; k < ribs; k++) {
-      const angle = (k / ribs) * TAU;
-      for (let step = 0; step < steps; step++) {
-        parts.push(strut(capPoint(layout, R * 1.003, angle, step / steps, end), capPoint(layout, R * 1.003, angle, (step + 1) / steps, end), R * 0.008, 5));
-      }
-    }
+    if (layout.mirrored) parts.push(...capRibs(layout));
   } else {
     // Along the transparent ceiling: hoops, and bars running its length.
     const ceilingHoops = Math.round(L * 6);
@@ -369,51 +387,80 @@ function buildRotorFrame(layout: Layout): THREE.BufferGeometry {
   parts.push(new THREE.CylinderGeometry(R * 0.07, R * 0.07, Math.abs(bearingY - dockingPole), 16).translate(0, (dockingPole + bearingY) / 2, 0));
   parts.push(new THREE.CylinderGeometry(R * 0.2, R * 0.2, R * 0.07, 24).translate(0, bearingY, 0));
 
-  // The radiator ring: a collar at its root, seams between its panels, a rim, and radial spars.
-  parts.push(horizontalRing(RADIATOR_INNER_R * R, 0, R * 0.022, 128));
-  for (const fraction of [0.33, 0.66]) {
-    parts.push(horizontalRing((RADIATOR_INNER_R + fraction * (RADIATOR_OUTER_R - RADIATOR_INNER_R)) * R, 0, R * 0.005, 160));
-  }
-  parts.push(horizontalRing(RADIATOR_OUTER_R * R, 0, R * 0.01, 192));
-  const spars = 24;
-  for (let k = 0; k < spars; k++) {
-    parts.push(radialCylinder((k / spars) * TAU, RADIATOR_INNER_R * R, RADIATOR_OUTER_R * R, R * 0.006, 5));
-  }
-
   return mergeGeometries(parts.map(toNonIndexed));
 }
 
 /**
- * The radiator: a flat annulus out from the waist, in the equatorial plane. With the spin axis kept
- * square to the sunlight, that plane always contains the Sun's direction, so every part of the ring is
- * edge-on to it at every point in the spin — the only way a radiator that turns with the hull stays
- * out of the sunlight it would otherwise absorb.
+ * The radiator ring: a flat annulus out from the waist, in the equatorial plane, `area` (R², one face) —
+ * as large as the heat the hull can't shed needs (see RotatingDesign.radiatorAreaM2), and absent when it
+ * sheds its own. With the spin axis kept square to the sunlight, that plane always contains the Sun's
+ * direction, so every part of the ring is edge-on to it however the hull turns.
+ *
+ * Stationary, on a bearing race round the waist that the hull turns inside, like the Diskworld's solar
+ * annulus: the deepest stacks need rings several hull radii across, past where one spun with the hull
+ * could hold itself together, and a ring edge-on to the Sun gains nothing from turning.
  */
-function buildRadiators(R: number): THREE.BufferGeometry {
-  const ring = new THREE.RingGeometry(RADIATOR_INNER_R * R, RADIATOR_OUTER_R * R, 192, 1);
-  ring.rotateX(-Math.PI / 2);
-  return ring;
+function radiatorRing(R: number, area: number, materials: HabitatMaterials): THREE.Mesh[] {
+  const inner = RADIATOR_INNER_R * R;
+  const outer = Math.sqrt(inner ** 2 + area / Math.PI);
+  const panels = new THREE.RingGeometry(inner, outer, 192, 1);
+  panels.rotateX(-Math.PI / 2);
+  const panelMesh = new THREE.Mesh(panels, materials.radiator);
+  panelMesh.name = 'radiator ring';
+
+  // The race at its root, seams between its panels, a rim, and radial spars.
+  const parts: THREE.BufferGeometry[] = [horizontalRing(inner, 0, R * 0.022, 128)];
+  const seams = Math.max(1, Math.round((outer - inner) / (0.12 * R)));
+  for (let k = 1; k <= seams; k++) parts.push(horizontalRing(inner + (k / (seams + 1)) * (outer - inner), 0, R * 0.005, 160));
+  parts.push(horizontalRing(outer, 0, R * 0.01, 192));
+  const spars = 24;
+  for (let k = 0; k < spars; k++) parts.push(radialCylinder((k / spars) * TAU, inner, outer, R * 0.006, 5));
+  const frameMesh = new THREE.Mesh(mergeGeometries(parts.map(toNonIndexed)), materials.frame);
+  frameMesh.name = 'radiator ring frame';
+  return [panelMesh, frameMesh];
 }
 
 // ---------------------------------------------------------------------------
 // The stationary parts
 // ---------------------------------------------------------------------------
 
+/** Over a Kalpana's glazed cap: rings of latitude, and ribs from rim to pole. */
+function capRibs(layout: Layout): THREE.BufferGeometry[] {
+  const { R } = layout;
+  const parts: THREE.BufferGeometry[] = [];
+  const end = MIRROR_END;
+  for (const t of [0.3, 0.55, 0.78]) {
+    const point = capPoint(layout, R, 0, t, end);
+    parts.push(horizontalRing(Math.hypot(point.x, point.z) * 1.003, point.y + end * R * 0.002, R * 0.008, 96));
+  }
+  const ribs = 16;
+  const steps = 8;
+  for (let k = 0; k < ribs; k++) {
+    const angle = (k / ribs) * TAU;
+    for (let step = 0; step < steps; step++) {
+      parts.push(strut(capPoint(layout, R * 1.003, angle, step / steps, end), capPoint(layout, R * 1.003, angle, (step + 1) / steps, end), R * 0.008, 5));
+    }
+  }
+  return parts;
+}
+
 /**
- * The stationary parts: the mirror beyond the lit end (see sunMirror), turning sunlight along the axis
- * in through the glazing, on a mast from that end's hub; and the docking module beyond the bearing at
- * the other end (see dockingModule). Both hold still — the mirror tracking the Sun, the dock giving
- * arriving ships something that isn't spinning — while the hull turns between them.
+ * The stationary parts: the mirror beyond the lit end (see sunMirror), if it has one, turning sunlight
+ * along the axis in through the glazing, on a mast from that end's hub; and the docking module beyond
+ * the bearing at the other end (see dockingModule). Both hold still — the mirror tracking the Sun, the
+ * dock giving arriving ships something that isn't spinning — while the hull turns between them.
  */
 function buildStator(layout: Layout, materials: HabitatMaterials): THREE.Group {
   const { R, L, coreRadius } = layout;
   const stator = new THREE.Group();
-  const footprint = MIRROR_FOOTPRINT * (coreRadius ?? R);
-  const centreY = MIRROR_END * (L / 2 + MIRROR_GAP_R * R + footprint);
-  stator.add(sunMirror({ footprint, centreY, direction: -MIRROR_END as 1 | -1, thickness: R * 0.012, truss: R * 0.03 }, materials));
-  const mastFoot = poleY(layout, MIRROR_END) + MIRROR_END * R * 0.04;
-  const mast = new THREE.CylinderGeometry(R * 0.025, R * 0.025, Math.abs(centreY - mastFoot), 10).translate(0, (centreY + mastFoot) / 2, 0);
-  const dock = dockingModule(dockingBearingY(layout), R, DOCKING_END);
-  stator.add(new THREE.Mesh(mergeGeometries([mast, ...dock].map(toNonIndexed)), materials.frame));
+  const frame = dockingModule(dockingBearingY(layout), R, DOCKING_END);
+  if (layout.mirrored) {
+    const footprint = MIRROR_FOOTPRINT * (coreRadius ?? R);
+    const centreY = MIRROR_END * (L / 2 + MIRROR_GAP_R * R + footprint);
+    stator.add(sunMirror({ footprint, centreY, direction: -MIRROR_END as 1 | -1, thickness: R * 0.012, truss: R * 0.03 }, materials));
+    const mastFoot = poleY(layout, MIRROR_END) + MIRROR_END * R * 0.04;
+    frame.push(new THREE.CylinderGeometry(R * 0.025, R * 0.025, Math.abs(centreY - mastFoot), 10).translate(0, (centreY + mastFoot) / 2, 0));
+  }
+  stator.add(new THREE.Mesh(mergeGeometries(frame.map(toNonIndexed)), materials.frame));
   return stator;
 }

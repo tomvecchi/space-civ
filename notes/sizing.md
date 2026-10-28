@@ -50,6 +50,10 @@
     * Decision: use **basalt/silicate fiber** instead of steel as the structural material for S/Q/V/K, drawn from their majority silicate fraction rather than refining out the minority metal. Continuous basalt fiber: tensile strength ~4.8 GPa at ~2700 kg/m³ → specific strength ≈1.8×10⁶ J/kg, in carbon fiber's league and ~30–50× better than steel's ≈3–5×10⁴ J/kg. That puts S/Q/V/K's crossover diameter out at the same **~8.2 km** fiber-tier ceiling as the carbon-rich family, instead of ~480 m — so they now scale with asteroid size the way C/B/P/T/D already do, rather than plateauing into an identical fixed-size torus almost immediately. It's also simpler to produce than steel — melt-and-draw straight from the majority silicate, no smelting/magnetic separation of the minority metal fraction needed — matching real ISRU proposals for basalt fiber from asteroidal/lunar regolith.
       * The two bullets above are the original decision record, and their crossover figures (~480 m steel, ~8.2 km fiber) predate the structural-mass term — see the worked torus below for the current values. The decision itself is untouched by that: it rests on the ~30–50× specific-strength gap between steel and fiber, which is a material property and moves with neither the ceiling nor the load terms.
       * Tradeoff: basalt fiber is brittle like fiberglass and needs a matrix to behave as a real composite. S/Q/V (unlike K, which has ~25% carbon) have essentially no carbon in the table for a resin, so this implies either an imported/synthesized binder, or a sintered mineral/glass matrix instead.
+* **Maraging steel and PBO (2026-10-18).** Two further refinements to which material a host's structure is made from — strength numbers only; shielding is unaffected and names no material.
+  * **M/X → maraging steel.** The metal tier was crude forged meteoritic iron (150 MPa allowable), which is what made every M/X habitat converge on the same ~2 km torus. Maraging steel (grade 250, Fe-18Ni-8Co-5Mo) is iron-nickel with cobalt — meteoritic metal is already most of the way there and needs topping up with Co and Mo rather than alloying from scratch. 1.7 GPa yield over a safety factor of 2 → 850 MPa at 8000 kg/m³ → `r_max ≈ 10.8 km`, 5.5× the old figure. Still ~8× under fiber, so metal hosts remain a poor habitat choice — the trap is shallower, not gone.
+  * **D/P/T → PBO fiber.** The organic-rich bodies (30–35% carbon, with nitrogen and oxygen in their organics and ices) can make a rigid-rod polymer, the strongest fiber that feedstock offers. PBO is 5.8 GPa ultimate at 1560 kg/m³; taken over a safety factor of **2.5**, not 2, because polymers lose strength under permanent load (stress rupture) and to moisture, and a hull is loaded for its whole life → 2.32 GPa → `r_max ≈ 151.6 km`, 1.7× carbon fiber. UHMWPE was rejected: higher specific strength on paper, but it creeps under sustained load badly enough that a realistic safety factor erases the advantage. Aramid was rejected as simply weaker than PBO from the same feedstock.
+  * Net effect: total settled population 11.89 T → 12.14 T (+2.1%). Four of the golden habitats (all X-type) changed type — a stronger hull makes bigger designs eligible on the same rock — and no non-metal row moved.
 
 ### Worked algorithm: Stanford Torus
 
@@ -62,18 +66,19 @@
 * Steps:
   1. From the asteroid's diameter and type, get bulk density (`grain_density × (1 − macroporosity)`) and mass.
   2. Get the shielding-eligible mass:
-     * Fiber-tier types (S, Q, V, K, C, B, P, T, D — basalt or carbon fiber structure): ≈100% of mass. The fiber skeleton's own feedstock need is a rounding error (see the ~65× margin found in the worked example), so it isn't worth splitting off for a sizing estimate.
-     * Metal-tier types (M, X): just the Fe-Ni metal fraction (≥40% of mass) — this is both the shielding and structural material; the silicate/sulfide gangue is a separate byproduct, not used here.
+     * Fiber- and polymer-tier types (S, Q, V, K, C, B — basalt or carbon fiber; P, T, D — PBO fiber): ≈100% of mass. The fiber skeleton's own feedstock need is a rounding error (see the ~65× margin found in the worked example), so it isn't worth splitting off for a sizing estimate.
+     * Metal-tier types (M, X): just the Fe-Ni metal fraction (≥40% of mass) — this is both the shielding and structural material (the structural share refined to maraging steel); the silicate/sulfide gangue is a separate byproduct, not used here.
   3. Required mass at a trial radius `R` — three terms now, not one:
      * shielding: `10,000 kg/m² × 3.15·R²` (was `0.4π²·R²`, the round tube)
      * internal load: `4,200 kg/m² × 0.4π·R²` (the habitable floor, not the shielded skin; 4,200 because a torus doesn't stack and so sits at the default 1 km ceiling)
      * structure holding each of those up, per the load relation above — at the hull both sit at `r = R`, so both are multiplied by `R/(r_max − R)`.
   4. Material ceiling: `r_max = σ_allow / (ρ_material · g)` — a property of the structural material and spin gravity alone, independent of the asteroid entirely.
+     * Polymer-tier (PBO fiber, ρ 1560 kg/m³, σ_allow 2.32 GPa): `r_max ≈ 151.6 km`, so `R_useful ≈ 75.8 km`.
      * Fiber-tier (carbon or basalt fiber, ρ ~1600–2700 kg/m³, σ_allow ~1.5–2.4 GPa): `r_max ≈ 90.6 km`, so `R_useful ≈ 45.3 km`.
-     * Metal-tier (Fe-Ni, ρ ~7800 kg/m³, σ_allow ~150 MPa): `r_max ≈ 1.96 km`, so `R_useful ≈ 980 m`.
+     * Metal-tier (maraging steel, ρ 8000 kg/m³, σ_allow 850 MPa): `r_max ≈ 10.8 km`, so `R_useful ≈ 5.4 km`. (Crude forged Fe-Ni at 150 MPa / 7800 kg/m³, the original metal tier, gave `r_max ≈ 1.96 km` — see *Maraging steel and PBO* below. Figures in this file quoting 1.96 km / 980 m for metal-tier predate that change.)
   5. Actual radius: the largest `R ≤ R_useful` whose required mass fits the budget. Required mass rises monotonically with `R` (and diverges at `r_max`), so a bisection always brackets it; there is no closed form once stacked levels are in play, so the same solve is used for every geometry.
   6. Floor area = `0.4π·R²`; population = floor area (km²) × the habitat's own sampled density — which is centred on that floor area, not fixed, so a bigger habitat is also a thinner one. See *Density is a separate draw* in [distribution.md](distribution.md).
-* Crossover diameter (where the habitat first reaches `R_useful` and stops scaling with the source rock): **~0.37 km** metal-tier, **~5.7 km** fiber-tier, at C-type density (0.39 and 6.1 km as a round tube: less to shield, so it plateaus on slightly smaller rocks). Below the crossover, bigger asteroid → bigger torus; above it, every asteroid of that material tier converges on the same fixed-size torus, and the extra mass is just surplus.
+* Crossover diameter (where the habitat first reaches `R_useful` and stops scaling with the source rock): **~0.37 km** metal-tier *(crude Fe-Ni; roughly 1.2 km with maraging steel, scaling as `R_useful^(2/3)`)*, **~5.7 km** fiber-tier, at C-type density (0.39 and 6.1 km as a round tube: less to shield, so it plateaus on slightly smaller rocks). Below the crossover, bigger asteroid → bigger torus; above it, every asteroid of that material tier converges on the same fixed-size torus, and the extra mass is just surplus.
   * These are ~0.83× the figures this section originally carried (~480 m and ~8.2 km), and the shift is worth following: halving the ceiling cuts the mass needed to reach it by 4×, but the structural term at the ceiling doubles it back and the internal load adds ~13% more, for a net ~0.57× mass → ~0.83× diameter. So charging structure makes habitats plateau on *smaller* hosts, not larger ones.
 
 ### Worked algorithm: O'Neill Cylinder
@@ -87,7 +92,7 @@
 * Steps: identical to the torus algorithm above, just swapping in this geometry:
   1–2. Same mass and shielding-eligible-mass steps as the torus.
   3. Required mass at a trial radius `R`: shielding `10,000 kg/m² × 10π·R²`, internal load `4,200 kg/m² × 8π·R²`, and the structure holding both.
-  4. Material ceiling `r_max` — **identical values to the torus** (it's a material/spin property only, not shape-dependent): ~90.6 km fiber-tier, ~1.96 km metal-tier, so the same `R_useful = r_max/2` applies.
+  4. Material ceiling `r_max` — **identical values to the torus** (it's a material/spin property only, not shape-dependent): ~151.6 km polymer-tier, ~90.6 km fiber-tier, ~10.8 km metal-tier (was 1.96 km before maraging steel), so the same `R_useful = r_max/2` applies.
   5. Actual radius: same bisection as the torus, capped at `R_useful`.
   6. Land area = `8π·R²`; population = land area (km²) × the habitat's own sampled density. (The fixed ~3,000/km² this step used to specify, against the torus's 20,000/km², is gone: density is drawn per habitat and centred by floor area, so the cylinder reads sparser than the torus because it is bigger, not because it is a cylinder.)
 * Comparison to the torus: for the *same* shielding mass, `R_torus / R_ONC = √(100,000π / 4,000π²) = √(25/π) ≈ 2.82` — the torus reaches a far larger radius. Careful, though: that's a comparison of *radii*, not of area. The ONC's area coefficient (`8πR²`) is 20× the torus's (`0.4πR²`), which more than cancels the 2.82× radius advantage — per tonne of shielding the ONC actually delivers **~2.5× more habitable area** (0.80 m² per shielded m² vs the torus's 0.32 — 0.40 since the torus's tube was flattened, which narrows this to ~2×). The torus only wins once population *density* is applied: 20,000/km² urban vs ~3,000/km² mixed puts it **~2.65× ahead on people per tonne**, while remaining well behind on room per person. So the two aren't ranked — the torus is the dense-city option, the cylinder the spacious one. See [distribution.md](distribution.md) for the population-per-tonne ranking across all geometries. Since mass ∝ diameter³, the 2.82× radius gap also means an O'Neill Cylinder needs about **8× the mass (≈2× the diameter)** of a torus to hit the same ceiling — so its crossover diameters are roughly double the torus's: **~1.04 km** for metal-tier, **~16.2 km** for fiber-tier.
@@ -113,7 +118,7 @@
   | Hempsell | 0.62 | **5.54** |
 
 * **Stacking is a coin flip, not the optimum.** Whether a habitat that *could* stack actually does is rolled per object at 50/50 — see "the level roll" below.
-* Host size that first earns a second floor (C-type density): **Kalpana ~1.9 km, Hempsell ~2.0 km.** Metal-tier hosts never qualify — their `R_useful` is 980 m, well under the 5 km a 1 km spacing needs, so the stacking types are a fiber-tier privilege and the metal/fiber gap widens further.
+* Host size that first earns a second floor (C-type density): **Kalpana ~1.9 km, Hempsell ~2.0 km.** Metal-tier hosts never qualified while their `R_useful` was 980 m, well under the 5 km a 1 km spacing needs. With maraging steel it is 5.4 km — just past that line, so a large metal host can now stack a second level at a 1 km ceiling (and more at the shorter drawn ceilings), though nowhere near as many as a fiber-tier one.
 * Net effect across the dataset: the structural term alone costs roughly a third of all rotating capacity, and the levels earn most of it back. Total settled population moved 88.98 T → 92.25 T (+3.7%).
 
 #### The level roll
@@ -331,7 +336,7 @@ Who pays it:
 * **Artificially lit types only** — whichever `HABITAT_SUNLIT` marks false. A sunlit design pays
   nothing, because notes/distribution.md establishes that mirror *mass* never binds, so its light
   really is free. That is a large part of why anyone still builds windows this far out.
-* **Types with a floor.** The weightless pair (Millennial Sphere, Asteroid Caves) are charged
+* **Types with a floor.** The weightless types (Millennial Sphere, Asteroid Caves, Modular station) are charged
   nothing per m²: there is no landscape to illuminate, only the packed structure people are actually
   in, which scales with the population and so already sits inside the per-capita figure.
 
@@ -425,6 +430,141 @@ which is the sphere's full capacity only when mass, not heat, is the binding con
   * Main belt (~2.7 AU): solar only adds ~9 W/m² — crossover barely moves, ~220 m.
   * NEO (~1 AU): solar adds ~68 W/m², a real bite out of the ~376 W/m² budget — crossover shrinks to **~185 m**.
   * Inside ~0.43 AU: absorbed sunlight alone would already push equilibrium above room temperature with *zero* population inside, regardless of size — this is the "close to the sun" case the notes flag as needing a dedicated Saturn-ring-style radiator rather than relying on the shielding shell's own surface.
+
+### Power for the weightless types
+
+Millennial Spheres and Modular stations show what they run on. Both draw `P = N · 5 kW` and have no
+floor to light.
+
+* **Inside 5 AU: solar arrays** of `P / (S(d) · 0.3)`, stored on the design as `solarArrayAreaM2`.
+  For a sphere that's large. In the thermal regime, `N` scales with shell area, so the array is a
+  roughly fixed multiple of it: 4–6 times the sphere's own cross-section. The model draws it
+  to scale anyway.
+* **Past 5 AU: a fusion plant**, derived from `P` alone (`fusionPlant`), so nothing extra is stored.
+  * Reactor volume: heat `P / 0.4` at 1 MW/m³. That's a mature compact design, ~40× ITER's power
+    density.
+  * Radiators: `P · (1/0.4 − 1) / (2εσ · 950⁴)`, which is 83 kW/m² from two faces.
+  * Hot radiators keep it small: a 270 km sphere's 46 TW needs ~830 km² of fins, where the same power
+    from sunlight at 2.7 AU would need ~820,000 km² of array — a thousand times more.
+* An authored sphere with no `solarArrayAreaM2` reads as fusion. That suits the Virga spheres, whose
+  suns are fusion suns.
+
+### More hulls past the ceiling (2026-10-18)
+
+A hull can't grow past `R_useful = r_max/2`, so a host past the crossover diameter used to leave its
+surplus unused. Measured across the catalogue that was only ~0.9% of rotating habitats wasting over half
+their host, but they were the big ones: 18.7% of all rotating hosts' mass went unspent (44.5% for the
+Stanford torus), ~80% of it on metal-tier hosts.
+
+* **Now every rotating type builds more hulls instead** (`rotatingHullCount`): the rolled count (1, or
+  an O'Neill's 2/4/6/8) when a hull's share stays under the ceiling, otherwise
+  `ceil(budget / mass at the ceiling)` hulls with an equal share each. Every hull sits a little under the
+  ceiling and nothing is left over. O'Neills round up to whole pairs. There's no cap, so a 30 km
+  metal host can build hundreds of tori. The O'Neill's roll was never budget-driven, so it had the same
+  problem, just halved by the pair.
+* Residual waste is now ~0% (Kalpana/Hempsell 0.2%, their stacked-plan fallback). Total settled
+  population 12.14 T → 12.25 T (+0.9%). Rotating types gain 4–36%, the torus most.
+* The type draw never sees the hull count, so no habitat's type moved. Only the two golden rows on hosts
+  past the ceiling changed.
+* **Still open:** `crossoverFit` in proceduralHabitat.ts still marks a rotating type down on hosts past
+  its crossover "because the rest of the rock is wasted", which is no longer true. Removing it would
+  shift large hosts from tented/cave builds toward rotating clusters, a distribution change left for a
+  separate decision.
+* Display: the inspector draws a cluster as a grid of copies square to the sunlight (`hullCluster`),
+  at most 64 of them. The "Hulls"/"Cylinders" row gives the true count.
+
+### Power for the spun types (2026-10-18)
+
+The spun habitats draw `P = N · 5 kW` plus their lighting (`habitatPowerW`), and get the same 5 AU
+solar/fusion split. Inside it, `solarArrayAreaM2 = P / (S(d) · 0.3)` is stored on the design; where the
+panels go is derived from it (`powerMounting`), so the inspector and the model can't disagree.
+
+* **The hard limit on hull mounting.** Spinning doesn't help or hurt: a panel turned through the Sun
+  averages exactly what the hull's shadow intercepts. So panels on a hull can deliver at most
+  `S(d) · 0.3 · (cross-section to the Sun)`, and the test is `solarArrayAreaM2 ≤ cross-section`.
+* **Only three types may try**: Kalpana and Hempsell (side-on: `2R · L` per hull) and the Stanford torus
+  (ring edge-on: its bowl's band, `2R · 2r`). They use the hull whenever the panels fit at all. Measured
+  over the catalogue, the median need is ~1.3–1.7× the cross-section, so roughly a third of them fit.
+  The installed area is π times the sun-pointing area, since the band wraps right round.
+* **Everything else uses separate, stationary arrays.** The O'Neill, Bernal and Diskworld turn lit
+  habitat, windows or a mirror's light path to the Sun, and a terrarium's rock collects only a quarter of
+  what its panels would facing the Sun. Axis-to-Sun types get an annulus square to the Sun past
+  everything sunward of it, so it shades nothing. Axis-across-Sun types get a pair of wings on bearings
+  off the docking end.
+* **The Diskworld's annulus rings its rim** (2026-10-20), in the disk's own plane, on a bearing race
+  the disk turns inside. Nothing is sunward of a disk's rim, so it shades nothing there either. It stays
+  still rather than spinning with the disk because the panels need 2–10× the disk's own area, so the
+  ring is usually several rim radii across. A ring spun at the disk's rate holds itself together only
+  out to `√(r_max · R)`, at least √2 R, and 82% of a sample of 400 designs needed more than that.
+* **The dumbbell's hull option is a disk across its tethers**, square to the Sun along the spin axis,
+  used when `solarArrayAreaM2 ≤ π(R − 2r)²` (inside the spheres' inner faces). Otherwise it gets an
+  annulus like the other axis-to-Sun types.
+* The open-to-space megastructures (Bishop ring, McKendree cylinder) carry no `solarArrayAreaM2`: they
+  run on the fusion suns that light them.
+* **The rock-built types follow the same rules**: Asteroid caves, Tented craters and Tented asteroids
+  store `solarArrayAreaM2` (5 kW per resident, plus nothing for lighting, since caves have no floor to
+  bill and tents are sunlit). None of them mounts panels on the rock. The tented types' surface is
+  sunlit land, and hull mounting stays reserved for the three side-on spun hulls. They get stationary
+  wings on an axle out of the rock's underside, or a fusion plant there past 5 AU, as the terrarium does.
+
+### The cylinders' radiator ring (2026-10-20)
+
+The Kalpana and Hempsell radiator ring is sized from heat, as the Millennial Sphere's belt is
+(`radiatorBelt`). It used to be a fixed ring from 1.01 to 1.38 R whatever the population.
+
+* **Heat.** Everything the habitat draws ends up as heat: `designPowerW`, its residents' 5 kW each
+  plus its floor lighting. The light the sun mirror lets in is assumed to arrive at the level its lamps
+  would otherwise give.
+* **Hull first.** The hull's skin (`shieldedCoefficient · R²` per hull) sheds what it can at
+  `habitatRadiatingCapacityWPerM2(a)`. Only the rest goes to the ring, at `beltRadiatorFluxWPerM2(a)`
+  per m² of one face. The ring is edge-on to the Sun, radiates from both faces, and runs at 300 K.
+  `radiatorAreaM2` is stored only when there is an excess, and the ring isn't drawn otherwise.
+* **Few cylinders need one.** In a sample of 600 the hull shed everything on 96–97% of them. The
+  exceptions are deep, densely settled stacks of up to ~90 levels, which pack many floors of people
+  and lighting behind one hull. Those need up to ~12× the old fixed ring, out to ~3.4 R.
+* **Stationary**, on a bearing race round the waist, like the Diskworld's annulus. A ring that wide
+  can't be spun with the hull, and an edge-on ring gains nothing from turning. Its mass isn't charged,
+  as with the sphere's belt.
+
+### The stacking cylinders' sun mirror (2026-10-18)
+
+Kalpana and Hempsell cylinders are artificially lit (`HABITAT_SUNLIT: false`), because sunlight
+down the axis only reaches the innermost level. Every other level is lit by the sky under the deck above.
+
+* **Mirror cutoff.** A cylinder of up to `MIRROR_MAX_LEVELS` = 10 levels has a sun mirror at its lit
+  end. A deeper stack has none, since the mirror's share of the floor falls as 1/levels. The model drops
+  it, and a Kalpana's lit dome is plated over.
+* **Lighting credit.** A mirrored cylinder isn't billed lighting for the floor the mirror lights
+  (`mirrorLitAreaM2`). That floor is `2π · r_inner · L` per hull, with
+  `r_inner = R − (levels − 1) · ceiling`. On a single-level cylinder it is the whole floor, so the
+  lighting bill is zero. The credit is derived from the stored geometry, not stored, and it sizes the
+  arrays and the energy row alike (`designPowerW`).
+* **Hand-placed habitat.** Deimos Relay (single-level Kalpana) gets its array recomputed from 1.158 to
+  1.137 km², a 1.8% cut, which was its whole lighting share.
+
+### Worked algorithm: Modular station
+
+* For hosts that can't afford a Millennial Sphere of 50 m radius (see [types.md](types.md)), and
+  gated below on the old 10 m sphere's mass, so the habitat floor is unchanged.
+* A module is a cylinder `r = 4 m`, `L = 16 m`: skin `2πrL + 2πr² = 503 m²`, volume `πr²L = 804 m³`.
+* Mass per module:
+  `skin · (S + P·r / (g₀·r_max)) + volume · ρ_air`.
+  * The wall is a cylinder's: hoop stress `P·r/t` is twice a sphere's. At 4 m it's a few kg/m²
+    against the 10 t/m² shielding, so it barely registers; it's charged so the gate agrees with the
+    sizing.
+  * About **5.0×10⁶ kg** per module, nearly all shielding.
+* `modules = ⌊M_shielding / mass per module⌋`. The 10 m-sphere floor (1.26×10⁷ kg) buys 2; a host
+  just short of a 50 m sphere (3.2×10⁸ kg) buys ~62.
+* `N = modules · 804 / 150`: **150 m³ per resident**, a spacecraft's allowance (the ISS gives ~130).
+* Power `N · 5 kW`:
+  * Solar arrays of `P / (S(d) · 0.3)` inside 5 AU, fusion past it.
+  * Radiators of `P / (2εσ·300⁴ − 0.05·S(d))`, edge-on to the Sun like a sphere's radiator belt.
+  * Neither is charged against the budget: at the 5 kg/m² the industrial arrays assume, together
+    they come to under 0.01% of a module's shielding.
+* Per tonne of shielding, a station encloses about a tenth of a 50 m sphere's volume: a 4 m
+  cylinder holds 1.6 m³ per m² of skin against the sphere's 17. But it packs people 6.7× tighter,
+  so it houses about two-thirds as many per tonne. Hence a step at the hand-over: the last stations
+  hold ~330 people, the first spheres ~520.
 
 ### Worked algorithm: Solar Datacenter
 

@@ -28,7 +28,7 @@ describe('statistics asset', () => {
   it('partitions every resident across the families and the settlement bands too', () => {
     const family = statistics.byFamily.reduce((total, bucket) => total + bucket.population, 0);
     expect(family / statistics.totalPopulation).toBeCloseTo(1, 9);
-    // Settlement bands only hold the *inhabited* objects, so they sum to the population but not the count.
+    // Settlement buckets only hold the *inhabited* objects, so they sum to the population but not the count.
     const bands = statistics.bySettlementSize.reduce((total, bucket) => total + bucket.population, 0);
     expect(bands / statistics.totalPopulation).toBeCloseTo(1, 9);
     expect(statistics.bySettlementSize.reduce((total, bucket) => total + bucket.objects, 0)).toBe(
@@ -57,6 +57,65 @@ describe('statistics asset', () => {
     expect(synthetic, 'synthetic region bucket').toBeDefined();
     expect(megastructure!.objects).toBeLessThan(synthetic!.objects);
     expect(megastructure!.population).toBeGreaterThan(synthetic!.population);
+  });
+
+  /**
+   * The charts plot the estimated figures — catalogued plus uncatalogued — so those have to be
+   * partitions too, and of the headline: a chart that sums to something other than the population the
+   * page leads with is a chart that disagrees with the page.
+   */
+  it('partitions the estimated population across every breakdown, summing to the headline', () => {
+    const headline = statistics.completeness.estimatedPopulation;
+    for (const breakdown of [statistics.byRegion, statistics.byFamily, statistics.bySettlementSize, statistics.byType]) {
+      const sum = breakdown.reduce((total, bucket) => total + bucket.estimatedPopulation, 0);
+      expect(sum / headline).toBeCloseTo(1, 9);
+    }
+    const regionObjects = statistics.byRegion.reduce((total, bucket) => total + bucket.estimatedObjects, 0);
+    for (const breakdown of [statistics.byFamily, statistics.byType]) {
+      expect(breakdown.reduce((total, bucket) => total + bucket.estimatedObjects, 0) / regionObjects).toBeCloseTo(1, 9);
+    }
+    expect(
+      statistics.bySettlementSize.reduce((total, bucket) => total + bucket.estimatedObjects, 0) /
+        statistics.estimatedInhabitedObjects,
+    ).toBeCloseTo(1, 9);
+  });
+
+  it('never estimates fewer of anything than the catalogue holds', () => {
+    for (const breakdown of [statistics.byRegion, statistics.byFamily, statistics.bySettlementSize, statistics.byType]) {
+      for (const bucket of breakdown) {
+        expect(bucket.estimatedObjects, bucket.key).toBeGreaterThanOrEqual(bucket.objects * (1 - 1e-9));
+        expect(bucket.estimatedPopulation, bucket.key).toBeGreaterThanOrEqual(bucket.population * (1 - 1e-9));
+      }
+    }
+    expect(statistics.estimatedInhabitedObjects).toBeGreaterThan(statistics.inhabitedObjects);
+  });
+
+  /** Authored bodies are complete by construction: nothing is missing from them to estimate. */
+  it('adds nothing to the authored regions', () => {
+    for (const key of ['planetary', 'atmospheric', 'synthetic', 'megastructure']) {
+      const bucket = statistics.byRegion.find((candidate) => candidate.key === key)!;
+      expect(bucket.estimatedObjects, key).toBe(bucket.objects);
+      expect(bucket.estimatedPopulation / bucket.population, key).toBeCloseTo(1, 9);
+    }
+  });
+
+  /**
+   * The giants are split out of every breakdown, not just the regions — the same four worlds, the same
+   * residents, under the same key in each — and out of the settlement bands: Saturn is millions of
+   * bubbles, not one settlement of a trillion.
+   */
+  it('keeps the atmospheric giants apart in every breakdown', () => {
+    const region = statistics.byRegion.find((bucket) => bucket.key === 'atmospheric')!;
+    for (const breakdown of [statistics.byFamily, statistics.byType, statistics.bySettlementSize]) {
+      const bucket = breakdown.find((candidate) => candidate.key === 'atmospheric');
+      expect(bucket, 'atmospheric bucket').toBeDefined();
+      expect(bucket!.population / region.population).toBeCloseTo(1, 9);
+    }
+    const planetaryFamily = statistics.byFamily.find((bucket) => bucket.key === 'planetary')!;
+    expect(planetaryFamily.population).toBeLessThan(region.population);
+    // The giant with no residents is still one of the four worlds, but not an inhabited one.
+    expect(statistics.byFamily.find((bucket) => bucket.key === 'atmospheric')!.objects).toBe(4);
+    expect(statistics.bySettlementSize.find((bucket) => bucket.key === 'atmospheric')!.objects).toBe(3);
   });
 
   /** Each region is also a completeness row, and the two have to agree about how many objects it holds. */

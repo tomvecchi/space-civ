@@ -90,6 +90,15 @@ describe('carveMine', () => {
     expect(index.count / 3).toBeGreaterThan(60_000);
   });
 
+  it('digs a rubble pile in smooth bowls instead, to the same volume', () => {
+    const whole = volume(carveMine(host(), [], 0).geometry);
+    for (const fraction of [0.1, 0.4, 0.7]) {
+      const { geometry, pits } = carveMine(host(), pitLayout(3, fraction), fraction, 'bowl');
+      expect(pits.every((pit) => pit.profile === 'bowl')).toBe(true);
+      expect(1 - volume(geometry) / whole).toBeCloseTo(fraction, 2);
+    }
+  });
+
   it('has more pits the further through the rock it is', () => {
     expect(pitLayout(1, 0.9).length).toBeGreaterThan(pitLayout(1, 0.1).length);
   });
@@ -150,6 +159,17 @@ describe('buildMiningComplex', () => {
     }
     // Most of the rock is pit by now: some of the plant is well down inside one.
     expect(deepest).toBeLessThan(0.8);
+  });
+
+  it('roofs a rubble pile’s workings with tents, and leaves a solid body’s pits open', () => {
+    const glass = (model: ReturnType<typeof buildMiningComplex>) =>
+      meshes(model.object).filter((mesh) => (mesh.material as THREE.Material).transparent).reduce((sum, mesh) => sum + (mesh.geometry.getAttribute('position')?.count ?? 0), 0);
+    const enclosed = buildMiningComplex(design(0.4), HOST_RADIUS_KM, 'S', 1, 'enclosed');
+    enclosed.setHostShape!(new THREE.IcosahedronGeometry(1, 7));
+    expect(glass(enclosed)).toBeGreaterThan(0);
+    const openCut = buildMiningComplex(design(0.4), HOST_RADIUS_KM, 'S', 1, 'openCut');
+    openCut.setHostShape!(new THREE.IcosahedronGeometry(1, 7));
+    expect(glass(openCut)).toBe(0);
   });
 
   it('re-cuts its pits and refits its plant to the host shape when handed one', () => {

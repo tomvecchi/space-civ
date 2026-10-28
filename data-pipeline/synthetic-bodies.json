@@ -24,7 +24,8 @@
         "spinRateRpm": 0.5460661530065749,
         "densityPerKm2": 22104.853207207685,
         "shieldingMassKg": 283304657494.972,
-        "structuralMassKg": 11327600565.288097
+        "structuralMassKg": 11327600565.288097,
+        "solarArrayAreaM2": 3061490.3869912187
       }
     }
   },
@@ -61,7 +62,8 @@
         "ceilingHeightM": 400,
         "densityPerKm2": 19588.300688233274,
         "shieldingMassKg": 36128315516.282616,
-        "structuralMassKg": 239897702.141031
+        "structuralMassKg": 239897702.141031,
+        "solarArrayAreaM2": 1137248.6897981463
       }
     }
   },
@@ -146,7 +148,8 @@
               "spinRateRpm": 0.3574842115151382,
               "densityPerKm2": 3760.2402140144463,
               "shieldingMassKg": 1542436468583.7363,
-              "structuralMassKg": 150786903744.19214
+              "structuralMassKg": 150786903744.19214,
+              "solarArrayAreaM2": 2835400.588496801
             }
           }
         },
@@ -170,7 +173,8 @@
               "spinRateRpm": 0.22293057344511244,
               "densityPerKm2": 1296.4717454392526,
               "shieldingMassKg": 203575203952618.6,
-              "structuralMassKg": 67422443071790.88
+              "structuralMassKg": 67422443071790.88,
+              "solarArrayAreaM2": 258565640.66656
             }
           }
         },
@@ -193,7 +197,8 @@
               "spinRateRpm": 0.5055590202589605,
               "densityPerKm2": 3938.66581894749,
               "shieldingMassKg": 1539380400258.9985,
-              "structuralMassKg": 77843727432.18584
+              "structuralMassKg": 77843727432.18584,
+              "solarArrayAreaM2": 4571197.199443166
             }
           }
         }
@@ -229,7 +234,8 @@
               "spinRateRpm": 0.4229810233044031,
               "densityPerKm2": 4612.844814636977,
               "shieldingMassKg": 786957381930.4778,
-              "structuralMassKg": 53667739379.13388
+              "structuralMassKg": 53667739379.13388,
+              "solarArrayAreaM2": 4120160.847485497
             }
           }
         },
@@ -253,7 +259,8 @@
               "spinRateRpm": 0.27303307650328745,
               "densityPerKm2": 1410.0684130004975,
               "shieldingMassKg": 90477868423386.05,
-              "structuralMassKg": 18452260257403.09
+              "structuralMassKg": 18452260257403.09,
+              "solarArrayAreaM2": 290180340.0689736
             }
           }
         },
@@ -276,7 +283,8 @@
               "spinRateRpm": 0.5981854997835372,
               "densityPerKm2": 4846.383916888983,
               "shieldingMassKg": 785398163397.4482,
-              "structuralMassKg": 28046737926.237774
+              "structuralMassKg": 28046737926.237774,
+              "solarArrayAreaM2": 6662621.296351883
             }
           }
         }
@@ -312,7 +320,8 @@
               "spinRateRpm": 0.3343958601676687,
               "densityPerKm2": 3480.5804765301805,
               "shieldingMassKg": 2014610897742.023,
-              "structuralMassKg": 227805935264.37796
+              "structuralMassKg": 227805935264.37796,
+              "solarArrayAreaM2": 3427949.451694796
             }
           }
         },
@@ -336,7 +345,8 @@
               "spinRateRpm": 0.1854894492519101,
               "densityPerKm2": 1220.9136930749182,
               "shieldingMassKg": 424743326765340.06,
-              "structuralMassKg": 228351226213770.62
+              "structuralMassKg": 228351226213770.62,
+              "solarArrayAreaM2": 508035905.6132614
             }
           }
         },
@@ -359,7 +369,8 @@
               "spinRateRpm": 0.4729071606505341,
               "densityPerKm2": 3640.9285034384206,
               "shieldingMassKg": 2010619298297.4675,
-              "structuralMassKg": 116869026198.26257
+              "structuralMassKg": 116869026198.26257,
+              "solarArrayAreaM2": 5519209.349492385
             }
           }
         }
@@ -401,7 +412,8 @@
               "spinRateRpm": 0.3343958601676687,
               "densityPerKm2": 3480.5804765301805,
               "shieldingMassKg": 2014610897742.023,
-              "structuralMassKg": 227805935264.37796
+              "structuralMassKg": 227805935264.37796,
+              "solarArrayAreaM2": 3427949.451694796
             }
           }
         },
@@ -425,7 +437,8 @@
               "spinRateRpm": 0.1854894492519101,
               "densityPerKm2": 1220.9136930749182,
               "shieldingMassKg": 424743326765340.06,
-              "structuralMassKg": 228351226213770.62
+              "structuralMassKg": 228351226213770.62,
+              "solarArrayAreaM2": 508035905.6132614
             }
           }
         },
@@ -448,7 +461,8 @@
               "spinRateRpm": 0.4729071606505341,
               "densityPerKm2": 3640.9285034384206,
               "shieldingMassKg": 2010619298297.4675,
-              "structuralMassKg": 116869026198.26257
+              "structuralMassKg": 116869026198.26257,
+              "solarArrayAreaM2": 5519209.349492385
             }
           }
         }
@@ -490,7 +504,8 @@
               "spinRateRpm": 0.27303307650328745,
               "densityPerKm2": 2793.413001987411,
               "shieldingMassKg": 4532874519919.552,
-              "structuralMassKg": 807966784834.1224
+              "structuralMassKg": 807966784834.1224,
+              "solarArrayAreaM2": 6190138.950801777
             }
           }
         },
@@ -514,7 +529,8 @@
               "spinRateRpm": 0.1495463749458843,
               "densityPerKm2": 1156.5140470240895,
               "shieldingMassKg": 1005309649148733.9,
-              "structuralMassKg": 1061514116924040.1
+              "structuralMassKg": 1061514116924040.1,
+              "solarArrayAreaM2": 1139026010.2032666
             }
           }
         },
@@ -537,7 +553,8 @@
               "spinRateRpm": 0.38612707976739996,
               "densityPerKm2": 2909.3416078202345,
               "shieldingMassKg": 4523893421169.302,
-              "structuralMassKg": 403756463897.105
+              "structuralMassKg": 403756463897.105,
+              "solarArrayAreaM2": 9922976.27433911
             }
           }
         }
@@ -579,7 +596,8 @@
               "spinRateRpm": 0.27303307650328745,
               "densityPerKm2": 2793.413001987411,
               "shieldingMassKg": 4532874519919.552,
-              "structuralMassKg": 807966784834.1224
+              "structuralMassKg": 807966784834.1224,
+              "solarArrayAreaM2": 6190138.950801777
             }
           }
         },
@@ -603,7 +621,8 @@
               "spinRateRpm": 0.1495463749458843,
               "densityPerKm2": 1156.5140470240895,
               "shieldingMassKg": 1005309649148733.9,
-              "structuralMassKg": 1061514116924040.1
+              "structuralMassKg": 1061514116924040.1,
+              "solarArrayAreaM2": 1139026010.2032666
             }
           }
         },
@@ -626,7 +645,8 @@
               "spinRateRpm": 0.38612707976739996,
               "densityPerKm2": 2909.3416078202345,
               "shieldingMassKg": 4523893421169.302,
-              "structuralMassKg": 403756463897.105
+              "structuralMassKg": 403756463897.105,
+              "solarArrayAreaM2": 9922976.27433911
             }
           }
         }
@@ -668,7 +688,8 @@
               "spinRateRpm": 1.4099367443480106,
               "densityPerKm2": 25800.206660564323,
               "shieldingMassKg": 6374354793.636869,
-              "structuralMassKg": 37149378.23297906
+              "structuralMassKg": 37149378.23297906,
+              "solarArrayAreaM2": 221075.4001397575
             }
           }
         },
@@ -691,7 +712,8 @@
               "spinRateRpm": 1.8916286426021365,
               "densityPerKm2": 25269.041820515966,
               "shieldingMassKg": 7853981633.974483,
-              "structuralMassKg": 27348366.75077999
+              "structuralMassKg": 27348366.75077999,
+              "solarArrayAreaM2": 411436.65238266066
             }
           }
         }
@@ -732,7 +754,8 @@
               "spinRateRpm": 1.4099367443480106,
               "densityPerKm2": 25800.206660564323,
               "shieldingMassKg": 6374354793.636869,
-              "structuralMassKg": 37149378.23297906
+              "structuralMassKg": 37149378.23297906,
+              "solarArrayAreaM2": 221075.4001397575
             }
           }
         },
@@ -755,7 +778,8 @@
               "spinRateRpm": 1.8916286426021365,
               "densityPerKm2": 25269.041820515966,
               "shieldingMassKg": 7853981633.974483,
-              "structuralMassKg": 27348366.75077999
+              "structuralMassKg": 27348366.75077999,
+              "solarArrayAreaM2": 411436.65238266066
             }
           }
         }
@@ -858,7 +882,8 @@
               "spinRateRpm": 0.38612707976739996,
               "densityPerKm2": 4122.513398205467,
               "shieldingMassKg": 1133218629979.888,
-              "structuralMassKg": 93833909888.62709
+              "structuralMassKg": 93833909888.62709,
+              "solarArrayAreaM2": 5302368.349652464
             }
           }
         },
@@ -881,7 +906,8 @@
               "spinRateRpm": 0.5460661530065749,
               "densityPerKm2": 4324.356824425265,
               "shieldingMassKg": 1130973355292.3254,
-              "structuralMassKg": 48741355381.098755
+              "structuralMassKg": 48741355381.098755,
+              "solarArrayAreaM2": 8560740.421387568
             }
           }
         },
@@ -946,7 +972,8 @@
               "spinRateRpm": 0.38612707976739996,
               "densityPerKm2": 4122.513398205467,
               "shieldingMassKg": 1133218629979.888,
-              "structuralMassKg": 93833909888.62709
+              "structuralMassKg": 93833909888.62709,
+              "solarArrayAreaM2": 5302368.349652464
             }
           }
         },
@@ -969,7 +996,8 @@
               "spinRateRpm": 0.5460661530065749,
               "densityPerKm2": 4324.356824425265,
               "shieldingMassKg": 1130973355292.3254,
-              "structuralMassKg": 48741355381.098755
+              "structuralMassKg": 48741355381.098755,
+              "solarArrayAreaM2": 8560740.421387568
             }
           }
         },

@@ -106,7 +106,8 @@ const DIAMETER_EDGES_KM = [0, EXTRAPOLATION_FLOOR_KM, 0.2, 0.5, 1, 2, 5, 10, 30,
  * three populations inside it are settled three different ways:
  *  - **Planets and major moons** carry hand-authored populations (src/data/settledWorlds.ts), the
  *    only numbers in the model that aren't derived. They have no habitat *type*, so they get their
- *    own family and type row rather than being forced into one.
+ *    own family and type row rather than being forced into one. The four giants are taken out of all
+ *    of it into ATMOSPHERIC below.
  *  - **Minor moons** are captured asteroids and take ordinary habitat rolls, so they land in the
  *    real families and types alongside the minor planets.
  */
@@ -148,15 +149,35 @@ const MEGASTRUCTURE = {
 
 /**
  * The gas and ice giants, split out of PLANETARY — see ATMOSPHERIC_WORLD_IDS for why they are their
- * own category rather than part of "Planets & moons".
+ * own category rather than part of "Planets & moons". Split out of *every* breakdown, not just the
+ * regions: their own family and type rows, and their own urbanisation bucket rather than a settlement
+ * band, since a giant's residents live in millions of separate bubble habitats, not one settlement.
  */
 const ATMOSPHERIC = {
   regionKey: 'atmospheric',
   regionLabel: 'Atmospheric habitats',
+  familyKey: 'atmospheric',
+  familyLabel: 'Atmospheric (floating bubble habitats)',
+  typeKey: 'atmospheric',
+  typeLabel: 'Atmospheric bubble habitats',
+  settlementKey: 'atmospheric',
+  settlementLabel: 'Atmospheric habitats (millions of bubbles)',
 } as const;
 
 function emptyBucket(key: string, label: string): StatisticsBucket {
-  return { key, label, objects: 0, population: 0 };
+  return { key, label, objects: 0, population: 0, estimatedObjects: 0, estimatedPopulation: 0 };
+}
+
+type TypeBucket = StatisticsBucket & { familyKey: string };
+
+/** Debiasing weights for one dynamical class, per diameter band — see the debias pass in main(). */
+interface BandWeights {
+  /** How many true bodies each catalogued one stands for. */
+  each: number[];
+  /** How many true bodies each of the Scattered Disk's catalogued ones stands for, in a band this class has no example of. */
+  borrowed: number[];
+  /** Uncatalogued bodies taken to hold nobody — the whole uncatalogued count where population isn't debiased. */
+  empty: number[];
 }
 
 function main(): void {
@@ -176,9 +197,70 @@ function main(): void {
     MINOR_PLANET_CATEGORY_ORDER.map((key) => [key, emptyBucket(key, MINOR_PLANET_CATEGORY_LABEL[key])]),
   );
   const byFamily = new Map(FAMILY_GROUPS.map((group) => [group.key, emptyBucket(group.key, group.label)]));
+  byFamily.set(PLANETARY.familyKey, emptyBucket(PLANETARY.familyKey, PLANETARY.familyLabel));
+  byFamily.set(ATMOSPHERIC.familyKey, emptyBucket(ATMOSPHERIC.familyKey, ATMOSPHERIC.familyLabel));
   const bySettlementSize = new Map(SETTLEMENT_BANDS.map((band) => [band.key, emptyBucket(band.key, band.label)]));
-  const byType = new Map<HabitatType, StatisticsBucket & { familyKey: string }>();
+  bySettlementSize.set(ATMOSPHERIC.settlementKey, emptyBucket(ATMOSPHERIC.settlementKey, ATMOSPHERIC.settlementLabel));
+  const byType = new Map<string, TypeBucket>();
+  const planetaryRegion = emptyBucket(PLANETARY.regionKey, PLANETARY.regionLabel);
+  const syntheticRegion = emptyBucket(SYNTHETIC.regionKey, SYNTHETIC.regionLabel);
+  const megastructureRegion = emptyBucket(MEGASTRUCTURE.regionKey, MEGASTRUCTURE.regionLabel);
+  const atmosphericRegion = emptyBucket(ATMOSPHERIC.regionKey, ATMOSPHERIC.regionLabel);
 
+  function typeBucket(key: string, label: string, familyKey: string): TypeBucket {
+    let bucket = byType.get(key);
+    if (!bucket) {
+      bucket = { ...emptyBucket(key, label), familyKey };
+      byType.set(key, bucket);
+    }
+    return bucket;
+  }
+  const habitatTypeBucket = (type: HabitatType) => typeBucket(type, HABITAT_LABEL[type], familyOf(type));
+
+  let totalPopulation = 0;
+  let inhabitedObjects = 0;
+  let estimatedInhabitedObjects = 0;
+  const inhabitedPopulations: number[] = [];
+  /** Every inhabited population with how many true bodies it stands for — for the estimated median. */
+  const weightedPopulations: { population: number; weight: number }[] = [];
+  let largest = { name: '', typeLabel: '', population: 0, diameterKm: 0 };
+
+  function add(bucket: StatisticsBucket, population: number, catalogued: number, estimated: number): void {
+    bucket.objects += catalogued;
+    bucket.population += catalogued * population;
+    bucket.estimatedObjects += estimated;
+    bucket.estimatedPopulation += estimated * population;
+  }
+
+  /**
+   * Counts a body into every breakdown it belongs in: `catalogued` times into the catalogued figures
+   * (1 for a real catalogued body, 0 when adding the debiased estimate for one afterwards) and
+   * `estimated` times into the estimated ones (the true bodies it stands for). Every chart goes
+   * through here, which is what keeps them all partitions of the same totals.
+   */
+  function tally(
+    region: StatisticsBucket,
+    familyKey: string,
+    type: StatisticsBucket,
+    population: number,
+    catalogued: number,
+    estimated: number,
+    settlementKey = SETTLEMENT_BANDS.filter((band) => population >= band.min).at(-1)!.key,
+  ): void {
+    add(region, population, catalogued, estimated);
+    add(byFamily.get(familyKey)!, population, catalogued, estimated);
+    add(type, population, catalogued, estimated);
+    totalPopulation += catalogued * population;
+    if (population <= 0) return;
+    add(bySettlementSize.get(settlementKey)!, population, catalogued, estimated);
+    inhabitedObjects += catalogued;
+    estimatedInhabitedObjects += estimated;
+    if (catalogued > 0) inhabitedPopulations.push(population);
+    if (estimated > 0) weightedPopulations.push({ population, weight: estimated });
+  }
+
+  // Each catalogued minor planet, kept so the debias pass can count it again at its weight.
+  const records: { category: MinorPlanetCategory; band: number; type: HabitatType; population: number }[] = [];
   // Catalogued count and residents per diameter band, per region — the basis for debiasing.
   const banded = new Map<MinorPlanetCategory, { objects: number[]; population: number[] }>(
     MINOR_PLANET_CATEGORY_ORDER.map((key) => [
@@ -186,11 +268,6 @@ function main(): void {
       { objects: new Array(DIAMETER_EDGES_KM.length - 1).fill(0), population: new Array(DIAMETER_EDGES_KM.length - 1).fill(0) },
     ]),
   );
-
-  let totalPopulation = 0;
-  let inhabitedObjects = 0;
-  const inhabitedPopulations: number[] = [];
-  let largest = { name: '', typeLabel: '', population: 0, diameterKm: 0 };
 
   for (let index = 0; index < objectCount; index++) {
     const offset = index * MINOR_PLANET_STRIDE_FLOATS;
@@ -207,44 +284,19 @@ function main(): void {
     const habitat = generateHabitat(name, spectralType, diameterKm, a, e, iDeg, category);
     const population = habitat.design.population ?? 0;
 
-    totalPopulation += population;
-    const region = byRegion.get(category)!;
-    region.objects++;
-    region.population += population;
+    tally(byRegion.get(category)!, familyOf(habitat.type), habitatTypeBucket(habitat.type), population, 1, 0);
 
-    const familyKey = FAMILY_GROUPS.find((group) => group.holds(habitat.type))!.key;
-    const family = byFamily.get(familyKey)!;
-    family.objects++;
-    family.population += population;
-
-    let type = byType.get(habitat.type);
-    if (!type) {
-      type = { ...emptyBucket(habitat.type, HABITAT_LABEL[habitat.type]), familyKey };
-      byType.set(habitat.type, type);
-    }
-    type.objects++;
-    type.population += population;
-
-    const band = banded.get(category)!;
-    const bandIndex = DIAMETER_EDGES_KM.findIndex(
+    const band = DIAMETER_EDGES_KM.findIndex(
       (edge, i) => i < DIAMETER_EDGES_KM.length - 1 && diameterKm >= edge && diameterKm < DIAMETER_EDGES_KM[i + 1],
     );
-    if (bandIndex >= 0) {
-      band.objects[bandIndex]++;
-      band.population[bandIndex] += population;
+    records.push({ category, band, type: habitat.type, population });
+    if (band >= 0) {
+      banded.get(category)!.objects[band]++;
+      banded.get(category)!.population[band] += population;
     }
 
-    if (population > 0) {
-      inhabitedObjects++;
-      inhabitedPopulations.push(population);
-      // Bands are ascending, so the last one whose floor this clears is the right bucket.
-      const band = SETTLEMENT_BANDS.filter((candidate) => population >= candidate.min).at(-1)!;
-      const bucket = bySettlementSize.get(band.key)!;
-      bucket.objects++;
-      bucket.population += population;
-      if (population > largest.population) {
-        largest = { name, typeLabel: HABITAT_LABEL[habitat.type], population, diameterKm };
-      }
+    if (population > largest.population) {
+      largest = { name, typeLabel: HABITAT_LABEL[habitat.type], population, diameterKm };
     }
   }
 
@@ -254,86 +306,41 @@ function main(): void {
   const minorMoons: MinorMoonRecord[] = JSON.parse(readFileSync('public/data/minor-moons.json', 'utf8'));
   const planetElementsById = new Map(planets.filter((body) => !body.parentId).map((body) => [body.id, body.elements]));
 
-  const planetaryRegion = emptyBucket(PLANETARY.regionKey, PLANETARY.regionLabel);
-  const planetaryFamily = emptyBucket(PLANETARY.familyKey, PLANETARY.familyLabel);
-  const planetaryType = { ...emptyBucket(PLANETARY.typeKey, PLANETARY.typeLabel), familyKey: PLANETARY.familyKey };
-  const syntheticRegion = emptyBucket(SYNTHETIC.regionKey, SYNTHETIC.regionLabel);
-  const megastructureRegion = emptyBucket(MEGASTRUCTURE.regionKey, MEGASTRUCTURE.regionLabel);
-  const atmosphericRegion = emptyBucket(ATMOSPHERIC.regionKey, ATMOSPHERIC.regionLabel);
-
-  /** Adds one body to every total it belongs in. */
-  function addBody(population: number, region: StatisticsBucket, family: StatisticsBucket, type: StatisticsBucket): void {
-    region.objects++;
-    region.population += population;
-    family.objects++;
-    family.population += population;
-    type.objects++;
-    type.population += population;
-    totalPopulation += population;
-    if (population <= 0) return;
-    inhabitedObjects++;
-    inhabitedPopulations.push(population);
-    const band = SETTLEMENT_BANDS.filter((candidate) => population >= candidate.min).at(-1)!;
-    const bucket = bySettlementSize.get(band.key)!;
-    bucket.objects++;
-    bucket.population += population;
-  }
-
-  /**
-   * Adds one planet/major-moon body. Everything but the four giants goes to the planetary region; they
-   * go to their own (see ATMOSPHERIC_WORLD_IDS). Family and type rows are unaffected — an atmospheric
-   * world is still a hand-placed world, so it belongs in the same `planetary` family and type rows.
-   */
-  function addPlanetaryBody(
-    atmospheric: boolean,
-    population: number,
-    family: StatisticsBucket,
-    type: StatisticsBucket,
-  ): void {
-    addBody(population, atmospheric ? atmosphericRegion : planetaryRegion, family, type);
-  }
-
-  // Hand-authored worlds. Deliberately excluded from `largestHabitat`: Saturn's trillion residents
-  // are millions of separate bubble habitats, not one structure, so it would answer a different
-  // question than the row is asking.
+  // Hand-authored worlds: complete by construction, so each is its own one true body. Deliberately
+  // excluded from `largestHabitat`: Saturn's trillion residents are millions of separate bubble
+  // habitats, not one structure, so it would answer a different question than the row is asking.
+  // The four giants go to their own region, family, type and settlement bucket throughout (see
+  // ATMOSPHERIC_WORLD_IDS) — they are settled nothing like the rocky worlds.
+  const planetaryType = typeBucket(PLANETARY.typeKey, PLANETARY.typeLabel, PLANETARY.familyKey);
+  const atmosphericType = typeBucket(ATMOSPHERIC.typeKey, ATMOSPHERIC.typeLabel, ATMOSPHERIC.familyKey);
   for (const body of [...planets, ...majorMoons]) {
-    addPlanetaryBody(
-      ATMOSPHERIC_WORLD_IDS.has(body.id),
-      SETTLED_WORLDS[body.id]?.population ?? 0,
-      planetaryFamily,
-      planetaryType,
-    );
+    const population = SETTLED_WORLDS[body.id]?.population ?? 0;
+    if (ATMOSPHERIC_WORLD_IDS.has(body.id)) {
+      tally(atmosphericRegion, ATMOSPHERIC.familyKey, atmosphericType, population, 1, 1, ATMOSPHERIC.settlementKey);
+    } else {
+      tally(planetaryRegion, PLANETARY.familyKey, planetaryType, population, 1, 1);
+    }
   }
 
-  // Minor moons take real habitat rolls, so they land in the real families and types.
+  // Minor moons take real habitat rolls, so they land in the real families and types. Never
+  // atmospheric: a minor moon is a captured asteroid with a rolled habitat, and it being a *giant's*
+  // satellite says nothing about how the moon itself is settled. Not debiased either (see the
+  // completeness row below), so each counts once.
   for (const moon of minorMoons) {
     const parent = planetElementsById.get(moon.parentId);
     if (!parent) continue;
     const habitat = minorMoonHabitat(moon.name, moon.radiusKm, parent);
     const population = habitat.design.population ?? 0;
-    const familyKey = FAMILY_GROUPS.find((group) => group.holds(habitat.type))!.key;
-    let type = byType.get(habitat.type);
-    if (!type) {
-      type = { ...emptyBucket(habitat.type, HABITAT_LABEL[habitat.type]), familyKey };
-      byType.set(habitat.type, type);
-    }
-    // Never atmospheric: a minor moon is a captured asteroid with a rolled habitat, and it being a
-    // *giant's* satellite says nothing about how the moon itself is settled.
-    addPlanetaryBody(false, population, byFamily.get(familyKey)!, type);
+    tally(planetaryRegion, familyOf(habitat.type), habitatTypeBucket(habitat.type), population, 1, 1);
     if (population > largest.population) {
       largest = { name: moon.name, typeLabel: HABITAT_LABEL[habitat.type], population, diameterKm: moon.radiusKm * 2 };
     }
   }
 
-  // The four giants have moved to their own region, so they come out of this count — the completeness
-  // table reports per region, and double-counting them would inflate the grand total.
-  const atmosphericObjects = planets.filter((body) => ATMOSPHERIC_WORLD_IDS.has(body.id)).length;
-  const planetaryObjects = planets.length + majorMoons.length + minorMoons.length - atmosphericObjects;
-
   // --- synthetic (user-defined, non-catalog) bodies --------------------------
   // Authored directly (see data-pipeline/build-synthetic-bodies.ts), not rolled — but they carry a
   // real HabitatType, so (unlike planets/major moons) they land in the real family/type buckets,
-  // same treatment as minor moons above.
+  // same treatment as minor moons above. Complete by construction, so each counts once.
   // Expanded from the same parametric source the client expands, through the same function, so the
   // census counts exactly the bodies the map draws rather than a second interpretation of them.
   const syntheticSources: SyntheticBodySource[] = JSON.parse(readFileSync('public/data/synthetic-bodies.json', 'utf8'));
@@ -345,78 +352,67 @@ function main(): void {
     // A megastructure is still a synthetic body, but it is reported as its own region: one of them
     // outweighs the entire Lagrange fleet. Same predicate the generator's gate uses.
     const region = habitat !== undefined && SYNTHETIC_ONLY_TYPES.has(habitat.type) ? megastructureRegion : syntheticRegion;
-    region.objects++;
-    if (!habitat) continue;
-    const population = habitat.design.population ?? 0;
-    region.population += population;
-    totalPopulation += population;
-
-    const familyKey = FAMILY_GROUPS.find((group) => group.holds(habitat.type))!.key;
-    const family = byFamily.get(familyKey)!;
-    family.objects++;
-    family.population += population;
-
-    let type = byType.get(habitat.type);
-    if (!type) {
-      type = { ...emptyBucket(habitat.type, HABITAT_LABEL[habitat.type]), familyKey };
-      byType.set(habitat.type, type);
+    if (!habitat) {
+      add(region, 0, 1, 1);
+      continue;
     }
-    type.objects++;
-    type.population += population;
-
-    if (population > 0) {
-      inhabitedObjects++;
-      inhabitedPopulations.push(population);
-      const band = SETTLEMENT_BANDS.filter((candidate) => population >= candidate.min).at(-1)!;
-      const bucket = bySettlementSize.get(band.key)!;
-      bucket.objects++;
-      bucket.population += population;
-      if (population > largest.population) {
-        const diameterKm = 2 * (body.physical.radiusKm ?? Math.max(...(body.physical.dimensionsKm ?? [0])));
-        largest = { name: body.name, typeLabel: HABITAT_LABEL[habitat.type], population, diameterKm };
-      }
+    const population = habitat.design.population ?? 0;
+    tally(region, familyOf(habitat.type), habitatTypeBucket(habitat.type), population, 1, 1);
+    if (population > largest.population) {
+      const diameterKm = 2 * (body.physical.radiusKm ?? Math.max(...(body.physical.dimensionsKm ?? [0])));
+      largest = { name: body.name, typeLabel: HABITAT_LABEL[habitat.type], population, diameterKm };
     }
   }
 
   // --- debias ---------------------------------------------------------------
   const completenessBuckets: CompletenessBucket[] = [];
   let estimatedObjects = 0;
-  let estimatedPopulation = 0;
+  const weights = new Map<MinorPlanetCategory, BandWeights>();
   for (const key of MINOR_PLANET_CATEGORY_ORDER) {
     const model = COMPLETENESS[key];
     const band = banded.get(key)!;
-    // The catalogue's own per-band mean, applied to however many bodies that band really holds.
     // A band with no catalogued example borrows the Scattered Disk's — the same icy population,
     // and the only class sampled across the whole size range out there.
     const donor = banded.get('sdo')!;
     const cumulativeAbove = (diameterKm: number) =>
       diameterKm >= model.anchorKm ? null : model.anchorCount * (model.anchorKm / diameterKm) ** model.slope;
+    const bandCount = band.objects.length;
+    const weight: BandWeights = {
+      each: new Array(bandCount).fill(1),
+      borrowed: new Array(bandCount).fill(0),
+      empty: new Array(bandCount).fill(0),
+    };
+    weights.set(key, weight);
 
     let catalogued = 0;
     let trueObjects = 0;
-    let truePopulation = 0;
-    for (let i = 0; i < band.objects.length; i++) {
+    for (let i = 0; i < bandCount; i++) {
       // The sub-100 m band sits outside this analysis entirely: the power law diverges at zero, and
-      // a body that small holds nobody. Excluding it from both sides keeps the ratio a like-for-like
+      // a body that small holds nobody. Excluding it from the count keeps the ratio a like-for-like
       // "how many bodies over 100 m have we found", rather than crediting the catalogue for the
-      // small NEOs it happens to have swept up close to Earth.
+      // small NEOs it happens to have swept up close to Earth. Its catalogued bodies still count once.
       if (DIAMETER_EDGES_KM[i] < EXTRAPOLATION_FLOOR_KM) continue;
       catalogued += band.objects[i];
       const low = cumulativeAbove(DIAMETER_EDGES_KM[i]);
-      // Below the anchor, rebuild the band from the power law; at or above it, trust the catalogue.
-      const objects = low === null ? band.objects[i] : low - (cumulativeAbove(DIAMETER_EDGES_KM[i + 1]) ?? 0);
-      const perObject = band.objects[i]
-        ? band.population[i] / band.objects[i]
-        : donor.objects[i]
-          ? donor.population[i] / donor.objects[i]
-          : 0;
+      // At or above the anchor, trust the catalogue: every body counts once.
+      if (low === null) {
+        trueObjects += band.objects[i];
+        continue;
+      }
+      // Below it, rebuild the band from the power law. Each uncatalogued body is taken to look like
+      // the catalogued ones of its class and size — the same mix of types and settlement sizes —
+      // so the catalogued ones simply stand for more bodies each. Where population isn't debiased,
+      // the catalogue is taken as the answer and the rest are counted as bare rock.
+      const objects = low - (cumulativeAbove(DIAMETER_EDGES_KM[i + 1]) ?? 0);
       trueObjects += objects;
-      truePopulation += objects * perObject;
+      if (!model.debiasPopulation) weight.empty[i] = Math.max(0, objects - band.objects[i]);
+      else if (band.objects[i] > 0) weight.each[i] = objects / band.objects[i];
+      else if (donor.objects[i] > 0) {
+        weight.each[i] = 0;
+        weight.borrowed[i] = objects / donor.objects[i];
+      } else weight.empty[i] = objects;
     }
     estimatedObjects += trueObjects;
-    estimatedPopulation += model.debiasPopulation
-      ? truePopulation
-      : byRegion.get(key)!.population;
     completenessBuckets.push({
       key,
       label: MINOR_PLANET_CATEGORY_LABEL[key],
@@ -427,72 +423,79 @@ function main(): void {
     });
   }
 
+  // Count every catalogued minor planet again at its weight, plus the Scattered Disk bodies lent to
+  // classes with no example of their own, plus the uncatalogued bodies that hold nobody.
+  const undevelopedType = habitatTypeBucket('undeveloped');
+  for (const record of records) {
+    if (record.band < 0) continue;
+    const family = familyOf(record.type);
+    const type = habitatTypeBucket(record.type);
+    tally(byRegion.get(record.category)!, family, type, record.population, 0, weights.get(record.category)!.each[record.band]);
+    if (record.category !== 'sdo') continue;
+    for (const key of MINOR_PLANET_CATEGORY_ORDER) {
+      const borrowed = weights.get(key)!.borrowed[record.band];
+      if (borrowed > 0) tally(byRegion.get(key)!, family, type, record.population, 0, borrowed);
+    }
+  }
+  for (const key of MINOR_PLANET_CATEGORY_ORDER) {
+    const empty = weights.get(key)!.empty.reduce((total, count) => total + count, 0);
+    if (empty > 0) tally(byRegion.get(key)!, familyOf('undeveloped'), undevelopedType, 0, 0, empty);
+  }
+  // A body out of every band (a missing diameter) has no weight to take, so it counts once.
+  for (const record of records) {
+    if (record.band >= 0) continue;
+    tally(byRegion.get(record.category)!, familyOf(record.type), habitatTypeBucket(record.type), record.population, 0, 1);
+  }
+
   // Complete by construction for planets and major moons; minor moons are not (surveys keep finding
   // more irregular satellites), but they are not debiased either — the same reasoning as the outer
-  // system, and at 0.2% of the population it would not move anything.
-  completenessBuckets.unshift({
-    key: PLANETARY.regionKey,
-    label: PLANETARY.regionLabel,
-    catalogued: planetaryObjects,
-    estimatedObjects: planetaryObjects,
-    populationDebiased: false,
-    source: 'every planet and major moon is known; minor moons are not debiased',
-  });
-  estimatedObjects += planetaryObjects;
-  estimatedPopulation += planetaryRegion.population;
+  // system, and at 0.2% of the population it would not move anything. The atmospheric giants,
+  // synthetic bodies and megastructures are complete by construction too.
+  const authored = [
+    { region: planetaryRegion, source: 'every planet and major moon is known; minor moons are not debiased' },
+    { region: atmosphericRegion, source: 'the four giants are known; their habitat counts are authored, not surveyed' },
+    { region: syntheticRegion, source: 'every synthetic body is manually authored, nothing to debias' },
+    { region: megastructureRegion, source: 'every megastructure is manually authored, nothing to debias' },
+  ];
+  completenessBuckets.unshift(
+    ...authored.map(({ region, source }) => ({
+      key: region.key,
+      label: region.label,
+      catalogued: region.objects,
+      estimatedObjects: region.objects,
+      populationDebiased: false,
+      source,
+    })),
+  );
+  estimatedObjects += authored.reduce((total, { region }) => total + region.objects, 0);
 
-  // Also complete by construction — every synthetic body is whatever's in synthetic-bodies.json,
-  // nothing hidden or unsurveyed.
-  // Also complete by construction, and split the same way the regions are.
-  completenessBuckets.splice(1, 0, {
-    key: ATMOSPHERIC.regionKey,
-    label: ATMOSPHERIC.regionLabel,
-    catalogued: atmosphericObjects,
-    estimatedObjects: atmosphericObjects,
-    populationDebiased: false,
-    source: 'the four giants are known; their habitat counts are authored, not surveyed',
-  });
-  completenessBuckets.splice(2, 0, {
-    key: SYNTHETIC.regionKey,
-    label: SYNTHETIC.regionLabel,
-    catalogued: syntheticRegion.objects,
-    estimatedObjects: syntheticRegion.objects,
-    populationDebiased: false,
-    source: 'every synthetic body is manually authored, nothing to debias',
-  });
-  completenessBuckets.splice(3, 0, {
-    key: MEGASTRUCTURE.regionKey,
-    label: MEGASTRUCTURE.regionLabel,
-    catalogued: megastructureRegion.objects,
-    estimatedObjects: megastructureRegion.objects,
-    populationDebiased: false,
-    source: 'every megastructure is manually authored, nothing to debias',
-  });
-  estimatedObjects += atmosphericObjects + syntheticBodies.length;
-  estimatedPopulation += atmosphericRegion.population + syntheticRegion.population + megastructureRegion.population;
+  const regions = [
+    planetaryRegion,
+    atmosphericRegion,
+    syntheticRegion,
+    megastructureRegion,
+    ...MINOR_PLANET_CATEGORY_ORDER.map((key) => byRegion.get(key)!),
+  ];
+  const estimatedPopulation = regions.reduce((total, region) => total + region.estimatedPopulation, 0);
 
   inhabitedPopulations.sort((left, right) => left - right);
   const statistics: Statistics = {
     generatedAt: new Date().toISOString().slice(0, 10),
     epochLabel,
-    totalObjects: objectCount + planetaryObjects + atmosphericObjects + syntheticBodies.length,
+    totalObjects: regions.reduce((total, region) => total + region.objects, 0),
     inhabitedObjects,
+    estimatedInhabitedObjects,
     totalPopulation,
     medianInhabitedPopulation: inhabitedPopulations[Math.floor(inhabitedPopulations.length / 2)] ?? 0,
+    estimatedMedianInhabitedPopulation: weightedMedian(weightedPopulations),
     largestHabitat: largest,
     // Planetary first: it is the one category that isn't a distance band, and the small-body
     // classes below it then run inward to outward. Synthetic bodies join it up front for the same
     // reason — neither is a distance band.
-    byRegion: [
-      planetaryRegion,
-      atmosphericRegion,
-      syntheticRegion,
-      megastructureRegion,
-      ...MINOR_PLANET_CATEGORY_ORDER.map((key) => byRegion.get(key)!),
-    ],
-    byFamily: [...FAMILY_GROUPS.map((group) => byFamily.get(group.key)!), planetaryFamily],
-    bySettlementSize: SETTLEMENT_BANDS.map((band) => bySettlementSize.get(band.key)!),
-    byType: [...byType.values(), planetaryType].sort((left, right) => right.population - left.population),
+    byRegion: regions,
+    byFamily: [...byFamily.values()],
+    bySettlementSize: [...bySettlementSize.values()],
+    byType: [...byType.values()].sort((left, right) => right.estimatedPopulation - left.estimatedPopulation),
     completeness: { buckets: completenessBuckets, estimatedObjects, estimatedPopulation },
   };
 
@@ -500,19 +503,37 @@ function main(): void {
   const billions = (value: number) => `${(value / 1e9).toFixed(1)} B`;
   console.log(`Wrote public/data/statistics.json — ${objectCount.toLocaleString()} objects, ${billions(totalPopulation)} residents.`);
   console.log(`  inhabited: ${inhabitedObjects.toLocaleString()} (${((inhabitedObjects / objectCount) * 100).toFixed(1)}%)`);
+  console.log(`  estimated inhabited: ${estimatedInhabitedObjects.toExponential(2)}, median ${(statistics.estimatedMedianInhabitedPopulation / 1e3).toFixed(0)}k`);
   console.log(
     `  debiased: ${statistics.completeness.estimatedObjects.toExponential(2)} objects, ` +
       `${(statistics.completeness.estimatedPopulation / 1e12).toFixed(2)} T residents ` +
       `(${(statistics.completeness.estimatedPopulation / totalPopulation).toFixed(2)}x the catalogue)`,
   );
   for (const bucket of statistics.byRegion) {
-    const share = ((bucket.population / totalPopulation) * 100).toFixed(2);
+    const share = ((bucket.estimatedPopulation / estimatedPopulation) * 100).toFixed(2);
     console.log(`  ${bucket.label.padEnd(34)} ${bucket.objects.toLocaleString().padStart(9)} objects ${share.padStart(6)}% of residents`);
   }
   for (const bucket of statistics.bySettlementSize) {
-    const share = ((bucket.population / totalPopulation) * 100).toFixed(1);
+    const share = ((bucket.estimatedPopulation / estimatedPopulation) * 100).toFixed(1);
     console.log(`  ${bucket.label.padEnd(28)} ${bucket.objects.toLocaleString().padStart(9)} objects ${share.padStart(6)}% of residents`);
   }
+}
+
+/** The population the median inhabited body has, counting each entry `weight` times. */
+function weightedMedian(entries: { population: number; weight: number }[]): number {
+  entries.sort((left, right) => left.population - right.population);
+  const half = entries.reduce((total, entry) => total + entry.weight, 0) / 2;
+  let seen = 0;
+  for (const entry of entries) {
+    seen += entry.weight;
+    if (seen >= half) return entry.population;
+  }
+  return 0;
+}
+
+/** Which family a habitat type's residents are counted in. */
+function familyOf(type: HabitatType): string {
+  return FAMILY_GROUPS.find((group) => group.holds(type))!.key;
 }
 
 main();

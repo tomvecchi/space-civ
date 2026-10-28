@@ -15,6 +15,7 @@ import {
 } from './habitatModel';
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { landMaterial } from './landscape';
+import { separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
  * The Bernal sphere — "Island One", after Gerard O'Neill's 1977 design and the Stanford/Princeton
@@ -39,8 +40,12 @@ import { landMaterial } from './landscape';
  * Everything else is opaque, shielded hull. Up the axis on the Sun side, in direct sunlight of their
  * own, is a stack of toroidal **agricultural rings**; on the shadow side, beyond a bearing, a
  * stationary **docking module** carries the **radiator** wings.
+ *
+ * Its **power** (powerSource.ts) can't go on the hull, whose sunward half is windows and lampshade: a
+ * stationary annulus of panels square to the Sun hangs beyond the docking module, out past the
+ * lampshade's rim so it shades none of its light; past SOLAR_POWER_MAX_AU, a fusion plant there instead.
  */
-export function buildBernalSphere(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {
+export function buildBernalSphere(design: RotatingDesign, seed: number, finish?: StructuralFinish, power?: PowerSupply): HabitatModel {
   const R = 1;
   const materials = habitatMaterials(finish);
 
@@ -57,6 +62,12 @@ export function buildBernalSphere(design: RotatingDesign, seed: number, finish?:
   stator.add(
     new THREE.Mesh(buildDockingModule(R), materials.frame),
     new THREE.Mesh(buildRadiatorWings(R), materials.radiator),
+    ...separatePowerGear(
+      power,
+      { unitM: design.spinRadiusM / R, anchorY: (BEARING_Y - 0.68) * R, alignment: 'axis', clearRadius: LAMPSHADE_OUTER[0] * 1.05 * R },
+      materials,
+      seed,
+    ),
   );
 
   const content = new THREE.Group();

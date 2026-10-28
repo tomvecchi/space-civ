@@ -6,6 +6,7 @@ import { AsteroidShapeGenerator, DEFAULT_ICY_SPECTRAL_TYPE } from './shapes/Aste
 import { buildHabitatModel, type HabitatModel } from './shapes/HabitatShape';
 import { SUN_DIRECTION } from './shapes/habitats/habitatMaterials';
 import { boundingRadiusKm, buildIrregularBodyMaterial, buildShapeMesh } from './shapes/ShapeFactory';
+import { worldDressing } from './shapes/worldDressing';
 
 /** Camera distance as a multiple of the object's bounding radius — this is what makes framing "normalized": a 5km asteroid and a 60,000km planet both end up filling the viewport the same way. */
 const FRAMING_DISTANCE_FACTOR = 3;
@@ -18,6 +19,8 @@ interface ShownFace {
   dispose(): void;
   /** The habitat model, for its animation and preferred framing — absent for a natural body. */
   model?: HabitatModel;
+  /** Anything else that moves each frame — a world's clouds and sky (see worldDressing). */
+  update?(elapsedS: number): void;
 }
 
 /** How close the camera may get, as a fraction of the framing distance. A habitat gets much closer than a rock: its interesting detail (a torus's tube, its windows) is a small fraction of its bounding radius. */
@@ -81,6 +84,16 @@ export class InspectorScene {
   private currentObjectToken = 0;
   /** Bounding radius of whatever's on stage, km — what fitClipPlanes fits the depth range around. */
   private framedRadiusKm = 1;
+  /** Whether the camera has been framed on the current object yet. Only the first face shown is framed afresh; a later swap carries the camera over (see carryCamera), so flipping views never loses the angle the user turned to. */
+  private framed = false;
+  /** World-space direction the current object is first framed from — the habitat's preferred view when it has one, so both faces open on the same angle. */
+  private preferredDirection = DEFAULT_VIEW_DIRECTION;
+  /**
+   * The habitat's orientation, when it's built on the host's own shape (see HabitatModel.setHostShape):
+   * the natural rock is turned to match, so the two faces line up and a flip compares the same rock
+   * before and after. Undefined when the habitat is a separate structure, whose turn means nothing for the rock.
+   */
+  private hostQuaternion?: THREE.Quaternion;
 
   // Declared as fields and assigned in the body rather than as constructor parameter properties:
   // tsconfig's `erasableSyntaxOnly` rules the latter out.
@@ -146,11 +159,15 @@ export class InspectorScene {
         model.orient(SUN_DIRECTION, new THREE.Vector3(0, 1, 0));
         model.object.scale.setScalar(model.boundingRadiusKm);
         this.habitat = { object: model.object, radiusKm: model.boundingRadiusKm, dispose: () => model.dispose(), model };
+        // The model's preferred view is in its own frame, so it turns with the model's orientation.
+        if (model.viewDirection) this.preferredDirection = model.viewDirection.clone().applyQuaternion(model.object.quaternion);
+        if (model.setHostShape) this.hostQuaternion = model.object.quaternion.clone();
       }
     }
 
     if (object.shapeType !== 'irregular') {
-      this.natural = naturalFace(buildShapeMesh(object), radiusKm);
+      this.natural = this.dressedFace(object, buildShapeMesh(object), radiusKm);
+      this.alignToHost(this.natural);
       this.showCurrentView();
       return;
     }
@@ -171,6 +188,7 @@ export class InspectorScene {
         this.habitat?.model?.setHostShape?.(geometry);
         geometry.scale(radiusKm, radiusKm, radiusKm);
         this.natural = naturalFace(new THREE.Mesh(geometry, buildIrregularBodyMaterial(spectralType)), radiusKm);
+        this.alignToHost(this.natural);
         this.naturalPending = false;
         if (this.view === 'natural') this.showCurrentView();
       })
@@ -182,9 +200,37 @@ export class InspectorScene {
           buildShapeMesh({ ...object, shapeType: 'sphere', physical: { ...object.physical, radiusKm } }),
           radiusKm,
         );
+        this.alignToHost(this.natural);
         this.naturalPending = false;
         if (this.view === 'natural') this.showCurrentView();
       });
+  }
+
+  /**
+   * A planet or moon's natural face, with its atmosphere, clouds or tent if it has any (see
+   * worldDressing) — framed to take them in.
+   */
+  private dressedFace(object: InspectableObject, mesh: THREE.Mesh, radiusKm: number): ShownFace {
+    const dressing = worldDressing(object.id, { fog: false });
+    if (!dressing) return naturalFace(mesh, radiusKm);
+    dressing.group.scale.setScalar(radiusKm);
+    const group = new THREE.Group();
+    group.add(mesh, dressing.group);
+    return {
+      object: group,
+      radiusKm: radiusKm * dressing.extent,
+      dispose() {
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+        dressing.dispose();
+      },
+      update: (elapsedS) => dressing.update(elapsedS, this.camera, SUN_DIRECTION),
+    };
+  }
+
+  /** Turns the natural face to match a habitat carved from it — see hostQuaternion. */
+  private alignToHost(face: ShownFace): void {
+    if (this.hostQuaternion) face.object.quaternion.copy(this.hostQuaternion);
   }
 
   /** Flips the current object between its natural body and its habitat — no rebuild, see setObject. */
@@ -194,16 +240,21 @@ export class InspectorScene {
     this.showCurrentView();
   }
 
-  /** Puts the current view's mesh (if it's ready) on stage and frames it — the two faces can differ in size by orders of magnitude, so the camera is re-fitted on every swap. */
+  /**
+   * Puts the current view's mesh (if it's ready) on stage. The first face shown is framed afresh; any
+   * later one inherits the camera's angle (see carryCamera) — the two faces can differ in size by
+   * orders of magnitude, so the distance is still re-fitted on every swap.
+   */
   private showCurrentView(): void {
     if (this.shown) this.scene.remove(this.shown.object);
     const face = this.view === 'habitat' ? this.habitat : this.natural;
     this.shown = face;
     if (face) {
       this.scene.add(face.object);
-      // The model's preferred view is in its own frame, so it turns with the model's orientation.
-      const direction = face.model?.viewDirection?.clone().applyQuaternion(face.model.object.quaternion);
-      this.frameCamera(face.radiusKm, direction, MIN_DISTANCE_FRACTION[face.model ? 'habitat' : 'natural']);
+      const minDistanceFraction = MIN_DISTANCE_FRACTION[face.model ? 'habitat' : 'natural'];
+      if (this.framed) this.carryCamera(face.radiusKm, minDistanceFraction);
+      else this.frameCamera(face.radiusKm, this.preferredDirection, minDistanceFraction);
+      this.framed = true;
     }
     this.onLoadingChange?.(this.view === 'natural' && this.naturalPending);
   }
@@ -222,8 +273,27 @@ export class InspectorScene {
     this.controls.maxDistance = distance * 5;
   }
 
+  /**
+   * Re-fits the camera to a face of a different size without turning it: the view direction (and any
+   * off-centre target zoomToCursor has drifted to) is kept, and the distance scaled so the new face
+   * fills the view as much as the old one did. A habitat built on the host's own shape is the same
+   * rock at the same size, so there nothing is scaled at all — the view is exactly the one just left.
+   */
+  private carryCamera(radiusKm: number, minDistanceFraction: number): void {
+    const scale = this.hostQuaternion ? 1 : radiusKm / this.framedRadiusKm;
+    const target = this.controls.target.clone().multiplyScalar(scale);
+    const offset = this.camera.position.clone().sub(this.controls.target).multiplyScalar(scale);
+    const direction = offset.clone().normalize();
+    this.frameCamera(radiusKm, direction, minDistanceFraction);
+    this.controls.target.copy(target);
+    this.camera.position.copy(target).add(offset);
+  }
+
   clear(): void {
     this.currentObjectToken++;
+    this.framed = false;
+    this.preferredDirection = DEFAULT_VIEW_DIRECTION;
+    this.hostQuaternion = undefined;
     this.naturalPending = false;
     this.onLoadingChange?.(false);
     if (this.shown) this.scene.remove(this.shown.object);
@@ -282,7 +352,9 @@ export class InspectorScene {
     this.animationHandle = requestAnimationFrame(this.animate);
     this.controls.update();
     this.fitClipPlanes();
-    this.shown?.model?.update(performance.now() / 1000);
+    this.camera.updateMatrixWorld();
+    this.shown?.update?.(performance.now() / 1000);
+    this.shown?.model?.update(performance.now() / 1000, { camera: this.camera, heightPx: this.renderer.domElement.clientHeight });
     this.emitScale();
     this.renderer.render(this.scene, this.camera);
   };

@@ -16,6 +16,7 @@ import {
 } from './habitatModel';
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { landMaterial } from './landscape';
+import { rimSolarAnnulus, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
  * The Diskworld: in effect a thin Hempsell cylinder whose stacked levels don't stop at the 0.8 g line
@@ -43,10 +44,15 @@ import { landMaterial } from './landscape';
  * opaque, shielded hull; at the hub on the shadow side a spindle runs out to a stationary **docking
  * module**, as on the Kalpana and Hempsell.
  *
+ * Its **power** (powerSource.ts) can't go on the hull: the whole sunward face is glazing over the
+ * levels. Instead an annulus of panels square to the Sun rings the rim, in the disk's own plane, on a
+ * bearing race the disk turns inside — so it shades nothing, and stays still (see rimSolarAnnulus).
+ * Past SOLAR_POWER_MAX_AU, a fusion plant hangs beyond the docking module instead.
+ *
  * The floors are drawn as one instanced unit ring, scaled to each level's radius, and the land shader
  * keeps each ring's cells and towns their usual size on the ground (see landMaterial's `landInstance`).
  */
-export function buildDiskworld(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {
+export function buildDiskworld(design: RotatingDesign, seed: number, finish?: StructuralFinish, power?: PowerSupply): HabitatModel {
   const R = 1;
   const materials = habitatMaterials(finish);
   const layout = diskLayout(design, R);
@@ -66,6 +72,17 @@ export function buildDiskworld(design: RotatingDesign, seed: number, finish?: St
 
   const content = new THREE.Group();
   content.add(rotor, stator);
+  const metresPerUnit = design.spinRadiusM / R;
+  content.add(
+    ...(power?.mounting === 'array' && power.solarArrayAreaM2 !== undefined
+      ? rimSolarAnnulus(power.solarArrayAreaM2 / metresPerUnit ** 2, R, layout.thickness, materials, seed)
+      : separatePowerGear(
+          power,
+          { unitM: metresPerUnit, anchorY: layout.bearingY - 0.68 * DOCK_SCALE_R * R, alignment: 'axis', clearRadius: 1.05 * R },
+          materials,
+          seed,
+        )),
+  );
   return finishModel({
     content,
     kmPerUnit: design.spinRadiusM / 1000 / R,

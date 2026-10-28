@@ -129,13 +129,16 @@ const MONOLITHIC_PROBABILITY = 0.02;
 
 /**
  * Which structural material tier a type builds with, per notes/sizing.md. This is the single most
- * consequential composition fact for habitat sizing: fiber-tier reaches `r_max ≈ 90 km` and so
- * keeps scaling with its host across this entire dataset, while metal-tier plateaus at ~1.96 km
- * and is therefore already past its ceiling on essentially any host above ~500 m.
- *  - 'fiber': carbon fiber (C/B/P/T/D/K's carbon fraction) or basalt fiber (S/Q/V/K's majority
+ * consequential composition fact for habitat sizing: fiber-tier reaches `r_max ≈ 90 km` (polymer
+ * ~152 km) and so keeps scaling with its host across this entire dataset, while metal-tier
+ * plateaus at ~10.8 km and is past its ceiling on most hosts above ~1 km.
+ *  - 'fiber': carbon fiber (C/B's carbon fraction) or basalt fiber (S/Q/V/K's majority
  *    silicate). Both land at effectively the same specific strength, so they're one tier here.
+ *  - 'polymer': PBO fiber, for D/P/T. These are the organic-rich bodies — 30–35% carbon, with the
+ *    nitrogen and oxygen PBO also needs in their organics and ices — and a rigid-rod polymer is the
+ *    strongest fiber that feedstock can make, about 1.7× carbon fiber's r_max.
  *  - 'metal': M/X, metal-dominant enough (>= 40% Fe-Ni) that structure and shielding are the same
- *    forged material.
+ *    material — refined to maraging steel, whose base alloy meteoritic metal already is.
  */
 /**
  * The last two are **exotic tiers, and no asteroid can ever draw them** — `materialTier` below maps
@@ -148,44 +151,55 @@ const MONOLITHIC_PROBABILITY = 0.02;
  * unaffected by adding them. It also reflects the setting: a civilisation that can spin 30 GPa fibre
  * does not use it to reinforce an ordinary 2 km torus, it builds something 1,000 km across.
  */
-export type MaterialTier = 'fiber' | 'metal' | 'nanotube' | 'graphene';
+export type MaterialTier = 'metal' | 'fiber' | 'polymer' | 'nanotube' | 'graphene';
 
 export function materialTier(spectralType: SimplifiedSpectralType): MaterialTier {
-  return spectralType === 'M' || spectralType === 'X' ? 'metal' : 'fiber';
+  if (spectralType === 'M' || spectralType === 'X') return 'metal';
+  if (spectralType === 'D' || spectralType === 'P' || spectralType === 'T') return 'polymer';
+  return 'fiber';
 }
 
 /**
  * What a rotating habitat's structure is actually spun or forged from. `materialTier` above fixes
  * the *strength* numbers; this names the specific feedstock inside a tier, which is a display
  * distinction rather than a structural one — notes/sizing.md puts carbon fiber and basalt fiber at
- * effectively the same specific strength, which is precisely why they share the 'fiber' tier.
+ * effectively the same specific strength, which is precisely why they share the 'fiber' tier. The
+ * other two tiers have one feedstock each, so for them the name and the tier say the same thing.
  *
  * K is the boundary case: 25% carbon (enough to close a life-support loop, hence its industrial
  * grouping) but silicate-majority and mechanically S-like, so it draws basalt here — the same call
  * POROSITY_GROUP makes for the same reason.
  *
  * Note that no body here builds structure out of ice, even the types the inspector glosses as
- * "icy": D/P/T are carbon-bearing and spin their skeletons from that, and water ice at ~1 MPa
+ * "icy": D/P/T are organic-rich and spin their skeletons from that, and water ice at ~1 MPa
  * allowable stress could not hold a 1 g hull together at any useful radius.
  */
 export const STRUCTURAL_MATERIAL: Record<SimplifiedSpectralType, string> = {
-  M: 'Fe-Ni',
-  X: 'Fe-Ni',
+  M: 'Maraging steel',
+  X: 'Maraging steel',
   S: 'Basalt fiber',
   Q: 'Basalt fiber',
   V: 'Basalt fiber',
   K: 'Basalt fiber',
   C: 'Carbon fiber',
   B: 'Carbon fiber',
-  P: 'Carbon fiber',
-  D: 'Carbon fiber',
-  T: 'Carbon fiber',
+  P: 'PBO fiber',
+  D: 'PBO fiber',
+  T: 'PBO fiber',
 };
 
-/** Allowable working tensile stress (Pa) and density (kg/m³) per tier — together these fix `r_max = σ_allow / (ρ · g)`, which notes/sizing.md quotes as ~90–95 km (fiber) and ~1.96 km (metal). */
+/** Allowable working tensile stress (Pa) and density (kg/m³) per tier — together these fix `r_max = σ_allow / (ρ · g)`, which notes/sizing.md quotes as ~10.8 km (metal), ~90.6 km (fiber) and ~151.6 km (polymer). */
 export const TIER_MATERIAL: Record<MaterialTier, { allowableStressPa: number; densityKgM3: number }> = {
+  // Maraging steel (grade 250: Fe-18Ni-8Co-5Mo): 1.7 GPa yield over a safety factor of 2. Meteoritic
+  // metal is already iron-nickel with a trace of cobalt, so it needs topping up rather than
+  // alloying from scratch — a refinement step crude forged Fe-Ni (150 MPa, r_max 1.96 km) was
+  // missing, and the reason every metal habitat used to plateau at the same ~2 km torus.
+  metal: { allowableStressPa: 850e6, densityKgM3: 8000 },
   fiber: { allowableStressPa: 2.4e9, densityKgM3: 2700 },
-  metal: { allowableStressPa: 150e6, densityKgM3: 7800 },
+  // PBO (poly-p-phenylene benzobisoxazole) fiber: 5.8 GPa ultimate over a safety factor of 2.5 — a
+  // notch above everything else's 2, because a polymer loses strength under permanent load (stress
+  // rupture) and to moisture, both of which a hull that holds for a century has to allow for.
+  polymer: { allowableStressPa: 2.32e9, densityKgM3: 1560 },
   // The exotic pair, quoted the same way the two above are: a literature ultimate strength divided by
   // a safety factor of 2 (notes/sizing.md applies the same to Fe-Ni's 300 MPa yield and carbon
   // fibre's ~4.8 GPa). Both are measured figures, not speculation — which is the point of stopping

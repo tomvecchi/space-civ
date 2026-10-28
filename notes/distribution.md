@@ -136,7 +136,7 @@ What does bind is architecture: a mirror 10–30× the habitat's own area become
 Practical encoding — tag each type `sunlit` or `artificial` and taper the sunlit weight with distance (say ×1 inside 3 AU, ×0.4 at 5 AU, ×0.05 beyond 10 AU):
 
 * **Sunlit:** O'Neill cylinder, Bernal sphere, Stanford torus, Tented craters, Tented asteroid, and any water-shielded (transparent) Millennial Sphere.
-* **Artificial:** Kalpana, Hempsell, Diskworld, Asteroid caves, opaque Millennial Sphere, Robinson terrarium.
+* **Artificial:** Kalpana, Hempsell, Diskworld, Asteroid caves, opaque Millennial Sphere, Robinson terrarium, Modular station (its solar arrays are for power, not light).
 
 ---
 
@@ -348,8 +348,8 @@ The volume allowance still caps the result — a small sphere fills up at 1,000 
 | Host diameter | What's possible | Notes |
 |---|---|---|
 | **< ~20 m** | Mining remains; `undeveloped` only past ~5 AU | Below anything's floor — see Layer 0 |
-| **~20–50 m** | Millennial sphere (an outpost, a few residents), Mining | The smallest thing worth shielding |
-| **~50–150 m** | Millennial sphere, Dumbbell, Datacenter, Beamed energy, Mining | Dumbbell is the only spin option |
+| **~20–80 m** | Modular station (2–62 modules, 11–330 residents), Mining | The smallest thing worth shielding. A Millennial Sphere needs a 100 m sphere's worth of mass, which arrives between ~45 and ~80 m depending on the host's density; the two never share a host |
+| **~50–150 m** | Millennial sphere (once the host affords 100 m), Dumbbell, Datacenter, Beamed energy, Mining | Dumbbell is the only spin option |
 | **~150 m–1 km** | + Torus, Diskworld, Bernal, Kalpana, Hempsell; O'Neills from ~350 m | The `<1 km` industrial types live entirely here |
 | **~1–6 km** | Everything. Prime real estate | Below every fiber-tier crossover — bigger rock genuinely means bigger habitat. Stacking types earn their second level from ~2 km |
 | **~6–16 km** | Torus/Diskworld/Bernal plateau; the O'Neill and the stacking cylinders still scaling | See the ladder below |
@@ -381,6 +381,8 @@ Two changes from the version of this table that assumed a plateau at `r_max` and
 
 ### Metal-tier is where this bites hardest
 
+> **Superseded figures (2026-10-18):** the metal tier is now maraging steel, `r_max ≈ 10.8 km` and `R_useful ≈ 5.4 km` (see *Maraging steel and PBO* in sizing.md). Crossover diameters scale roughly as `R_useful^(2/3)`, so the list below moves up ~3.1× (torus ~1.2 km, O'Neills ~3–4 km), and a large metal host can now just fit a second level. The conclusion — metal bodies are better mined than settled — still holds, at ~8× less radius than fiber instead of 46×. The paragraphs below are kept as written for the crude Fe-Ni tier.
+
 For M/X hosts, `r_max` collapses from ~90.6 km to 1.96 km — so `R_useful` is just **980 m** — and the crossover diameters collapse with it: **0.37 km (torus), 0.47 (Diskworld), 0.60 (Bernal), 0.62 (Kalpana), 0.65 (Hempsell), 1.04–1.28 (O'Neills)**. Essentially every M/X asteroid above ~1 km is already past the ceiling, so all of them converge on the same fixed-size habitat regardless of host size, wasting the rest. This is a strong, physically-grounded reason for metallic bodies to be **mined rather than settled** — which is also exactly what the composition table says they're worth.
 
 A note on the level roll: it is deliberately *not* another axis of the type distribution. It changes no habitat types — the eligibility gate asks about a 224 m hull, far below the 5 km a level needs, and the crossover weighting uses a shielding-only proxy — so the precomputed type assignment is untouched by it. It varies what a given type *looks like*, which is the layer this document otherwise leaves alone.
@@ -403,13 +405,13 @@ The composition table splits cleanly into three industrial families, and the spl
 
 | Family | Types | Has | Lacks | Vocation |
 |---|---|---|---|---|
-| **Volatile/carbon-rich** | C, B, P, T, D (+K) | 10–30% water ice, 15–35% carbon/organics, fiber-tier structure | metal, dry silicate | **Human habitation** |
+| **Volatile/carbon-rich** | C, B, P, T, D (+K) | 10–30% water ice, 15–35% carbon/organics, fiber- or polymer-tier structure | metal, dry silicate | **Human habitation** |
 | **Dry silicate** | S, Q, V | 65–95% anhydrous silicate, basalt-fiber feedstock, minority Fe-Ni | water, carbon | **Energy & compute** |
 | **Metal** | M, X | 40–70% Fe-Ni | everything else | **Mining** |
 
 Why each holds:
 
-* **Volatile-rich types are the only ones that can close a life-support loop locally.** C/B carry 10–15% water ice plus 40–45% hydrated silicates with extractable bound water, and 15–20% carbon for biomass; P/T/D carry 25–30% ice and 30–35% organics. They're also fiber-tier structurally (basalt or carbon fiber, `r_max` ~90 km), so nothing caps their habitats early. K is the best hybrid — 25% carbon and 15% Fe-Ni, structure and biology from one rock.
+* **Volatile-rich types are the only ones that can close a life-support loop locally.** C/B carry 10–15% water ice plus 40–45% hydrated silicates with extractable bound water, and 15–20% carbon for biomass; P/T/D carry 25–30% ice and 30–35% organics. They're also fiber-tier structurally (carbon fiber, `r_max` ~90 km) — or, for P/T/D, polymer-tier (PBO fiber, `r_max` ~152 km) — so nothing caps their habitats early. K is the best hybrid — 25% carbon and 15% Fe-Ni, structure and biology from one rock.
 * **S/Q/V make the best solar cells and the worst farms.** The Datacenter and Beamed Energy notes already restrict to "silicon-rich," and the reason is specifically *dry* silicate: hydrated clays are poor feedstock for high-purity silicon reduction, so C/B's silicate content doesn't substitute despite being comparable in quantity. V is the extreme case at 80% basaltic silicate — ideal for both cells and basalt fiber, and with essentially no water or carbon at all. A habitat on an S/Q/V host is possible and structurally excellent, but permanently dependent on imported volatiles, so it should be **less likely, not impossible** — and when it happens it's plausibly a company town attached to industry rather than a colony in its own right.
 * **M/X are a trap for habitats and a prize for mining**, per the metal-tier crossover collapse above.
 
@@ -630,7 +632,7 @@ The app carries the same measurement in its **Statistics** view: headline totals
 
 * **~97% of objects developed.** The dataset is so main-belt-dominated that the global figure is set almost entirely by the MBO row of the Layer 0 table; the outer-system fractions barely move the total even though they dominate their own regions on screen. Expect ~2–3% `undeveloped` overall against 20–33% of anything past Neptune — and that discrepancy is the point, not a bug to tune out.
 * Of the developed population: **habitats are the clear majority**, mining is capped at a fifth of any inner-system category, and industry is a low-single-digit percentage outside the NEOs (where it's the largest single vocation).
-* **Within habitats, an even zero-g / rotating split by construction.** In practice zero-g should come out a few points ahead, since both extremes of the size range fall to it — the >100 km tail is tented-only, and below every rotating floor except the Dumbbell's there is nothing but Millennial spheres. ~55/45 is a healthy landing; past 60/40 the family roll needs a thumb on it.
+* **Within habitats, an even zero-g / rotating split by construction.** In practice zero-g should come out a few points ahead, since both extremes of the size range fall to it — the >100 km tail is tented-only, and below every rotating floor except the Dumbbell's there is nothing but Millennial spheres and, at the very bottom, Modular stations. ~55/45 is a healthy landing; past 60/40 the family roll needs a thumb on it.
 * Within rotating, the crossover ladder should sort by host size: Dumbbells at the small end, tori/Bernals/Kalpanas through the 1–7 km bulk, O'Neill complexes reserved for the rare 10–20 km hosts. If Dumbbells are more than about half the rotating population, the size distribution is doing too much work relative to the ladder.
   * **This check was failing, at 77.2%, and the cause was a missing mass term rather than the size distribution.** A dumbbell's sphere floors were uncosted while every cylinder's decks paid a full internal load, so the type bought floor at 0.61 m²/t against a Kalpana's 0.08 — and, because floor area goes as `r³` against shell area's `r²`, the advantage *grew* with radius. Charging the decks puts it at **34.7%**, inside the target. See [sizing.md](sizing.md)'s "Dumbbell — the floors".
   * Worth noting the check only ever failed on *population*. By count the Dumbbell was 16% of rotating habitats throughout, so the ladder itself was sorting correctly — which is why this went unnoticed for so long, and an argument for reading both columns of [habitat-census.md](habitat-census.md) rather than the share one.
@@ -657,6 +659,7 @@ Smaller, and all of them tuning rather than worldbuilding:
 * **Region-bias strength** in the clustering rule: too weak and the map is salt-and-pepper again, too strong and every neighbourhood is a monoculture.
 * **Mining pressure** — the global multiplier on the mining vocation. Bounded above by the 20%-per-category ceiling and below by mining becoming invisible in the Trojans and Centaurs, which have the least of it to start with.
 * **The minimum habitat size.** It decides far more than the handful of objects near it, because below it a non-silicate body has no vocation left but mining. The NEOs are almost entirely inside a few hundred metres, so this floor sets their character.
+  * The bottom of the habitable range is now **Modular stations**, gated on the same host mass the smallest Millennial Sphere used to need, so adding them moved no object across the floor. Where they hand over to Millennial Spheres (a 50 m-radius sphere) is a separate knob, and it only decides *which* habitat a ~45–80 m host gets.
 * **The density and thermal-load spreads.** Both medians are pinned (the geometric mean of 500–30,000 for rotating, exactly 1× for zero-g); what's open is how wide the tails run. Tighter makes the classes homogeneous again, wider makes the extremes routine.
 * **Mining complex vs remains** (25/75), and the `a`-dependence of mining demand.
 * **The shape of `undevelopedCurve`** between the anchors above. `k` is now fixed, but how the curve bends from cost 16 to cost 29 — linear, or flat then steepening — still decides whether the Trojan-to-Kuiper stretch reads as a smooth thinning or as a distinct frontier.

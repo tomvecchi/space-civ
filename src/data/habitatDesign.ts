@@ -34,7 +34,7 @@ export interface HabitatDesign {
   population?: number;
   /**
    * Floor area the habitat has to light, m². Set by every type that has a floor; deliberately
-   * absent for the weightless types (Millennial Sphere, Asteroid Caves), which have no landscape to
+   * absent for the weightless types (Millennial Sphere, Asteroid Caves, Modular), which have no landscape to
    * illuminate — that cost is already inside POWER_PER_RESIDENT_W. Rendered as "Habitable area",
    * or "Enclosed area" for the tented types.
    */
@@ -84,7 +84,7 @@ export const LIMITING_FACTOR_LABEL = {
 } as const;
 
 /**
- * The nine computational shapes the nineteen habitat types reduce to. Several types share a shape
+ * The computational shapes the habitat types reduce to. Several types share a shape
  * (the eight rotating geometries differ only by their area coefficients; the two tented types by
  * how much surface they enclose), which is why the geometry union is keyed on this rather than on
  * `HabitatType` directly.
@@ -96,6 +96,7 @@ export type HabitatGeometry =
   | DumbbellDesign
   | MillennialSphereDesign
   | CavesDesign
+  | ModularDesign
   | TentedDesign
   | TerrariumDesign
   | SolarArrayDesign
@@ -124,6 +125,19 @@ export interface RotatingDesign {
   densityPerKm2: number;
   shieldingMassKg: number;
   structuralMassKg: number;
+  /**
+   * The solar arrays powering it, m² — present inside SOLAR_POWER_MAX_AU, absent past it — and on the open-to-space
+   * megastructures, which are lit and powered by their own fusion suns — where it runs
+   * on fusion (see `fusionPlant`). Where they're mounted isn't stored: it follows from this area and the
+   * geometry (see `powerMounting`).
+   */
+  solarArrayAreaM2?: number;
+  /**
+   * A Kalpana or Hempsell's radiator ring, m² over every hull (one face; it radiates from both) —
+   * present only when its residents and lighting make more heat than its hull can shed (see
+   * `radiatorBelt`), as on a Millennial Sphere. Never on any other spun type.
+   */
+  radiatorAreaM2?: number;
 }
 
 /** Spheres on a spun tether. The spin radius is the tether, not any habitat dimension. */
@@ -140,6 +154,12 @@ export interface DumbbellDesign {
   /** Landscape, buildings and air on every floor inside the spheres — the same load a cylinder's decks carry. Past a ~960 m sphere it outweighs the shells, which is what stops the type's floor area outrunning its host. */
   deckMassKg: number;
   tetherMassKg: number;
+  /**
+   * The solar arrays powering it, m² — present inside SOLAR_POWER_MAX_AU, absent past it, where it runs
+   * on fusion (see `fusionPlant`). Where they're mounted isn't stored: it follows from this area and the
+   * geometry (see `powerMounting`).
+   */
+  solarArrayAreaM2?: number;
 }
 
 export interface MillennialSphereDesign {
@@ -158,6 +178,17 @@ export interface MillennialSphereDesign {
    * 18× at fiber tier, so it is usually the largest number in this record.
    */
   airMassKg: number;
+  /**
+   * The radiator belt round its equator, m² (one face; it radiates from both) — present only when its
+   * people make more heat than its skin can shed, past 1× its thermal load. See `radiatorBelt`.
+   */
+  radiatorAreaM2?: number;
+  /**
+   * The arrays powering it, m² — present for a sphere inside SOLAR_POWER_MAX_AU, absent past it, where it
+   * runs on fusion (see `fusionPlant`). Absent too on an authored sphere that doesn't say, which reads
+   * as fusion: a Virga sphere's suns are fusion suns.
+   */
+  solarArrayAreaM2?: number;
 }
 
 /**
@@ -225,6 +256,37 @@ export interface CavesDesign {
   cavernVolumeM3: number;
   thermalLoad: number;
   populationLimitedBy: ZeroGLimit;
+  /**
+   * The solar arrays powering it, m² — present inside SOLAR_POWER_MAX_AU, absent past it, where it runs
+   * on fusion (see `fusionPlant`). Always separate, stationary arrays (see `powerMounting`).
+   */
+  solarArrayAreaM2?: number;
+}
+
+/**
+ * A modular station: identical pressurised cylinders (MODULE_RADIUS_M by MODULE_LENGTH_M), docked
+ * together with solar arrays and radiators — for the smallest hosts, which can't afford a Millennial
+ * Sphere worth the name (see MILLENNIAL_MIN_RADIUS_M). The host's mass buys shielded modules, and its
+ * people fill them at MODULAR_VOLUME_PER_RESIDENT_M3.
+ *
+ * Unlike a sphere it isn't bounded by what its skin can radiate: a station carries radiators for all
+ * of its heat, as every spacecraft does, so there is no thermal load to state.
+ */
+export interface ModularDesign {
+  kind: 'modular';
+  moduleCount: number;
+  moduleRadiusM: number;
+  moduleLengthM: number;
+  /** All the modules together, `moduleCount · π·r²·L`. */
+  pressurisedVolumeM3: number;
+  shieldingMassKg: number;
+  /**
+   * The arrays powering it, m² — present for a station inside SOLAR_POWER_MAX_AU, absent past it,
+   * where it runs on fusion instead.
+   */
+  solarArrayAreaM2?: number;
+  /** Radiators shedding all its residents' heat, m² (one face; they radiate from both). */
+  radiatorAreaM2: number;
 }
 
 /** Whether a weightless habitat's population ran out of sealed volume or of skin to radiate through. */
@@ -237,6 +299,11 @@ export interface TentedDesign {
   densityPerKm2: number;
   /** The host body's own surface gravity, m/s² — what residents actually stand in. */
   surfaceGravityMS2: number;
+  /**
+   * The solar arrays powering it, m² — present inside SOLAR_POWER_MAX_AU, absent past it, where it runs
+   * on fusion (see `fusionPlant`). Always separate, stationary arrays (see `powerMounting`).
+   */
+  solarArrayAreaM2?: number;
 }
 
 /** A cylinder hollowed out of a solid monolith and spun up, so its size is the host's and what varies is the gravity inside. */
@@ -247,6 +314,12 @@ export interface TerrariumDesign {
   cavityGravityMS2: number;
   spinRateRpm: number;
   densityPerKm2: number;
+  /**
+   * The solar arrays powering it, m² — present inside SOLAR_POWER_MAX_AU, absent past it, where it runs
+   * on fusion (see `fusionPlant`). Where they're mounted isn't stored: it follows from this area and the
+   * geometry (see `powerMounting`).
+   */
+  solarArrayAreaM2?: number;
 }
 
 /** Solar datacenters and beamed-energy complexes: the same array, differing in how much of its output stays home as heat. */
@@ -291,6 +364,7 @@ export const GEOMETRY_KIND_FOR_TYPE: Record<HabitatType, HabitatGeometryKind> = 
   tentedCraters: 'tented',
   tentedAsteroid: 'tented',
   asteroidCaves: 'caves',
+  modular: 'modular',
   solarDatacenter: 'solarArray',
   beamedEnergyComplex: 'solarArray',
   miningComplex: 'mining',
@@ -308,6 +382,8 @@ export const LIMITING_FACTORS_FOR_KIND: Record<HabitatGeometryKind, readonly Lim
   dumbbell: ['heatRejection', 'tetherMass', 'hostShieldingMass'],
   millennialSphere: ['heatRejection', 'roomPerResident', 'atmosphereMass', 'pressureWall', 'hostShieldingMass'],
   caves: ['heatRejection', 'roomPerResident', 'rubblePileVoidVolume'],
+  // Every module the host's mass can shield; nothing else gets a say.
+  modular: ['hostShieldingMass'],
   tented: ['hostSurfaceArea'],
   terrarium: ['hostDiameterFullG', 'rawRockStrength', 'spinComfort'],
   solarArray: [],

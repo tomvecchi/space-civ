@@ -15,6 +15,7 @@ import {
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { landMaterial } from './landscape';
+import { hullSolarBand, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
  * The Stanford torus, after the 1975 NASA/Stanford summer study (NASA SP-413): a ring-shaped tube
@@ -39,11 +40,16 @@ import { landMaterial } from './landscape';
  *   hub and rim → radially outward → through the **glass arch** → onto the floor. The bowl beneath is
  *   opaque, shielded hull.
  *
+ * Its **power** (powerSource.ts): with the ring edge-on to the Sun, the bowl shows it a band 2R across
+ * and up to 2r high, so when the design's `solarArrayAreaM2` fits in that, a band of panels runs round
+ * the bowl's outer face, as tall as it needs. Otherwise, stationary wings on a mast out of the docking
+ * bay; past SOLAR_POWER_MAX_AU, a fusion plant there instead.
+ *
  * Left out: SP-413's separate non-rotating radiation shield (a slag shell around the tube that would
  * hide everything else here), and individual buildings, which a ring of any real size would have
  * millions of.
  */
-export function buildStanfordTorus(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {
+export function buildStanfordTorus(design: RotatingDesign, seed: number, finish?: StructuralFinish, power?: PowerSupply): HabitatModel {
   const R = 1;
   const profile = torusProfile(R);
   const r = profile.r;
@@ -59,7 +65,18 @@ export function buildStanfordTorus(design: RotatingDesign, seed: number, finish?
     new THREE.Mesh(buildRotorFrame(profile), materials.frame),
     new THREE.Mesh(buildSecondaryMirror(r), materials.facetMirror),
   );
+  const unitM = design.spinRadiusM / R;
+  if (power?.mounting === 'hull' && power.solarArrayAreaM2 !== undefined) {
+    // Edge-on, a band `height` tall shows the Sun 2R × height however the ring turns.
+    const height = Math.min(power.solarArrayAreaM2 / unitM ** 2 / (2 * R), 2 * r);
+    rotor.add(hullSolarBand(AROUND, Math.max(2, Math.round((height / (2 * r)) * 12)), (angle, along) => {
+      const y = (along - 0.5) * height;
+      return { position: ringPoint(valleyRadius(profile, y, HULL_SOLAR_OUTSET_R * r), y, angle), normal: radialDirection(angle) };
+    }, materials, seed));
+  }
   const stator = buildPrimaryMirror(r, materials);
+  // Below the docking bay at the bottom of the hub's spindle.
+  stator.add(...separatePowerGear(power, { unitM, anchorY: -r * 3.45, alignment: 'azimuth' }, materials, seed));
 
   const content = new THREE.Group();
   content.add(rotor, stator);
@@ -87,6 +104,8 @@ const SECONDARY_INNER_R = 2.2;
 const SECONDARY_OUTER_R = 4.2;
 /** The outer hull sits this far outside the land's level floor, in r — the structure under it, and enough that the two never z-fight. */
 const HULL_DEPTH_R = 0.02;
+/** Hull-mounted panels sit this far outside the land's level floor, in r — just outside the hull. */
+const HULL_SOLAR_OUTSET_R = 0.03;
 const AROUND = 360;
 /** The steepest the valley floor can be and still hold a lake, degrees. */
 const LAKE_MAX_SLOPE_DEG = 5;

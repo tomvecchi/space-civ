@@ -7,8 +7,19 @@
 export interface StatisticsBucket {
   key: string;
   label: string;
+  /** Catalogued objects only. */
   objects: number;
+  /** Residents of the catalogued objects only. */
   population: number;
+  /**
+   * Catalogued objects plus the ones surveys haven't found yet. Each uncatalogued body is taken to look
+   * like the catalogued ones of its class and size (see COMPLETENESS in data-pipeline/build-statistics.ts),
+   * so it lands in the same family, type and settlement-size buckets they do. Bodies under 100 m are
+   * not extrapolated, so the catalogued ones count once here.
+   */
+  estimatedObjects: number;
+  /** Residents of `estimatedObjects`. The outer system's population isn't debiased, so its uncatalogued bodies hold nobody. */
+  estimatedPopulation: number;
 }
 
 /** One dynamical class's survey completeness — see COMPLETENESS in data-pipeline/build-statistics.ts. */
@@ -26,8 +37,9 @@ export interface CompletenessBucket {
 
 export interface Completeness {
   buckets: CompletenessBucket[];
+  /** Bodies over 100 m, catalogued or not — the basis of the table's "Complete" column. */
   estimatedObjects: number;
-  /** Population with the inner system debiased and the outer system left at catalogue value. */
+  /** Population with the inner system debiased and the outer system left at catalogue value. Equal to the sum of every chart's `estimatedPopulation`. */
   estimatedPopulation: number;
 }
 
@@ -40,14 +52,22 @@ export interface Statistics {
   /** Objects with at least one resident — excludes mining, industrial and undeveloped bodies. */
   inhabitedObjects: number;
   totalPopulation: number;
+  /** Inhabited objects, catalogued or not. */
+  estimatedInhabitedObjects: number;
   /** Median population among inhabited objects — the typical settlement, which the mean badly misrepresents here. */
   medianInhabitedPopulation: number;
+  /** The same median over every inhabited object, catalogued or not. */
+  estimatedMedianInhabitedPopulation: number;
   largestHabitat: { name: string; typeLabel: string; population: number; diameterKm: number };
   /** Dynamical region, in distance order. */
   byRegion: StatisticsBucket[];
-  /** Rotating / zero-g / tented, plus the uninhabited vocations for the object counts. */
+  /** Rotating / zero-g / tented, the uninhabited vocations for the object counts, then the hand-placed rocky worlds and the atmospheric ones. */
   byFamily: StatisticsBucket[];
-  /** Ordered population bands — the urbanisation split. */
+  /**
+   * The urbanisation split: ordered population bands, then one last bucket, keyed `atmospheric`, that
+   * is not a band. A giant's residents live in millions of separate bubble habitats, so filing Saturn
+   * as one settlement of a trillion would misstate how concentrated anyone is.
+   */
   bySettlementSize: StatisticsBucket[];
   /** Every habitat type, for the table under the charts. */
   byType: (StatisticsBucket & { familyKey: string })[];

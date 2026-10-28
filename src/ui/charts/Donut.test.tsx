@@ -106,12 +106,12 @@ describe('Donut ordering', () => {
   /** The two charts the statistics page actually renders, from the shipped asset rather than a fixture. */
   it.each([
     ['byRegion', statisticsAsset.byRegion],
-    ['byFamily', statisticsAsset.byFamily.filter((bucket) => bucket.population > 0)],
+    ['byFamily', statisticsAsset.byFamily.filter((bucket) => bucket.estimatedPopulation > 0)],
   ])('renders the real %s chart in descending order', (_name, buckets) => {
     const segments: DonutSegment[] = buckets.map((bucket, index) => ({
       key: bucket.key,
       label: bucket.label,
-      value: bucket.population,
+      value: bucket.estimatedPopulation,
       // Distinct, order-independent stand-ins for the real palettes: this test is about ordering,
       // and reading the actual colour tables would only re-assert what the page already does.
       color: `#${String(index + 11).repeat(3)}`,

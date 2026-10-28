@@ -24,6 +24,7 @@ export type HabitatType =
   | 'tentedCraters'
   | 'tentedAsteroid'
   | 'asteroidCaves'
+  | 'modular'
   // Uninhabited
   | 'solarDatacenter'
   | 'beamedEnergyComplex'
@@ -67,6 +68,7 @@ export const HABITAT_FAMILY: Partial<Record<HabitatType, HabitatFamily>> = {
   tentedCraters: 'zeroG',
   tentedAsteroid: 'zeroG',
   asteroidCaves: 'zeroG',
+  modular: 'zeroG',
 };
 
 export const HABITAT_VOCATION: Record<Exclude<HabitatType, 'undeveloped'>, HabitatVocation> = {
@@ -85,6 +87,7 @@ export const HABITAT_VOCATION: Record<Exclude<HabitatType, 'undeveloped'>, Habit
   tentedCraters: 'habitat',
   tentedAsteroid: 'habitat',
   asteroidCaves: 'habitat',
+  modular: 'habitat',
   solarDatacenter: 'industrial',
   beamedEnergyComplex: 'industrial',
   miningComplex: 'mining',
@@ -135,6 +138,10 @@ export const HABITAT_TYPE_ORDER: HabitatType[] = [
   'virgaSphere',
   'moonBrain',
   'dysonStatite',
+  // Appended for the same reason, though unlike the five above it *is* assigned to asteroids — its
+  // byte is 22, and slotting it in beside the other zero-g types would have renumbered every type
+  // from 'tentedCraters' on.
+  'modular',
 ];
 
 /** Reverse of HABITAT_TYPE_ORDER — type to its stored byte value. */
@@ -180,6 +187,7 @@ export const HABITAT_LABEL: Record<HabitatType, string> = {
   tentedCraters: 'Tented craters',
   tentedAsteroid: 'Tented asteroid',
   asteroidCaves: 'Asteroid caves',
+  modular: 'Modular station',
   solarDatacenter: 'Solar datacenter',
   beamedEnergyComplex: 'Beamed energy complex',
   miningComplex: 'Mining complex',
@@ -206,12 +214,33 @@ export const HABITAT_DESCRIPTION: Record<HabitatType, string> = {
   tentedCraters: 'Roofed-over craters, terraformed',
   tentedAsteroid: 'Whole body under a membrane',
   asteroidCaves: 'Sealed rubble-pile caverns',
+  modular: 'Pressurised modules, solar arrays and radiators',
   solarDatacenter: 'Compute array for AI and uploaded minds',
   beamedEnergyComplex: 'Power array beaming to other colonies',
   miningComplex: 'Being disassembled for resources',
   miningRemains: 'Mined out — rubble and dregs',
   undeveloped: 'Untouched bare rock',
 };
+
+/**
+ * The deepest stack of a Kalpana or Hempsell cylinder that still gets a sun mirror. Both are marked
+ * artificially lit in HABITAT_SUNLIT because sunlight down the axis only ever reaches the innermost
+ * level — the rest are lit by the artificial sky under the deck above — but up to this many levels
+ * the mirror is built, and that innermost floor runs on it (see mirrorLitAreaM2 in habitatSizing.ts).
+ * Its share of the floor falls as 1/levels; past ten it's under a tenth of the habitat, and the
+ * mirror is left off.
+ */
+export const MIRROR_MAX_LEVELS = 10;
+
+/**
+ * The spun types that shed heat their hull can't through a radiator ring round the waist (see
+ * `radiatorBelt` in habitatSizing.ts) — the two cylinders, whose axis lies across the sunlight so a ring in
+ * the equatorial plane is always edge-on to it.
+ */
+export const RADIATOR_RING_TYPES: ReadonlySet<HabitatType> = new Set<HabitatType>(['kalpana', 'hempsell']);
+
+/** The stacking cylinders that carry a sun mirror at their lit end, up to MIRROR_MAX_LEVELS levels. */
+export const MIRRORED_CYLINDER_TYPES: ReadonlySet<HabitatType> = new Set<HabitatType>(['kalpana', 'hempsell']);
 
 /**
  * Whether a type is lit through windows or runs on fusion/beamed power. Not a gate — notes/
@@ -236,6 +265,8 @@ export const HABITAT_SUNLIT: Partial<Record<HabitatType, boolean>> = {
   hempsell: false,
   diskworld: false,
   asteroidCaves: false,
+  // Lit inside like any spacecraft. Its solar arrays are for power, not light (see ModularDesign).
+  modular: false,
   robinsonTerrarium: false,
   dumbbell: false,
   // Lit from inside by its own fusion suns, as Candesce lights Virga — the sphere's skin is opaque.
@@ -795,6 +826,52 @@ export const MILLENNIAL_COMPARTMENT_WALL_FACTOR =
 
 /** Zero-g volume allowance per resident, m³ (notes/types.md, Millennial Sphere) — also used by Asteroid Caves and the Dumbbell's spheres, which follow the same population rules. */
 export const VOLUME_PER_RESIDENT_M3 = 1_000;
+
+/**
+ * Smallest Millennial Sphere worth building, m — 100 m across. Below it a sphere's compartments are
+ * a third of that and the strand cities inside them tens of metres long, which is a building rather
+ * than a city, so a host that can't afford one builds a **modular station** instead (see
+ * MODULE_RADIUS_M). In the catalogue that band is hosts of roughly 45–80 m.
+ */
+export const MILLENNIAL_MIN_RADIUS_M = 50;
+
+/**
+ * A modular station's pressurised module: a cylinder this radius and length, m — 8 m across, twice an
+ * ISS module's 4.2 m since nothing here has to fit a launch fairing, and about Skylab's size. Every
+ * module is the same, so the station's size is how many there are.
+ */
+export const MODULE_RADIUS_M = 4;
+export const MODULE_LENGTH_M = 16;
+/**
+ * Fewest modules a generated station has: a core and a node. Not a gate of its own — a station is
+ * gated on the same host mass that has always been the floor below which no habitat of any kind is
+ * possible (a 10 m sphere's worth; see proceduralHabitat), and that buys two modules.
+ */
+export const MODULAR_MIN_MODULES = 2;
+/**
+ * A modular station's volume allowance per resident, m³ — a spacecraft's, not a Millennial Sphere's
+ * 1,000 m³ of open sky. The ISS gives each of its seven crew about 130 m³; a station people *live*
+ * on, not a laboratory, rounds that up a little. At 1,000 m³ a module the size of the whole ISS
+ * would house less than one person.
+ */
+export const MODULAR_VOLUME_PER_RESIDENT_M3 = 150;
+/**
+ * Out to here a weightless habitat — a modular station, a Millennial Sphere — runs on solar arrays, AU;
+ * past it, on fusion. At Jupiter an array is already 27× the size it would be at 1 AU, and the taper on
+ * sunlit habitats (see HABITAT_SUNLIT) is well under way.
+ */
+export const SOLAR_POWER_MAX_AU = 5;
+
+/**
+ * A fusion plant, for a habitat past SOLAR_POWER_MAX_AU: how much heat its reactor puts out per m³ of
+ * itself, W — a mature compact design, some 40× ITER's ~25 kW/m³ — what share of that heat becomes
+ * electricity, and how hot its radiators run, K. Hot radiators are what make it compact: at 950 K each
+ * m² sheds 83 kW from its two faces, 100× what a habitat's 300 K belt does, so the plant's own waste
+ * heat leaves through radiators a fraction the size of the solar array it replaces.
+ */
+export const FUSION_POWER_DENSITY_W_PER_M3 = 1e6;
+export const FUSION_EFFICIENCY = 0.4;
+export const FUSION_RADIATOR_K = 950;
 
 /**
  * Per-person power draw, W — the compromise notes/types.md picks out of the 1–10 kW range quoted

@@ -49,15 +49,19 @@ export interface LandscapeOptions {
    * 'continental': for the megastructures, a thousand kilometres round, where that would average out
    * to one green blur — oceans, continents, mountain ranges, deserts and forests and cities, with the
    * pastoral landscape as the fine detail inside its farmland. See CONTINENT_SPACING_M.
+   * 'zeroG': all town — street grid and blocks, its parks the only green — and no water: a city
+   * built round a weightless habitat's cables (a Millennial Sphere's), where nothing would flow or
+   * pool, and there's no floor to farm.
    */
-  style?: 'pastoral' | 'continental';
+  style?: 'pastoral' | 'continental' | 'zeroG';
   /**
    * Its water. 'natural' (the default): a meandering river and scattered lakes. 'equatorial': no lakes
    * and one straight river down the strip's centre line — for land that isn't level under its own
    * gravity, a Bernal sphere's band, where standing water would just run downhill and pool along the
-   * equator anyway.
+   * equator anyway. 'none': no river and no lakes — for land with no down for water to run or pool
+   * toward, an asteroid cave's weightless walls.
    */
-  water?: 'natural' | 'equatorial';
+  water?: 'natural' | 'equatorial' | 'none';
   /**
    * For 'equatorial' water: the radius the land curves at across the strip (a Bernal sphere's), m. The
    * river is the water pooled in the bottom of that curve, so this — with EQUATORIAL_RIVER_DEPTH_M — is
@@ -73,6 +77,12 @@ export interface LandscapeOptions {
   flatHalfWidth?: number;
   /** A cloud deck over this land (see cloudCover), whose shadows it should show. */
   clouds?: CloudCover;
+  /**
+   * The ground the land was made on, showing through: its colour, and how much of the land's colour it
+   * takes, 0–1. For land terraformed onto a natural surface (a tented asteroid's) rather than laid on
+   * an engineered deck — the fields are soil on that rock, and take its tone.
+   */
+  ground?: { color: THREE.Color; blend: number };
 }
 
 /**
@@ -158,11 +168,11 @@ export function landscapeParameters(strip: LandStrip, options: LandscapeOptions)
     periodic,
     riverCycles,
     riverPhases: [hash(options.seed, 1) * TAU, hash(options.seed, 2) * TAU],
-    riverHalfWidth: riverHalfWidth(widthM, options),
+    riverHalfWidth: options.style === 'zeroG' || options.water === 'none' ? 0 : riverHalfWidth(widthM, options),
     riverMeander: riverMeander(widthM, options),
-    lakes: options.water !== 'equatorial',
+    lakes: (options.water ?? 'natural') === 'natural' && options.style !== 'zeroG',
     lakeBand: options.flatHalfWidth ?? 1,
-    urbanFraction: townFraction(options.densityPerKm2),
+    urbanFraction: options.style === 'zeroG' ? 1 : townFraction(options.densityPerKm2),
     seed: options.seed >>> 0,
     continental:
       options.style === 'continental'
@@ -280,7 +290,7 @@ flat varying float vLandScale;
  * bit for bit), value noise periodic in x so it wraps round a ring, and fractal noise built on it —
  * shared by the land and cloud shaders.
  */
-const NOISE_GLSL = /* glsl */ `
+export const NOISE_GLSL = /* glsl */ `
 uint landMix(uint h, uint value) {
   h = (h ^ value) * 0x01000193u;
   h ^= h >> 15u;
@@ -382,6 +392,8 @@ uniform vec3 uBiomes[${BIOMES.length}];
 uniform vec3 uFarmAverage;
 uniform vec3 uForestAverage;
 uniform float uCloudShadow;
+uniform vec3 uGroundTint;
+uniform float uGroundBlend;
 
 ${NOISE_GLSL}
 ${CLOUD_GLSL}
@@ -657,6 +669,8 @@ export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE
     // Shared with the cloud material by reference, so the two drift in step.
     ...(options.clouds?.uniforms ?? noClouds()),
     uCloudShadow: { value: options.clouds ? 1 : 0 },
+    uGroundTint: { value: options.ground?.color ?? new THREE.Color(0, 0, 0) },
+    uGroundBlend: { value: options.ground?.blend ?? 0 },
   };
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
   material.onBeforeCompile = (shader) => {
@@ -669,7 +683,7 @@ export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${LAND_FRAGMENT_DECLARATIONS}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n\tvec3 landRGB = habitatLand(vLand, vLandScale);\n\tdiffuseColor.rgb *= landRGB;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n\tvec3 landRGB = mix(habitatLand(vLand, vLandScale), uGroundTint, uGroundBlend);\n\tdiffuseColor.rgb *= landRGB;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += landRGB * ${LAND_GLOW.toFixed(3)};`);
   };
   material.customProgramCacheKey = () => 'habitat-land';

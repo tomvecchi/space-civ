@@ -8,6 +8,9 @@ import {
   ceilingHeightAtRadiusM,
   ROTATING_DENSITY_MAX_PER_KM2,
   ROTATING_DENSITY_MIN_PER_KM2,
+  MODULAR_MIN_MODULES,
+  MODULAR_VOLUME_PER_RESIDENT_M3,
+  RADIATOR_RING_TYPES,
   ROTATING_GEOMETRY,
   TENTED_DENSITY_MAX_PER_KM2,
   TENTED_DENSITY_MIN_PER_KM2,
@@ -75,27 +78,31 @@ function isClose(actual: number, expected: number, tolerance = 1e-9): boolean {
 const GEOMETRY_FIELDS: Record<string, { required: string[]; optional: string[] }> = {
   rotating: {
     required: ['hullCount', 'spinRadiusM', 'spinRateRpm', 'densityPerKm2', 'shieldingMassKg', 'structuralMassKg'],
-    optional: ['lengthM', 'ceilingHeightM', 'levelCount'],
+    optional: ['lengthM', 'ceilingHeightM', 'levelCount', 'solarArrayAreaM2', 'radiatorAreaM2'],
   },
   dumbbell: {
     required: [
       'sphereCount', 'sphereRadiusM', 'floorsPerSphere', 'spinRadiusM',
       'spinRateRpm', 'densityPerKm2', 'shieldingMassKg', 'deckMassKg', 'tetherMassKg',
     ],
-    optional: [],
+    optional: ['solarArrayAreaM2'],
   },
   millennialSphere: {
     required: ['radiusM', 'enclosedVolumeM3', 'thermalLoad', 'populationLimitedBy', 'shieldingMassKg', 'pressureWallMassKg', 'airMassKg'],
-    optional: [],
+    optional: ['radiatorAreaM2', 'solarArrayAreaM2'],
   },
   caves: {
     required: ['macroporosity', 'cavernVolumeM3', 'thermalLoad', 'populationLimitedBy'],
-    optional: [],
+    optional: ['solarArrayAreaM2'],
   },
-  tented: { required: ['enclosedFraction', 'densityPerKm2', 'surfaceGravityMS2'], optional: [] },
+  modular: {
+    required: ['moduleCount', 'moduleRadiusM', 'moduleLengthM', 'pressurisedVolumeM3', 'shieldingMassKg', 'radiatorAreaM2'],
+    optional: ['solarArrayAreaM2'],
+  },
+  tented: { required: ['enclosedFraction', 'densityPerKm2', 'surfaceGravityMS2'], optional: ['solarArrayAreaM2'] },
   terrarium: {
     required: ['cavityRadiusM', 'cavityLengthM', 'cavityGravityMS2', 'spinRateRpm', 'densityPerKm2'],
-    optional: [],
+    optional: ['solarArrayAreaM2'],
   },
   solarArray: {
     required: ['panelAreaM2', 'panelTemperatureK', 'electricalPowerW', 'radiatorAreaM2'],
@@ -130,6 +137,7 @@ const TOP_LEVEL_REQUIRED: Record<string, string[]> = {
   dumbbell: ['population', 'habitableAreaM2', 'structuralMaterial', 'limitingFactor'],
   millennialSphere: ['population', 'structuralMaterial', 'limitingFactor'],
   caves: ['population', 'limitingFactor'],
+  modular: ['population', 'structuralMaterial', 'limitingFactor'],
   tented: ['population', 'habitableAreaM2', 'limitingFactor'],
   terrarium: ['population', 'habitableAreaM2', 'structuralMaterial', 'limitingFactor'],
   solarArray: [],
@@ -290,10 +298,20 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
         fail(`a ${design.type} at ${geometry.spinRadiusM} m cannot fit a level inside a ${ceilingHeightM} m ceiling — drop levelCount`);
       }
 
-      if (catalogue.alwaysPaired === true) {
-        if (![2, 4, 6, 8].includes(geometry.hullCount)) fail(`a ${design.type} is built in matched pairs: hullCount must be 2, 4, 6 or 8`);
-      } else if (geometry.hullCount !== 1) {
-        fail(`a ${design.type} is a single hull: hullCount must be 1`);
+      // More hulls than the roll gives are how a host past the structural ceiling spends the rest of
+      // its mass (see rotatingHullCount), so any count is possible — but an O'Neill's stay paired.
+      if (!Number.isInteger(geometry.hullCount) || geometry.hullCount < 1) {
+        fail(`hullCount ${geometry.hullCount} must be a whole number of hulls`);
+      } else if (catalogue.alwaysPaired === true && geometry.hullCount % 2 !== 0) {
+        fail(`a ${design.type} is built in matched pairs: hullCount must be even`);
+      }
+
+      if (geometry.solarArrayAreaM2 !== undefined && !(geometry.solarArrayAreaM2 > 0)) fail('solarArrayAreaM2 must be positive — or absent, for a habitat on fusion');
+      if (catalogue.openToSpace === true && geometry.solarArrayAreaM2 !== undefined) fail(`a ${design.type} is powered by its own fusion sun — drop solarArrayAreaM2`);
+      // Its area depends on where it orbits, which the record doesn't carry, so only its presence is checkable.
+      if (geometry.radiatorAreaM2 !== undefined) {
+        if (!RADIATOR_RING_TYPES.has(design.type)) fail(`a ${design.type} has no radiator ring — drop radiatorAreaM2`);
+        else if (!(geometry.radiatorAreaM2 > 0)) fail('radiatorAreaM2 must be positive — or absent, when the hull sheds its own heat');
       }
 
       const geometricArea =
@@ -317,6 +335,7 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
         fail(`floorsPerSphere ${geometry.floorsPerSphere} should be ${expectedFloors} for a ${geometry.sphereRadiusM} m sphere`);
       }
       if (geometry.sphereCount < 2) fail('a dumbbell needs at least two spheres');
+      if (geometry.solarArrayAreaM2 !== undefined && !(geometry.solarArrayAreaM2 > 0)) fail('solarArrayAreaM2 must be positive — or absent, for a habitat on fusion');
       const expectedDeckMass = dumbbellDeckMassKg(geometry.sphereRadiusM, geometry.sphereCount);
       if (!isClose(geometry.deckMassKg, expectedDeckMass, 1e-6)) {
         fail(`deckMassKg ${Math.round(geometry.deckMassKg).toLocaleString()} should be ${Math.round(expectedDeckMass).toLocaleString()} — the internal load over ${geometry.sphereCount} spheres of ${geometry.sphereRadiusM} m`);
@@ -336,6 +355,11 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
         fail(`airMassKg ${Math.round(geometry.airMassKg).toLocaleString()} should be ${Math.round(expectedAir).toLocaleString()} — the atmosphere filling a ${geometry.radiusM} m sphere`);
       }
       checkThermalCoherence(geometry.thermalLoad, geometry.populationLimitedBy, 4 * Math.PI * geometry.radiusM ** 2);
+      // Its area depends on where it orbits, which the record doesn't carry, so only its presence is
+      // checkable: a belt goes with a sphere loaded past what its skin sheds.
+      if (geometry.radiatorAreaM2 !== undefined && !(geometry.radiatorAreaM2 > 0)) fail('radiatorAreaM2 must be positive — or absent, with no belt');
+      if (geometry.solarArrayAreaM2 !== undefined && !(geometry.solarArrayAreaM2 > 0)) fail('solarArrayAreaM2 must be positive — or absent, for a sphere on fusion');
+      if (geometry.radiatorAreaM2 !== undefined && geometry.thermalLoad <= 1) warn(`a radiator belt on a sphere at ${geometry.thermalLoad}× its thermal load, which its skin can shed unaided`);
       break;
     }
 
@@ -410,9 +434,28 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
       break;
     }
 
+    case 'modular': {
+      if (design.habitableAreaM2 !== undefined) fail('a modular station has no floor to light — drop habitableAreaM2');
+      if (!Number.isInteger(geometry.moduleCount) || geometry.moduleCount < 1) fail(`moduleCount ${geometry.moduleCount} must be a whole number of modules`);
+      else if (geometry.moduleCount < MODULAR_MIN_MODULES) warn(`${geometry.moduleCount} modules is under the ${MODULAR_MIN_MODULES} a generated station starts at`);
+      const expectedVolume = geometry.moduleCount * Math.PI * geometry.moduleRadiusM ** 2 * geometry.moduleLengthM;
+      if (!isClose(geometry.pressurisedVolumeM3, expectedVolume)) {
+        fail(`pressurisedVolumeM3 ${geometry.pressurisedVolumeM3} should be ${expectedVolume} — ${geometry.moduleCount} modules of ${geometry.moduleRadiusM} × ${geometry.moduleLengthM} m`);
+      }
+      const expectedPopulation = geometry.pressurisedVolumeM3 / MODULAR_VOLUME_PER_RESIDENT_M3;
+      if (design.population !== undefined && !isClose(design.population, expectedPopulation)) {
+        warn(`population ${design.population} is not the ${expectedPopulation} a generated station houses at ${MODULAR_VOLUME_PER_RESIDENT_M3} m³ each`);
+      }
+      // Both depend on where it orbits, which the record doesn't carry, so only their presence is checkable.
+      if (!(geometry.radiatorAreaM2 > 0)) fail('radiatorAreaM2 must be positive — a station sheds its heat through radiators');
+      if (geometry.solarArrayAreaM2 !== undefined && !(geometry.solarArrayAreaM2 > 0)) fail('solarArrayAreaM2 must be positive — or absent, for a station on fusion');
+      break;
+    }
+
     case 'tented': {
       checkPopulationFromArea(geometry.densityPerKm2);
       checkDensityBand(geometry.densityPerKm2, TENTED_DENSITY_MIN_PER_KM2, TENTED_DENSITY_MAX_PER_KM2);
+      if (geometry.solarArrayAreaM2 !== undefined && !(geometry.solarArrayAreaM2 > 0)) fail('solarArrayAreaM2 must be positive — or absent, for a habitat on fusion');
       if (geometry.enclosedFraction <= 0 || geometry.enclosedFraction > 1) {
         fail(`enclosedFraction ${geometry.enclosedFraction} must be greater than 0 and at most 1`);
       }
@@ -424,6 +467,7 @@ export function validateHabitatDesign(design: HabitatDesign): HabitatDesignRepor
       checkSpinRate(geometry.spinRateRpm, geometry.cavityRadiusM, geometry.cavityGravityMS2);
       checkDensityBand(geometry.densityPerKm2, ROTATING_DENSITY_MIN_PER_KM2, ROTATING_DENSITY_MAX_PER_KM2);
       if (design.structuralMaterial === undefined) fail('structuralMaterial is required for a terrarium');
+      if (geometry.solarArrayAreaM2 !== undefined && !(geometry.solarArrayAreaM2 > 0)) fail('solarArrayAreaM2 must be positive — or absent, for a habitat on fusion');
       if (geometry.cavityGravityMS2 > G0) warn(`cavityGravityMS2 ${geometry.cavityGravityMS2} exceeds 1 g, which no terrarium reaches`);
       const expectedArea = 2 * Math.PI * geometry.cavityRadiusM * geometry.cavityLengthM;
       if (design.habitableAreaM2 !== undefined && !isClose(design.habitableAreaM2, expectedArea)) {

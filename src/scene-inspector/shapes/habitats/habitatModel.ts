@@ -15,7 +15,7 @@ export interface HabitatModel {
   object: THREE.Object3D;
   boundingRadiusKm: number;
   /** Advances any animation (spin, at the habitat's real rate) to `elapsedS` seconds of wall-clock time. */
-  update(elapsedS: number): void;
+  update(elapsedS: number, view?: HabitatView): void;
   /** Disposes every geometry and material the model created — never the shared environment map. */
   dispose(): void;
   /** Direction the inspector's camera frames from, in model space (before `orient`) — a ring reads as nothing edge-on. Defaults to +Z, the same as every natural body. */
@@ -34,6 +34,15 @@ export interface HabitatModel {
    * the natural view. The model takes a copy; the caller keeps its own.
    */
   setHostShape?(geometry: THREE.BufferGeometry): void;
+}
+
+/**
+ * What a viewer is looking through, for a model whose detail depends on it (a Millennial Sphere draws its
+ * buildings only near the camera): the camera, and the height of the view it renders into, px.
+ */
+export interface HabitatView {
+  camera: THREE.PerspectiveCamera;
+  heightPx: number;
 }
 
 /**
@@ -84,8 +93,8 @@ export function finishModel(options: {
   spinRateRpm?: number;
   viewDirection?: THREE.Vector3;
   sunAlignment: SunAlignment;
-  /** Anything else that moves with time — a cloud deck drifting — called with the same elapsed time as the spin. */
-  animate?: (elapsedS: number) => void;
+  /** Anything else that moves with time — a cloud deck drifting — called with the same elapsed time as the spin, and the view, if the viewer gave one. */
+  animate?: (elapsedS: number, view?: HabitatView) => void;
   /** See HabitatModel.setHostShape. */
   setHostShape?: (geometry: THREE.BufferGeometry) => void;
 }): HabitatModel {
@@ -108,9 +117,9 @@ export function finishModel(options: {
     object,
     boundingRadiusKm: radiusUnits * kmPerUnit,
     viewDirection,
-    update(elapsedS) {
+    update(elapsedS, view) {
       for (const spinner of spinners) spinner.object.rotation.y = spinner.direction * elapsedS * radiansPerSecond;
-      animate?.(elapsedS);
+      animate?.(elapsedS, view);
     },
     dispose() {
       disposeTree(content);

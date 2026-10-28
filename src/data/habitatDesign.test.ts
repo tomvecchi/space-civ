@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import syntheticBodiesSource from '../../data-pipeline/synthetic-bodies.json';
 import { asteroidComposition } from './asteroidComposition';
-import { HABITAT_LABEL, HABITAT_TYPE_ORDER, SYNTHETIC_ONLY_TYPES, type HabitatType } from './habitatCatalog';
+import { HABITAT_LABEL, HABITAT_TYPE_ORDER, RADIATOR_RING_TYPES, ROTATING_GEOMETRY, SYNTHETIC_ONLY_TYPES, type HabitatType } from './habitatCatalog';
 import {
   GEOMETRY_KIND_FOR_TYPE,
   LIMITING_FACTORS_FOR_KIND,
@@ -10,8 +10,9 @@ import {
   type LimitingFactor,
 } from './habitatDesign';
 import { validateHabitatDesign } from './habitatDesignValidation';
-import { habitatRows } from './habitatRows';
-import { computroniumFluxWPerM2, dropletSheetFluxWPerM2, habitatDesign, moonBrainSolarBalanceAU, moonBrainStreams } from './habitatSizing';
+import { habitatRows, populationRows } from './habitatRows';
+import { POWER_PER_RESIDENT_W } from './habitatCatalog';
+import { beltRadiatorFluxWPerM2, computroniumFluxWPerM2, designPowerW, dropletSheetFluxWPerM2, habitatDesign, habitatRadiatingCapacityWPerM2, moonBrainSolarBalanceAU, moonBrainStreams } from './habitatSizing';
 
 /**
  * These pin the property the design record exists to guarantee: **a hand-authored habitat and a
@@ -151,10 +152,10 @@ describe('design validation', () => {
       }
       const authoredLabels = habitatRows(body.habitat).map((row) => row.label);
       const generatedLabels = habitatRows(counterpart!).map((row) => row.label);
-      // Conditioned on the optional fields agreeing — 'Cylinders', 'Length', 'Ceiling', 'Levels' and
-      // the two mining yields are legitimately conditional, so a like-for-like comparison drops them.
+      // Conditioned on the optional fields agreeing — 'Cylinders'/'Hulls', 'Length', 'Ceiling', 'Levels'
+      // and the two mining yields are legitimately conditional, so a like-for-like comparison drops them.
       const conditional = new Set([
-        'Cylinders', 'Length', 'Width', 'Ceiling', 'Deck height', 'Levels', 'Surface gravity',
+        'Cylinders', 'Hulls', 'Length', 'Width', 'Ceiling', 'Deck height', 'Levels', 'Surface gravity',
         'Thermal load', 'Fe-Ni yield', 'Water yield',
       ]);
       expect(authoredLabels.filter((label) => !conditional.has(label)), body.name).toEqual(
@@ -185,9 +186,18 @@ describe('design validation', () => {
     ).not.toHaveLength(0);
   });
 
-  it('rejects a hull count a single-hull type cannot have', () => {
+  it('rejects a hull count that is not a whole number of hulls', () => {
+    for (const hullCount of [0, 2.5, -1]) {
+      expect(
+        reject((d) => ({ ...d, geometry: { ...d.geometry, hullCount } as HabitatDesign['geometry'] })),
+        `${hullCount}`,
+      ).not.toHaveLength(0);
+    }
+  });
+
+  it('keeps an O’Neill complex in matched pairs', () => {
     expect(
-      reject((d) => ({ ...d, geometry: { ...d.geometry, hullCount: 4 } as HabitatDesign['geometry'] })),
+      reject((d) => ({ ...d, geometry: { ...d.geometry, hullCount: 3 } as HabitatDesign['geometry'] }), 'oneillClassic'),
     ).not.toHaveLength(0);
   });
 
@@ -228,7 +238,7 @@ describe('design validation', () => {
         delete (short.geometry as unknown as Record<string, unknown>)[field];
         const { errors } = validateHabitatDesign(short);
         // Optional fields are allowed to be absent — their absence is what hides their row.
-        const optional = ['lengthM', 'levelCount', 'metalYieldKg', 'waterYieldKg'];
+        const optional = ['lengthM', 'levelCount', 'metalYieldKg', 'waterYieldKg', 'solarArrayAreaM2'];
         if (optional.includes(field)) continue;
         expect(errors, `${type} without geometry.${field}`).not.toHaveLength(0);
       }
@@ -267,6 +277,40 @@ describe('design record coverage', () => {
 
   it('labels every habitat type the row builder can be handed', () => {
     for (const type of HABITAT_TYPE_ORDER) expect(HABITAT_LABEL[type], type).toBeTruthy();
+  });
+});
+
+describe('Spin and population rows', () => {
+  it('gives every spinning habitat a tangential velocity that matches its radius and rate', () => {
+    for (const [type, design] of designForEveryType()) {
+      const geometry = design.geometry;
+      const radiusM =
+        geometry.kind === 'rotating' || geometry.kind === 'dumbbell'
+          ? geometry.spinRadiusM
+          : geometry.kind === 'terrarium'
+            ? geometry.cavityRadiusM
+            : undefined;
+      const row = habitatRows(design).find((r) => r.label === 'Tangential velocity');
+      if (radiusM === undefined || !('spinRateRpm' in geometry)) {
+        expect(row, type).toBeUndefined();
+        continue;
+      }
+      const expected = ((2 * Math.PI * geometry.spinRateRpm) / 60) * radiusM;
+      const shown = Number(row!.value.split(' ')[0].replace(/,/g, ''));
+      expect(shown, type).toBeCloseTo(expected, expected < 10 ? 1 : -0.5);
+    }
+  });
+
+  it('moves residents and density to the population rows, and only for inhabited types', () => {
+    for (const [type, design] of designForEveryType()) {
+      const structural = habitatRows(design).map((row) => row.label);
+      expect(structural, type).not.toContain('Density');
+      expect(structural, type).not.toContain('Residents');
+      const people = populationRows(design).map((row) => row.label);
+      if (people.length === 0) continue;
+      expect(people[0], type).toBe('Residents');
+      expect(people, type).toContain('Density');
+    }
   });
 });
 
@@ -363,5 +407,81 @@ describe('Moon Brain streams', () => {
       expect(brain.orbit!.a!).toBeLessThan(moonBrainSolarBalanceAU());
       expect(brain.orbit!.a!).toBeGreaterThan(moonBrainSolarBalanceAU() * 0.9);
     }
+  });
+});
+
+describe('Kalpana and Hempsell radiator ring', () => {
+  /** Generated cylinders over a spread of hosts at 2.7 AU — enough of them to reach the deep, dense stacks that outrun their hulls. */
+  const cylinders = Array.from({ length: 400 }, (_, k) => {
+    const type = k % 2 === 0 ? 'kalpana' : 'hempsell';
+    return habitatDesign(`ring-${k}`, type, asteroidComposition(`ring-${k}`, (['C', 'S', 'M'] as const)[k % 3], 0.5 + (k % 50) * 1.2), 2.7, 2.4);
+  });
+
+  it('carries the heat its hull can’t, as a sphere’s belt does — and has none when the hull copes', () => {
+    let ringed = 0;
+    let bare = 0;
+    for (const design of cylinders) {
+      if (design.geometry.kind !== 'rotating') throw new Error('not a cylinder');
+      const geometry = design.geometry;
+      const skinW = ROTATING_GEOMETRY[design.type === 'kalpana' ? 'kalpana' : 'hempsell'].shieldedCoefficient
+        * geometry.spinRadiusM ** 2 * geometry.hullCount * habitatRadiatingCapacityWPerM2(2.7);
+      // Its residents' heat and its lighting's: everything it draws.
+      const excessW = designPowerW(design) - skinW;
+      if (geometry.radiatorAreaM2 === undefined) {
+        expect(excessW).toBeLessThanOrEqual(skinW * 1e-6);
+        bare++;
+      } else {
+        expect(geometry.radiatorAreaM2 * beltRadiatorFluxWPerM2(2.7) / excessW).toBeCloseTo(1, 9);
+        expect(habitatRows(design).some((row) => row.label === 'Radiator ring')).toBe(true);
+        ringed++;
+      }
+      expect(validateHabitatDesign(design).errors).toEqual([]);
+    }
+    expect(ringed).toBeGreaterThan(0);
+    expect(bare).toBeGreaterThan(ringed);
+  });
+
+  it('is only ever on the two cylinders', () => {
+    for (const [type, design] of designForEveryType()) {
+      if (design.geometry.kind !== 'rotating' || RADIATOR_RING_TYPES.has(type)) continue;
+      expect(design.geometry.radiatorAreaM2, type).toBeUndefined();
+      const ringed = { ...design, geometry: { ...design.geometry, radiatorAreaM2: 1e6 } };
+      expect(validateHabitatDesign(ringed).errors.join(' '), type).toContain('no radiator ring');
+    }
+  });
+});
+
+describe('Millennial sphere radiator belt', () => {
+  /**
+   * Generated spheres at 2.7 AU over a spread of identities, so of thermal loads — on 0.4 km hosts, since
+   * only spheres that small are drawn past 1× (zeroGOccupancy scales the draw down as they grow).
+   */
+  const spheres = Array.from({ length: 120 }, (_, k) => habitatDesign(`belt-${k}`, 'millennialSphere', asteroidComposition(`belt-${k}`, 'C', 0.4), 2.7, 2.4));
+
+  it('carries the heat its skin can’t, on a belt — and has none when its skin copes', () => {
+    let belted = 0;
+    let bare = 0;
+    for (const design of spheres) {
+      if (design.geometry.kind !== 'millennialSphere') throw new Error('not a sphere');
+      const skinW = 4 * Math.PI * design.geometry.radiusM ** 2 * habitatRadiatingCapacityWPerM2(2.7);
+      const excessW = (design.population ?? 0) * POWER_PER_RESIDENT_W - skinW;
+      if (design.geometry.radiatorAreaM2 === undefined) {
+        expect(excessW).toBeLessThanOrEqual(skinW * 1e-6);
+        bare++;
+      } else {
+        expect(design.geometry.radiatorAreaM2 * beltRadiatorFluxWPerM2(2.7)).toBeCloseTo(excessW, -3);
+        expect(design.geometry.thermalLoad).toBeGreaterThan(1);
+        belted++;
+      }
+      expect(validateHabitatDesign(design).errors).toEqual([]);
+    }
+    // The draw spans both.
+    expect(belted).toBeGreaterThan(0);
+    expect(bare).toBeGreaterThan(0);
+  });
+
+  it('sheds about twice what the skin does per m², from its two faces, a little less nearer the Sun', () => {
+    expect(beltRadiatorFluxWPerM2(2.7) / habitatRadiatingCapacityWPerM2(2.7)).toBeGreaterThan(1.9);
+    expect(beltRadiatorFluxWPerM2(0.7)).toBeLessThan(beltRadiatorFluxWPerM2(2.7));
   });
 });

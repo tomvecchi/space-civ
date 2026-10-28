@@ -24,11 +24,12 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Millennial sphere | zero-g | 21.94% | 9,253 | 0.17 km | 6.30 B |
 | Beamed energy complex | industrial | 17.10% | 7,214 | 0.10 km | — |
 | Solar datacenter | industrial | 16.37% | 6,907 | 0.11 km | — |
 | Mining remains | mining | 14.18% | 5,981 | 0.11 km | — |
 | Dumbbell | rotating | 12.76% | 5,381 | 0.10 km | 242.34 M |
+| Millennial sphere | zero-g | 11.25% | 4,747 | 0.31 km | 6.30 B |
+| Modular station | zero-g | 10.68% | 4,506 | 0.04 km | 372,785 |
 | Mining complex | mining | 5.17% | 2,179 | 0.12 km | — |
 | Undeveloped | — | 4.22% | 1,782 | 0.29 km | — |
 | Stanford torus | rotating | 2.43% | 1,024 | 0.31 km | 57.44 M |
@@ -48,7 +49,7 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 
 | Type | Family | Share | Count | Mean host | Residents |
 |---|---|---:|---:|---:|---:|
-| Millennial sphere | zero-g | 26.53% | 395,161 | 1.42 km | 5.84 T |
+| Millennial sphere | zero-g | 26.53% | 395,142 | 1.42 km | 5.84 T |
 | Asteroid caves | zero-g | 12.50% | 186,190 | 1.60 km | 124.05 B |
 | Mining remains | mining | 11.45% | 170,589 | 1.50 km | — |
 | O'Neill cylinder | rotating | 10.51% | 156,497 | 1.53 km | 353.26 B |
@@ -65,6 +66,7 @@ Across the whole dataset the rotating/zero-g split among habitats is **49.6% / 5
 | Tented asteroid | zero-g | 1.01% | 14,982 | 4.21 km | 4.37 B |
 | Tented craters | zero-g | 0.06% | 872 | 58 km | 1.64 B |
 | Robinson terrarium | rotating | 0.05% | 769 | 1.34 km | 23.43 M |
+| Modular station | zero-g | 0.00% | 19 | 0.05 km | 3,850 |
 
 ## Jupiter Trojan
 

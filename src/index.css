@@ -470,6 +470,36 @@ body {
   color: #8890a0;
 }
 
+.inspector-sidebar__tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.inspector-sidebar__tab {
+  padding: 6px 12px;
+  margin-bottom: -1px;
+  border: 1px solid transparent;
+  border-radius: 3px 3px 0 0;
+  background: none;
+  color: #8890a0;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.inspector-sidebar__tab:hover {
+  color: #d6d9e0;
+}
+
+.inspector-sidebar__tab[aria-selected='true'] {
+  color: #f0f2f6;
+  border-color: rgba(255, 255, 255, 0.12);
+  border-bottom-color: rgba(124, 139, 240, 0.9);
+  background: rgba(124, 139, 240, 0.12);
+}
+
 .inspector-sidebar__details dl {
   display: grid;
   grid-template-columns: auto 1fr;

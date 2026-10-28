@@ -2,8 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { hasBodyViewChoice, resolveBodyView, type BodyView } from '../data/bodyView';
 import type { CelestialKind, InspectableObject } from '../data/CelestialObject';
 import { HABITAT_DESCRIPTION, HABITAT_LABEL } from '../data/habitatCatalog';
-import { formatPopulation, habitatRows } from '../data/habitatRows';
-import { isInhabited } from '../data/habitatSizing';
+import { formatPopulation, habitatRows, populationRows, type HabitatParameter } from '../data/habitatRows';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_LABEL } from '../data/minorPlanetClassification';
 import type { SimplifiedSpectralType } from '../data/proceduralSpectralType';
 import {
@@ -260,7 +259,8 @@ function NaturalBodyRows({ object }: { object: InspectableObject }) {
     <>
       {object.kind === 'minorPlanet' && object.orbit && (
         <>
-          <dt>Population</dt>
+          {/* Not "Population": that's the tab of residents now, and this is the orbit's family. */}
+          <dt>Dynamical group</dt>
           <dd>{MINOR_PLANET_CATEGORY_LABEL[classifyMinorPlanet(object.orbit.a, object.orbit.e)]}</dd>
         </>
       )}
@@ -297,6 +297,155 @@ function NaturalBodyRows({ object }: { object: InspectableObject }) {
   );
 }
 
+/** The inspector's detail tabs — see InspectorTabs. */
+type InspectorTab = 'body' | 'habitat' | 'population';
+
+/** The body tab is named for what the body is, as the viewport's view toggle names it. */
+function bodyTabLabel(object: InspectableObject): string {
+  switch (object.kind) {
+    case 'planet':
+      return 'Planet';
+    case 'moon':
+      return 'Moon';
+    case 'minorPlanet':
+      return 'Asteroid';
+    case 'synthetic':
+      return 'Body';
+  }
+}
+
+/** Who lives on the object: a habitat's residents and density, or a settled world's hand-authored headcount. */
+function objectPopulationRows(object: InspectableObject): HabitatParameter[] {
+  if (object.habitat) return populationRows(object.habitat.design);
+  if (object.settlement) return [{ label: 'Residents', value: formatPopulation(object.settlement.population) }];
+  return [];
+}
+
+/**
+ * The tab strip over the details. Only the tabs the object has anything for are offered, and the
+ * strip disappears altogether when that leaves just one. The choice lives in the sidebar, not per
+ * object, so flicking between habitats keeps whichever tab was being compared.
+ */
+function InspectorTabs({
+  tabs,
+  active,
+  onSelect,
+}: {
+  tabs: [InspectorTab, string][];
+  active: InspectorTab;
+  onSelect: (tab: InspectorTab) => void;
+}) {
+  if (tabs.length < 2) return null;
+  return (
+    <div className="inspector-sidebar__tabs" role="tablist">
+      {tabs.map(([tab, label]) => (
+        <button
+          key={tab}
+          type="button"
+          role="tab"
+          id={`inspector-tab-${tab}`}
+          aria-selected={active === tab}
+          aria-controls="inspector-tab-panel"
+          className="inspector-sidebar__tab"
+          onClick={() => onSelect(tab)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ParameterRows({ rows }: { rows: HabitatParameter[] }) {
+  return rows.map((parameter) => (
+    <Fragment key={parameter.label}>
+      <dt>{parameter.label}</dt>
+      <dd>{parameter.value}</dd>
+    </Fragment>
+  ));
+}
+
+/** The body tab: what the object is and where it goes — kind, physical properties, orbit. */
+function BodyTab({ object }: { object: InspectableObject }) {
+  return (
+    <>
+      <dl>
+        <dt>Kind</dt>
+        <dd>{KIND_LABELS[object.kind]}</dd>
+        <NaturalBodyRows object={object} />
+      </dl>
+      {object.orbit && object.hovers && (
+        <>
+          <h3>Station</h3>
+          <dl>
+            <dt>Distance from Sun</dt>
+            <dd>{formatOrbitDistance(object.orbit.a, object.parentId !== undefined)}</dd>
+          </dl>
+          <p className="inspector-sidebar__settlement-note">
+            Holds this position on sunlight pressure alone, rather than orbiting &mdash; so it has no
+            periapsis, eccentricity or period to quote.
+          </p>
+        </>
+      )}
+      {object.orbit && !object.hovers && (
+        <>
+          <h3>Orbit</h3>
+          <dl>
+            <dt>Periapsis</dt>
+            <dd>{formatOrbitDistance(object.orbit.a * (1 - object.orbit.e), object.parentId !== undefined)}</dd>
+            <dt>Apoapsis</dt>
+            <dd>{formatOrbitDistance(object.orbit.a * (1 + object.orbit.e), object.parentId !== undefined)}</dd>
+            <dt>Eccentricity</dt>
+            <dd>{object.orbit.e.toFixed(3)}</dd>
+            <dt>Inclination</dt>
+            <dd>{object.orbit.iDeg.toFixed(2)}°</dd>
+            <dt>Orbital period</dt>
+            <dd>{formatPeriod(orbitalPeriodDays(object.orbit))}</dd>
+          </dl>
+        </>
+      )}
+    </>
+  );
+}
+
+/** The habitat tab: the structure itself — its type, dimensions, masses and running costs. */
+function HabitatTab({ habitat }: { habitat: NonNullable<InspectableObject['habitat']> }) {
+  return (
+    <dl>
+      <dt>Type</dt>
+      <dd>
+        {/* The type's one-line gloss lives here as a tooltip rather than as a paragraph
+            under the table — it's the same "what even is this?" role the spectral-type
+            descriptor plays, and it reads once and then only gets in the way. */}
+        <abbr className="inspector-sidebar__habitat-type" title={HABITAT_DESCRIPTION[habitat.type]}>
+          {HABITAT_LABEL[habitat.type]}
+        </abbr>
+        {/* Only a rolled habitat is an estimate. A hand-authored one (no host composition
+            to roll from — see HabitatAssignment.composition) is a stated fact about a
+            place someone placed deliberately, so it carries no asterisk. */}
+        {habitat.composition !== undefined && (
+          <EstimatedMarker title="Procedurally assigned from this object's size, composition, and how costly it is to reach — see notes/distribution.md." />
+        )}
+      </dd>
+      {/* Rendered from the habitat's design record by the one shared row builder, so an
+          authored habitat and a generated one of the same type show the same rows. */}
+      <ParameterRows rows={habitatRows(habitat.design)} />
+    </dl>
+  );
+}
+
+/** The population tab: who lives here. Just headcount and density for now. */
+function PopulationTab({ object, rows }: { object: InspectableObject; rows: HabitatParameter[] }) {
+  return (
+    <>
+      <dl>
+        <ParameterRows rows={rows} />
+      </dl>
+      {object.settlement?.note && <p className="inspector-sidebar__settlement-note">{object.settlement.note}</p>}
+    </>
+  );
+}
+
 export function InspectorSidebar() {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<InspectorScene | null>(null);
@@ -310,6 +459,8 @@ export function InspectorSidebar() {
   const [isGeneratingShape, setIsGeneratingShape] = useState(false);
   /** Viewport scale, km per rendered pixel — reported by InspectorScene as the camera moves, undefined while nothing is on screen. */
   const [kmPerPixel, setKmPerPixel] = useState<number | undefined>(undefined);
+  /** The tab last picked — kept across selections, and fallen back from (see activeTab) when the new object hasn't got it. */
+  const [requestedTab, setRequestedTab] = useState<InspectorTab>('body');
 
   useEffect(() => {
     const container = containerRef.current;
@@ -337,6 +488,16 @@ export function InspectorSidebar() {
     sceneRef.current?.setView(view);
   }, [view]);
 
+  const peopleRows = selected ? objectPopulationRows(selected) : [];
+  const tabs: [InspectorTab, string][] | undefined = selected
+    ? [
+        ['body', bodyTabLabel(selected)],
+        ...(selected.habitat ? [['habitat', 'Habitat'] as [InspectorTab, string]] : []),
+        ...(peopleRows.length > 0 ? [['population', 'Population'] as [InspectorTab, string]] : []),
+      ]
+    : undefined;
+  const activeTab = tabs?.some(([tab]) => tab === requestedTab) ? requestedTab : 'body';
+
   return (
     <aside className="inspector-sidebar">
       <div className="inspector-sidebar__viewport-wrapper">
@@ -349,94 +510,20 @@ export function InspectorSidebar() {
         {selected && kmPerPixel !== undefined && <ScaleBar kmPerPixel={kmPerPixel} />}
         {selected && hasBodyViewChoice(selected) && <BodyViewToggle object={selected} view={view} />}
       </div>
-      {selected ? (
+      {selected && tabs ? (
         <div className="inspector-sidebar__details">
           <h2>{selected.name}</h2>
-          <dl>
-            <dt>Kind</dt>
-            <dd>{KIND_LABELS[selected.kind]}</dd>
-            {view === 'natural' && <NaturalBodyRows object={selected} />}
-          </dl>
-          {selected.orbit && selected.hovers && (
-            <>
-              <h3>Station</h3>
-              <dl>
-                <dt>Distance from Sun</dt>
-                <dd>{formatOrbitDistance(selected.orbit.a, selected.parentId !== undefined)}</dd>
-              </dl>
-              <p className="inspector-sidebar__settlement-note">
-                Holds this position on sunlight pressure alone, rather than orbiting &mdash; so it has no
-                periapsis, eccentricity or period to quote.
-              </p>
-            </>
-          )}
-          {selected.orbit && !selected.hovers && (
-            <>
-              <h3>Orbit</h3>
-              <dl>
-                <dt>Periapsis</dt>
-                <dd>{formatOrbitDistance(selected.orbit.a * (1 - selected.orbit.e), selected.parentId !== undefined)}</dd>
-                <dt>Apoapsis</dt>
-                <dd>{formatOrbitDistance(selected.orbit.a * (1 + selected.orbit.e), selected.parentId !== undefined)}</dd>
-                <dt>Eccentricity</dt>
-                <dd>{selected.orbit.e.toFixed(3)}</dd>
-                <dt>Inclination</dt>
-                <dd>{selected.orbit.iDeg.toFixed(2)}°</dd>
-                <dt>Orbital period</dt>
-                <dd>{formatPeriod(orbitalPeriodDays(selected.orbit))}</dd>
-              </dl>
-            </>
-          )}
-          {selected.settlement && (
-            <>
-              <h3>Settlement</h3>
-              <dl>
-                <dt>Residents</dt>
-                <dd>{formatPopulation(selected.settlement.population)}</dd>
-              </dl>
-              {selected.settlement.note && (
-                <p className="inspector-sidebar__settlement-note">{selected.settlement.note}</p>
-              )}
-            </>
-          )}
-          {view === 'habitat' && selected.habitat && (
-            <>
-              <h3>Habitat</h3>
-              <dl>
-                <dt>Type</dt>
-                <dd>
-                  {/* The type's one-line gloss lives here as a tooltip rather than as a paragraph
-                      under the table — it's the same "what even is this?" role the spectral-type
-                      descriptor plays, and it reads once and then only gets in the way. */}
-                  <abbr className="inspector-sidebar__habitat-type" title={HABITAT_DESCRIPTION[selected.habitat.type]}>
-                    {HABITAT_LABEL[selected.habitat.type]}
-                  </abbr>
-                  {/* Only a rolled habitat is an estimate. A hand-authored one (no host composition
-                      to roll from — see HabitatAssignment.composition) is a stated fact about a
-                      place someone placed deliberately, so it carries no asterisk. */}
-                  {selected.habitat.composition !== undefined && (
-                    <EstimatedMarker title="Procedurally assigned from this object's size, composition, and how costly it is to reach — see notes/distribution.md." />
-                  )}
-                </dd>
-                {/* Rendered from the habitat's design record by the one shared row builder, so an
-                    authored habitat and a generated one of the same type show the same rows. */}
-                {habitatRows(selected.habitat.design).map((parameter) => (
-                  <Fragment key={parameter.label}>
-                    <dt>{parameter.label}</dt>
-                    <dd>{parameter.value}</dd>
-                  </Fragment>
-                ))}
-                {/* "Residents", not "Population" — the row above already uses that word for the
-                    object's dynamical population (NEO, Main-Belt, …), which is a different thing. */}
-                {isInhabited(selected.habitat.type) && selected.habitat.design.population !== undefined && (
-                  <>
-                    <dt>Residents</dt>
-                    <dd>{formatPopulation(selected.habitat.design.population)}</dd>
-                  </>
-                )}
-              </dl>
-            </>
-          )}
+          <InspectorTabs tabs={tabs} active={activeTab} onSelect={setRequestedTab} />
+          <div
+            id="inspector-tab-panel"
+            role="tabpanel"
+            aria-labelledby={tabs.length > 1 ? `inspector-tab-${activeTab}` : undefined}
+            className="inspector-sidebar__tab-panel"
+          >
+            {activeTab === 'body' && <BodyTab object={selected} />}
+            {activeTab === 'habitat' && selected.habitat && <HabitatTab habitat={selected.habitat} />}
+            {activeTab === 'population' && <PopulationTab object={selected} rows={peopleRows} />}
+          </div>
           {comparison ? (
             <TransitSection from={selected} to={comparison} />
           ) : (

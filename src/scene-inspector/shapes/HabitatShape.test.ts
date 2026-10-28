@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import syntheticBodiesSource from '../../../data-pipeline/synthetic-bodies.json';
 import type { HabitatDesign } from '../../data/habitatDesign';
+import { asteroidComposition } from '../../data/asteroidComposition';
 import { buildHabitatModel } from './HabitatShape';
 import type { LandscapeParameters } from './habitats/landscape';
 
@@ -32,5 +33,21 @@ describe('buildHabitatModel', () => {
 
   it('gives the same body the same world every time', () => {
     expect(landSeeds('sel4-bishop-rings-0')).toEqual(landSeeds('sel4-bishop-rings-0'));
+  });
+});
+
+describe('buildHabitatModel for a mining complex', () => {
+  function tentVertices(isMonolithic: boolean): number {
+    const composition = { ...asteroidComposition('mine-fixture', 'S', 30), isMonolithic };
+    const design: HabitatDesign = { type: 'miningComplex', geometry: { kind: 'mining', hostMassKg: composition.massKg, extractionFraction: 0.4 } };
+    const model = buildHabitatModel({ type: 'miningComplex', design, composition }, 15, 'mine-fixture')!;
+    model.setHostShape!(new THREE.IcosahedronGeometry(1, 7));
+    const membranes = model.object.getObjectByName('tent membranes') as THREE.Mesh;
+    return membranes.geometry.getAttribute('position')?.count ?? 0;
+  }
+
+  it('tents a rubble pile’s workings, and leaves a monolith’s pits open', () => {
+    expect(tentVertices(false)).toBeGreaterThan(0);
+    expect(tentVertices(true)).toBe(0);
   });
 });

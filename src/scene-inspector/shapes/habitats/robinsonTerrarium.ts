@@ -5,6 +5,7 @@ import { finishModel, gridSurface, horizontalRing, hullPlating, toNonIndexed, ty
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { placeholderRock, rockAppearance } from './hostRock';
 import { landMaterial } from './landscape';
+import { HOST_ROCK_CLEARANCE, separatePowerGear, type PowerSupply } from './powerSource';
 import { surfaceStructures, type SurfaceStructureKind } from './surfaceStructures';
 
 /**
@@ -38,6 +39,11 @@ import { surfaceStructures, type SurfaceStructureKind } from './surfaceStructure
  * The rock's outside is worked too — the cavity's spoil long since processed, and the surface given over
  * to the industry that keeps the interior going: solar arrays, tank farms, radiators, outposts, antennas
  * and landing pads scattered over it (see surfaceStructures.ts), clear of the portals.
+ *
+ * Its **power** (powerSource.ts) is too much for those: a rock turning its whole surface through the Sun
+ * collects only a quarter of what the same panels would facing it. So a stationary axle runs out of the
+ * far portal, on bearings, to wings that face the Sun; past SOLAR_POWER_MAX_AU, a fusion plant there
+ * instead.
  */
 export function buildRobinsonTerrarium(
   design: TerrariumDesign,
@@ -45,6 +51,7 @@ export function buildRobinsonTerrarium(
   spectralType: string,
   seed: number,
   finish?: StructuralFinish,
+  power?: PowerSupply,
 ): HabitatModel {
   const hostRadiusM = hostRadiusKm * 1000;
   const cavityRadius = design.cavityRadiusM / hostRadiusM;
@@ -76,6 +83,15 @@ export function buildRobinsonTerrarium(
 
   const content = new THREE.Group();
   content.add(rotor);
+  // On an axle from the far end of the cavity, out through the portal.
+  content.add(
+    ...separatePowerGear(
+      power,
+      { unitM: hostRadiusM, anchorY: -HOST_ROCK_CLEARANCE, alignment: 'azimuth', axle: { fromY: -cavityLength / 2, radius: portal * 0.12 } },
+      materials,
+      seed,
+    ),
+  );
   return finishModel({
     content,
     kmPerUnit: hostRadiusKm,

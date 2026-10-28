@@ -67,11 +67,12 @@ describe('HabitatModel.orient', () => {
 });
 
 describe('structuralFinish', () => {
-  it('gives each of the three common materials its own look', () => {
-    const steel = structuralFinish('Fe-Ni');
+  it('gives each of the four common materials its own look', () => {
+    const steel = structuralFinish('Maraging steel');
     const basalt = structuralFinish('Basalt fiber');
     const carbon = structuralFinish('Carbon fiber');
-    expect(new Set([steel.hull.color, basalt.hull.color, carbon.hull.color]).size).toBe(3);
+    const pbo = structuralFinish('PBO fiber');
+    expect(new Set([steel.hull.color, basalt.hull.color, carbon.hull.color, pbo.hull.color]).size).toBe(4);
     // Carbon fibre reads as the dark one, steel the bright one.
     const brightness = (hex: number): number => new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }).l;
     expect(brightness(carbon.hull.color)).toBeLessThan(brightness(basalt.hull.color));
@@ -82,7 +83,7 @@ describe('structuralFinish', () => {
     for (const material of new Set(Object.values(STRUCTURAL_MATERIAL))) {
       expect(structuralFinish(material)).toBeDefined();
     }
-    expect(structuralFinish(undefined)).toBe(structuralFinish('Fe-Ni'));
+    expect(structuralFinish(undefined)).toBe(structuralFinish('Maraging steel'));
     expect(structuralFinish('Raw silicate rock')).not.toBe(structuralFinish('Raw Fe-Ni'));
     expect(structuralFinish('Carbon nanotube')).not.toBe(structuralFinish('Carbon fiber'));
   });

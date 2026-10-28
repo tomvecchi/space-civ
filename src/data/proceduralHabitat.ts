@@ -7,6 +7,7 @@ import {
   HABITAT_SUNLIT,
   HABITAT_VOCATION,
   isRotatingGeometryType,
+  MILLENNIAL_MIN_RADIUS_M,
   ROTATING_GEOMETRY,
   SYNTHETIC_ONLY_TYPES,
   type HabitatFamily,
@@ -146,11 +147,13 @@ const ARRAY_MIN_PERIHELION_AU = 0.64;
 /** Spectral types dry enough to reduce to high-purity silicon: hydrated clays are poor feedstock, so C/B's comparable silicate content doesn't substitute. */
 const DRY_SILICATE_TYPES: SimplifiedSpectralType[] = ['S', 'Q', 'V'];
 /**
- * Smallest Millennial Sphere worth building, and so the floor below which no habitat of any kind
- * is possible. At 1,000 m³/resident a 10 m sphere houses about four people — an outpost rather
- * than a colony, which is the right character for the ~20 m fragment that yields it.
+ * Smallest sphere worth building, m, and so — as its mass — the floor below which no habitat of any
+ * kind is possible. A Dumbbell's spheres start here. A Millennial Sphere used to as well, but now
+ * starts at MILLENNIAL_MIN_RADIUS_M, and the hosts between that and this build a **modular station**
+ * instead, gated on this same mass, so the habitat floor sits exactly where it always has (it buys a
+ * station MODULAR_MIN_MODULES modules).
  *
- * This used to sit at 25 m (a ~45 m host), matching the "~50 m floor" in notes/distribution.md's
+ * That floor used to be 25 m (a ~45 m host), matching the "~50 m floor" in notes/distribution.md's
  * size-regime table. That figure is a leftover from the scarcity framing the notes were originally
  * written under: once nearly every object is developed, there's no reason a 20 m rock sitting in
  * settled space is left as bare rubble when it could carry a shielded outpost. The floor matters
@@ -229,13 +232,20 @@ function isEligible(type: HabitatType, context: GateContext): boolean {
     }
     case 'millennialSphere': {
       if (diameterKm >= TENTED_MIN_DIAMETER_KM) return false;
-      // Shielding plus the pressure wall, so the gate agrees with the sizing. At a 10 m sphere the
-      // wall is under a tenth of a kg/m2, so this barely moves the floor — it just can't disagree.
-      return (
-        millennialSphereMassKg(MIN_SPHERE_RADIUS_M, maxSpinRadiusM(composition.tier)) <=
-        composition.shieldingMassKg
-      );
+      // Shielding, pressure wall and air, so the gate agrees with the sizing.
+      return affordsMillennialSphere(composition);
     }
+    case 'modular':
+      // Exactly the hosts too small for a Millennial Sphere: the two never compete, so a station is
+      // never picked over a sphere the rock could have paid for — and the weight table, which isn't
+      // given a 'modular' entry (see BASE_TYPE_WEIGHT), never has to decide between them.
+      //
+      // Its floor is the old 10 m sphere's mass rather than a module count, so every host that could
+      // carry a habitat before still can, and nothing but the spheres it replaces changes type.
+      return (
+        !affordsMillennialSphere(composition) &&
+        millennialSphereMassKg(MIN_SPHERE_RADIUS_M, maxSpinRadiusM(composition.tier)) <= composition.shieldingMassKg
+      );
     case 'asteroidCaves':
       return (
         diameterKm >= CAVE_DIAMETER_RANGE_KM[0] &&
@@ -277,6 +287,11 @@ function isEligible(type: HabitatType, context: GateContext): boolean {
   }
 }
 
+/** Whether this host can pay for a Millennial Sphere of at least MILLENNIAL_MIN_RADIUS_M. */
+function affordsMillennialSphere(composition: AsteroidComposition): boolean {
+  return millennialSphereMassKg(MILLENNIAL_MIN_RADIUS_M, maxSpinRadiusM(composition.tier)) <= composition.shieldingMassKg;
+}
+
 // ---------------------------------------------------------------------------
 // Layer 2: vocation
 // ---------------------------------------------------------------------------
@@ -285,7 +300,7 @@ function isEligible(type: HabitatType, context: GateContext): boolean {
  * What each composition is *for*, from notes/distribution.md's spectral weight table. The split is
  * three industrial families: volatile/carbon-rich types are the only ones that can close a
  * life-support loop locally, dry silicates make the best solar cells and the worst farms, and
- * metal is a trap for habitats (its structural ceiling collapses to ~1.96 km) but the prize for
+ * metal is a trap for habitats (its structural ceiling is ~8× under fiber's) but the prize for
  * mining.
  */
 const VOCATION_WEIGHTS: Record<SimplifiedSpectralType, Record<HabitatVocation, number>> = {
@@ -399,6 +414,12 @@ function tentedAsteroidSizeFit(type: HabitatType, diameterKm: number): number {
   return Math.min(diameterKm / TENTED_MIN_DIAMETER_KM, 1);
 }
 
+/**
+ * 'modular' has no entry, and must not be given one: `regionallyFavouredTypes` picks its favourites by
+ * index into this table's keys, so adding a key reshuffles every region's favoured types across the
+ * whole catalogue. It doesn't need one either — no other zero-g type is eligible on a host that small
+ * (see its gate), so its weight is never compared with anything, and `?? 1` serves.
+ */
 const BASE_TYPE_WEIGHT: Partial<Record<HabitatType, number>> = {
   stanfordTorus: 1.0,
   bernalSphere: 1.0,

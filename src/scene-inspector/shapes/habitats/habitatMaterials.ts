@@ -48,12 +48,13 @@ interface SurfaceFinish {
 
 /**
  * One finish per structural material the sim names (see STRUCTURAL_MATERIAL, the terrarium's raw
- * rock, and the authored megastructures' exotic tiers), chosen so the three common ones are told
+ * rock, and the authored megastructures' exotic tiers), chosen so the four common ones are told
  * apart at a glance:
- *  - **Fe-Ni**: bright brushed steel — the original look.
+ *  - **Maraging steel**: bright brushed steel — the original look.
  *  - **Basalt fiber**: basalt-fibre composite is a warm bronze-brown with a faint sheen.
  *  - **Carbon fiber**: dark charcoal, glossier than either, catching the light as a sheen rather
  *    than a surface colour.
+ *  - **PBO fiber**: the fibre's own golden yellow, brighter and more saturated than basalt's bronze.
  *  - **Carbon nanotube / graphene**: darker still; nanotube with a cool tint, graphene a polished
  *    gunmetal.
  *  - **Raw Fe-Ni / raw silicate rock** (a terrarium's unprocessed host): rough, unpolished.
@@ -70,6 +71,10 @@ const FINISHES = {
   carbonFiber: {
     hull: { color: 0x4a4e55, roughness: 0.3, metalness: 0.25, envMapIntensity: 1.3 },
     frame: { color: 0x2e3137, roughness: 0.35, metalness: 0.4, envMapIntensity: 1.2 },
+  },
+  pboFiber: {
+    hull: { color: 0xc9a43c, roughness: 0.45, metalness: 0.1, envMapIntensity: 0.9 },
+    frame: { color: 0x8f7428, roughness: 0.45, metalness: 0.2, envMapIntensity: 0.9 },
   },
   carbonNanotube: {
     hull: { color: 0x3c4350, roughness: 0.25, metalness: 0.45, envMapIntensity: 1.4 },
@@ -101,6 +106,7 @@ export function structuralFinish(material: string | undefined): StructuralFinish
   if (name.includes('nanotube')) return FINISHES.carbonNanotube;
   if (name.includes('carbon')) return FINISHES.carbonFiber;
   if (name.includes('basalt')) return FINISHES.basaltFiber;
+  if (name.includes('pbo')) return FINISHES.pboFiber;
   return FINISHES.steel;
 }
 

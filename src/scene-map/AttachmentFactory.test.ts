@@ -138,3 +138,49 @@ describe('space elevators', () => {
     expect(object.children).toHaveLength(0);
   });
 });
+
+/**
+ * Saturn's rings and the planet's shadow across them — drawn per pixel, so what's checkable without a
+ * GPU is what the shader is handed: no baked colours, and the Sun in the ring's own frame.
+ */
+describe('planet shadow on a ring', () => {
+  const saturn = buildPlanets().find((planet) => planet.id === 'saturn')!;
+  const ring = saturn.attachments!.find((attachment) => attachment.kind === 'ring')!;
+  const radiusSceneUnits = (saturn.physical.radiusKm ?? 0) / AU_KM;
+  const sun = new THREE.Vector3(0.3, -0.5, 0.8).normalize();
+  const mesh = buildAttachmentMesh(ring, {
+    parentElements: saturn.elements,
+    axialTiltDeg: saturn.axialTiltDeg ?? 0,
+    pole: saturn.pole,
+    parentRadiusSceneUnits: radiusSceneUnits,
+    sunDirectionScene: sun,
+    synchronousRadiusSceneUnits: undefined,
+  }) as THREE.Mesh;
+
+  /** The uniforms the material binds when its program compiles, read back from a stand-in shader. */
+  function shadowUniforms() {
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: '#include <common>\n#include <begin_vertex>',
+      fragmentShader: '#include <common>\n#include <color_fragment>',
+    };
+    const material = mesh.material as THREE.Material;
+    material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer);
+    return shader.uniforms;
+  }
+
+  it('bakes nothing into the ring’s vertices, which drew the shadow’s edge as a sawtooth', () => {
+    expect(mesh.geometry.getAttribute('color')).toBeUndefined();
+    expect((mesh.material as THREE.MeshStandardMaterial).vertexColors).toBe(false);
+  });
+
+  it('hands the shader the Sun in the ring’s own frame, and the planet’s radius to measure the shadow in', () => {
+    const uniforms = shadowUniforms();
+    const sunLocal = uniforms.uShadowSun.value as THREE.Vector3;
+    expect(sunLocal.clone().applyQuaternion(mesh.quaternion).distanceTo(sun)).toBeLessThan(1e-9);
+    expect(uniforms.uShadowPlanetRadius.value).toBe(radiusSceneUnits);
+    // The Sun's angular radius from Saturn, ~0.0005 rad: what softens the shadow's edge.
+    expect(uniforms.uShadowSunAngle.value as number).toBeGreaterThan(0.0004);
+    expect(uniforms.uShadowSunAngle.value as number).toBeLessThan(0.0006);
+  });
+});

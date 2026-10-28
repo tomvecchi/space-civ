@@ -131,6 +131,23 @@ describe('buildDumbbell', () => {
     expect(metalInner / metalOuter).toBeGreaterThan(1.3);
   });
 
+  it('gives every floor of every sphere a landscape of its own', () => {
+    const model = buildDumbbell(design({ sphereCount: 5, floorsPerSphere: 10 }), 1, FIBER_MAX_RADIUS_M);
+    // The landscape is seeded by each floor's strip index (landUV.z), so distinct strips are distinct worlds.
+    const stripsPerSphere = spheres(model).map((sphere) => {
+      const floor = meshes(sphere).find((mesh) => (mesh.material as THREE.Material).customProgramCacheKey() === 'habitat-land')!;
+      const land = floor.geometry.getAttribute('landUV');
+      const strips = new Set<number>();
+      for (let index = 0; index < land.count; index++) strips.add(Math.round(land.getZ(index)));
+      return strips;
+    });
+    expect(stripsPerSphere).toHaveLength(5);
+    const all = new Set(stripsPerSphere.flatMap((strips) => [...strips]));
+    for (const strips of stripsPerSphere) expect(strips.size).toBe(10);
+    expect(all.size).toBe(50);
+    model.dispose();
+  });
+
   it('holds up the ring road with spokes between the spheres when there are fewer than four', () => {
     const spokeCount = (sphereCount: number): number => {
       const model = buildDumbbell(design({ sphereCount }), 1, FIBER_MAX_RADIUS_M);

@@ -238,6 +238,12 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
     radiating capacity that caps a zero-g population is 5.4× better at 40 AU than at 1 AU.
   * 234 B residents each, thermally limited and settled far below that ceiling (occupancy 0.04 at this
     size), so the limiting factor reads *Room per resident* — it is a decision, not a constraint.
+  * Rendered as the Millennial Sphere's glass shell (tinted sky-blue, though the real skin is opaque)
+    with no compartments inside. Lit by Candesce at the centre and 12 lesser suns scattered through
+    the volume, each a point light. The people live in **web cities**, one per 50 M residents (~4,700),
+    clustered round the lesser suns — none round Candesce, too hot. Every city has the same fixed
+    20 km geometry: a hub with three orb-webs of cable at right angles, hung with buildings, with no
+    city-block texture. From afar, each sun and city is drawn as a beacon dot a few pixels across.
 
 * Moon brain
   * A moon rebuilt as a computer. The concept is Bradbury's (Jupiter brains, Matrioshka brains) and the
@@ -353,9 +359,21 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
 
 * Millennial sphere
   * Source: *The Millennial Project* by Marshall Savage
+  * Smallest built: a 50 m radius (100 m across). A host that can't afford one builds a Modular station instead.
+  * **Power**, at 5 kW per resident, is drawn to scale on a mast through the poles, clear of any
+    radiator belt:
+    * Inside 5 AU, two **solar wings**, one above the north pole and one below the south, facing the
+      Sun. Their total area matches the design's `solarArrayAreaM2`, at 30% panel efficiency. At that
+      scale they're routinely wider than the sphere: a sphere's people need 4–6 times its own
+      cross-section in array.
+    * Past 5 AU, a **fusion plant** on a boom off the north pole. Its reactor's size comes from its
+      heat output at 1 MW/m³, and two fins radiate the 60% of that heat that isn't converted, glowing
+      at 950 K. Beside a large sphere the reactor is a speck: a 270 km sphere's 46 TW comes from a
+      drum about 530 m across, with ~830 km² of fins.
   * This is a spherical, zero-gravity habitat, i.e. no rotation.
   * Shielding mass (regolith, water, etc) covers the outside of the sphere, the inside is a shirt-sleeve weightless environment.
   * Population is capped by what the shell can radiate, but not *built* to that cap — large spheres are deliberately settled well below it, so a 267 km one holds billions rather than a hundred billion. See [distribution.md](distribution.md). If using water for shielding, then the outer layer is transparent.
+  * A sphere settled *past* that cap, over 1× its thermal load (only small ones are), sheds the rest through a **radiator belt** round its equator: a flat ring radiating from both faces at 300 K, held edge-on to the Sun as a Kalpana's is. Its area is the residents' heat (5 kW each) beyond what the skin sheds at the sphere's distance, over `2εσT⁴ − 0.05·S` per m² of belt.
   * Inside, it is divided up into 13 smaller spheres in an optimal packing arrangement. Each of these in turn is subdivided in the same way, giving it a fractal structure. (No more than 2 levels of the fractal need to be rendered).
     * Those cells are taken as **pressure boundaries**, not just districts, which is what makes large
       spheres possible at all. A thin-walled sphere needs wall mass proportional to its *radius* at
@@ -378,9 +396,42 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
   * I’ve seen estimates from 1-10 kW per person for a space colony, going to pick a reasonable compromise of 5 kW
   * Also, the waste heat needs to account for solar radiation. Close to the sun, the equilibrium temperature just from sunlight might actually be above room temp- requiring a Saturn-like equatorial radiator ring to shed the excess.
 
+* Modular station
+  * The bottom of the size range: the hosts too small for a Millennial Sphere worth the name. Below a
+    100 m sphere, its compartments would be ~33 m across and the "cities" on its strands tens of
+    metres long — a building, not a city. So a host that can't afford a 50 m-radius sphere builds an
+    ISS-like station instead: pressurised modules docked together, with solar arrays and radiators.
+    In the catalogue that is hosts of roughly 20–80 m.
+  * **Modules** are identical cylinders, 8 m across and 16 m long. That's twice an ISS module's
+    diameter, since nothing here has to fit a launch fairing, and about Skylab's size. The host's mass
+    buys as many as it can shield, each at the usual 10 t/m² over its whole skin (barrel and both ends),
+    plus its pressure wall and air. That comes to 2 modules at the bottom of the band and ~60 at the top.
+  * **Population** is the pressurised volume at **150 m³ per resident**: a spacecraft's allowance, not
+    the 1,000 m³ of open sky a Millennial Sphere gives. The ISS gives each of its seven crew ~130 m³.
+    At 1,000 m³, one module the size of the whole ISS would house less than one person. Stations
+    come out at 11–330 residents.
+  * **Not thermally limited.** Like any spacecraft it sheds all its heat (5 kW per resident) through
+    radiators, edge-on to the Sun as a Millennial Sphere's radiator belt is, so there's no thermal load.
+  * **Power:** solar arrays out to 5 AU, a fusion plant past that (sized as for a Millennial sphere). Every station in the current
+    catalogue is inside 5 AU, since hosts this small are only catalogued nearby.
+  * Rendered ISS-style:
+    * **Modules** branch out from a root node on a cubic lattice, mostly along one main stack. They
+      join through spherical nodes with docking tunnels, and end in domed caps. About 15% are
+      glowing-green greenhouses.
+    * **A truss** runs across the top on a pylon.
+    * **Radiator wings** stand out level from the truss, edge-on to the Sun.
+    * **Solar wings** hang above and below the truss's ends, outboard of the modules, facing the Sun.
+      Each is two blankets on a mast, ISS-like.
+    * Wing areas match the design's exactly. A fusion-powered station has no solar wings, and a
+      reactor on a boom instead.
+  * It is gated on the same host mass as the old smallest habitat (a 10 m sphere), so the floor below
+    which nothing can be built hasn't moved. Introducing the type changed only the 4,525 small
+    Millennial Spheres it replaced.
+
 * Tented craters
   * Source: *The Millennial Project* by Marshall Savage
   * Resembles an unmodified asteroid, except that its craters have been covered over by transparent material, and the insides terraformed into a low-gravity ecosystem. Idk how easy this is to render though. If it’s nontrivial, just stick some domes at random on the asteroid surface.
+  * Rendered as the host rock with a field of natural craters (bowls with raised rims) covering the enclosed fraction of its surface. Each crater's floor is terraformed land, under a tent anchored round its rim, with landing pads, solar arrays and the like on the bare rock between.
   * Population is based on the area of craters that have been enclosed in this way, times by some low density (low hundreds per km2).
     * That density is drawn per body rather than fixed, on the same curve the rotating types use — it thins with enclosed area and varies object to object, staying in the low hundreds throughout. See [distribution.md](distribution.md).
   * Ballpark estimate that this is about 20% of the total surface area.
@@ -391,6 +442,7 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
 
 * Tented asteroid
   * In this variant, the entire asteroid has been enclosed in a transparent membrane above its surface, and the surface terraformed.
+  * Rendered as the host rock, all of it terraformed land, inside a closed geodesic envelope of flat membrane panels standing a few percent of the radius clear of the ground, with a cable along every seam. It's the same tent construction as the tented craters, closed right round.
   * Population density is still low hundreds, but over the entire surface area of the asteroid.
     * True of the large bodies this entry was written about. It now reaches down to **0.2 km** hosts
       too, where three km² of ground under one membrane is a settlement rather than a landscape and
@@ -411,6 +463,15 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
   * This type of habitat leverages the low density of rubble-pile asteroids, which can be as much as 50% empty space.
   * The internal caverns of the asteroid have been transformed into a shirtsleeve, zero-g environment.
   * Population follows the same rules as for a Millennial Sphere: based on volume or thermal constraints, whichever is lower. Noting that only a fraction of the asteroid’s volume is available.
+  * Rendered as the host rock, worked over with surface structures, with up to 4 **window wells** bored
+    in as on the Robinson terrarium: a shaft through the rock, glazed where it opens into a cavern.
+    * Inside, the rock is modelled as a rubble pile of 36 lumpy boulders, blended where they touch. The
+      caverns are the gaps between them, and their walls are extracted as a surface (surface nets on a
+      56³ grid). The boulders are scaled so the gaps take the design's `cavernVolumeM3` share of the
+      rock, and the caverns stop at 75% of the rock's radius in every direction, so none breaks out.
+    * The walls are terraformed land at the population's density over the wall area — fields, woods
+      and towns, with no rivers or lakes, since there's no down for water to run toward. Up to 10 small
+      artificial suns float in the widest gaps, each lighting its own cavern.
 
 ### Uninhabited
 
@@ -429,6 +490,9 @@ flat, 4 stacked) and 7 McKendree pairs at Sun-Jupiter L4/L5 (3 stacked,
   * Appears as an asteroid (procedurally generated) whose surface is dotted with mining sites and mass-drivers.
   * Mining sites resemble clusters of cylinders, like an industrial plant or oil terminal, with radiator panels for cooling and solar arrays for power. Radiator panels can be distinguished by their red-hot blackbody glow.
   * Mass drivers resemble a long straight pair of rails pointing off into space, supported by guy wires.
+  * **How it's dug depends on the rock.** The excavations together take out about the body's extraction fraction of its volume, one mass driver standing at the middle of each.
+    * A **solid** body (a monolith, or anything outside the 0.2–200 km rubble-pile range) is worked in terraced open-cut pits.
+    * A **rubble pile**, nearly every host this size, can't be: it has almost no cohesion, so it won't hold a bench, and in its negligible gravity every scoop would throw loose regolith off into space. Its workings are smooth bowls **enclosed under tents**, the membrane keeping the dust in. That follows the large-scale mining concepts, which enclose and process (bagging, optical mining) rather than dig open pits. It's also the tented-craters look, which the two types share.
 
 * Mining remains
   * An asteroid that has been completely mined out.

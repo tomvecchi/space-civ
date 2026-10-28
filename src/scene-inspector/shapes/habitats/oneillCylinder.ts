@@ -15,6 +15,7 @@ import {
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { landMaterial } from './landscape';
+import { separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
  * The O'Neill cylinder — "Island Three", after Gerard O'Neill's *The High Frontier* (1976) and the
@@ -39,8 +40,13 @@ import { landMaterial } from './landscape';
  *
  * The axis points at the Sun by design: built with the Sun at +Y, and turned to it by `orient`
  * (SunAlignment 'axis').
+ *
+ * Its **power** (powerSource.ts) can't go on the hulls: their sunward ends carry the agricultural rings
+ * and their sides the windows, and down the sunlight a whole hull shows only its end cap. So a stationary
+ * annulus of panels square to the Sun hangs off the anti-Sun end of the frame, out past every mirror's
+ * reach, where it shades none of their light; past SOLAR_POWER_MAX_AU, a fusion plant there instead.
  */
-export function buildOneillCylinder(design: RotatingDesign, seed: number, finish?: StructuralFinish): HabitatModel {  const R = 1;
+export function buildOneillCylinder(design: RotatingDesign, seed: number, finish?: StructuralFinish, power?: PowerSupply): HabitatModel {  const R = 1;
   const L = (design.lengthM ?? (ROTATING_GEOMETRY.oneillClassic.lengthCoefficient ?? 8) * design.spinRadiusM) / design.spinRadiusM;
   const materials = habitatMaterials(finish);
 
@@ -70,6 +76,12 @@ export function buildOneillCylinder(design: RotatingDesign, seed: number, finish
     }
   }
   content.add(new THREE.Mesh(buildComplexFrame(R, L, hullPositions, spacing), materials.frame));
+  // Clear of every hull's mirrors and agricultural ring, seen down the axis.
+  const sunwardReach = Math.max(mirrorReach(R, L), (AGRICULTURAL_RING_RADIUS_R + 0.1) * R);
+  const clearRadius = (Math.max(...hullPositions.map((position) => Math.hypot(position.x, position.z))) + sunwardReach) * 1.05;
+  content.add(
+    ...separatePowerGear(power, { unitM: design.spinRadiusM / R, anchorY: -(L / 2 + (FRAME_OFFSET_R + 0.45) * R), alignment: 'axis', clearRadius }, materials, seed),
+  );
 
   return finishModel({
     content,

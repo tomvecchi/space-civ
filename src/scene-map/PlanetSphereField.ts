@@ -5,13 +5,15 @@ import { computePosition } from '../orbital-mechanics/kepler';
 import { ringPlaneNormal } from '../orbital-mechanics/orientation';
 import type { AttachmentContext } from './AttachmentFactory';
 import { buildAttachmentMesh } from './AttachmentFactory';
-import { buildShadowColorAttribute, isPointInRingShadow } from './analyticShadows';
+import { addRingShadow, sunAngularRadius } from './analyticShadows';
 import { MIN_RESOLVED_DIAMETER_PX, projectedDiameterPx } from './apparentSize';
 import { toSceneVector } from './coordinateFrame';
 import type { PlanetMarkers } from './PlanetMarkers';
 import { synchronousOrbitRadiusKm } from '../data/planetPhysics';
 import { MOON_COLOR, PLANET_COLORS } from './planetColors';
-import { TO_SCALE_RENDER_ORDER, UNIT_SPHERE_GEOMETRY } from './toScaleRendering';
+import { FINE_UNIT_SPHERE_GEOMETRY, TO_SCALE_RENDER_ORDER, UNIT_SPHERE_GEOMETRY } from './toScaleRendering';
+import { planetTexture } from '../scene-inspector/shapes/planetTextures';
+import { worldDressing, type WorldDressing } from '../scene-inspector/shapes/worldDressing';
 
 interface Entry {
   id: string;
@@ -21,8 +23,10 @@ interface Entry {
   radiusSceneUnits: number;
   /** Rings today, later other megastructure attachments — see CelestialObject.attachments. Empty for anything without one. Shown/hidden in lockstep with `mesh` (see updateVisibility): "rendered at the same time the sphere is" is a deliberate choice, not every attachment kind necessarily needs its own independent LOD threshold the way the sphere does. */
   attachmentMeshes: THREE.Object3D[];
-  /** Set only for a ringed planet, whose sphere gets a *cloned* geometry (see the constructor) so its ring's shadow can be baked into per-vertex colors without darkening every other body sharing UNIT_SPHERE_GEOMETRY. Disposed alongside `material`; undefined (nothing to dispose) for everything else, which keeps sharing the module-level singleton. */
-  ownGeometry?: THREE.BufferGeometry;
+  /** A settled world's atmosphere, clouds or tent (see worldDressing) — shown, placed and turned with its sphere. */
+  dressing?: WorldDressing;
+  /** Toward the Sun from this body, scene frame — fixed, since the epoch is. Set for a dressed body, whose sky it lights. */
+  sunDirection?: THREE.Vector3;
 }
 
 /**
@@ -41,11 +45,11 @@ interface Entry {
  * dozen distance checks) finds it's crossed MIN_RESOLVED_DIAMETER_PX, at which point it also hides
  * that body's marker sprite so exactly one visual represents it at a time.
  *
- * A ringed planet also gets an analytic shadow baked into both its own sphere (the dark band its
- * ring casts across it) and its ring (the shadow the planet itself casts across the ring) — see
- * analyticShadows.ts. This is a one-time, per-vertex calculation at construction, not a live
- * shadow map: the app's epoch is fixed (no time animation), so the Sun's direction relative to any
- * body never changes during a session, and there's nothing to keep re-rendering.
+ * A ringed planet also gets analytic shadows on both its own sphere (the dark band its ring casts
+ * across it) and its ring (the shadow the planet itself casts across the ring) — see
+ * analyticShadows.ts. Exact geometry worked per pixel in each material's shader, set up once at
+ * construction rather than a live shadow map: the app's epoch is fixed (no time animation), so the
+ * Sun's direction relative to any body never changes during a session.
  *
  * Deliberately excludes `kind: 'synthetic'` bodies: they are a point cloud (see SyntheticBodyField),
  * so they never get an always-on to-scale sphere here — only the currently *selected* one does, via
@@ -60,7 +64,9 @@ export class PlanetSphereField {
       if (object.kind !== 'planet' && object.kind !== 'moon') continue;
 
       const isMoon = object.kind === 'moon';
-      const color = isMoon ? MOON_COLOR : (PLANET_COLORS[object.id] ?? 0xffffff);
+      // A body with a surface map wears it, as in the inspector (see planetTextures.ts), untinted.
+      const map = planetTexture(object.id);
+      const color = map ? 0xffffff : isMoon ? MOON_COLOR : (PLANET_COLORS[object.id] ?? 0xffffff);
       // Same color the marker sprite it replaces already uses (see PlanetMarkers) — the swap
       // should read as "this dot grew into a sphere," not a color change. Lit (not Basic) so it
       // picks up MapScene's sun light and actually reads as a sphere (day/night terminator) rather
@@ -75,8 +81,9 @@ export class PlanetSphereField {
       // made it paint over things it should have been behind. See TO_SCALE_RENDER_ORDER.
       const material = new THREE.MeshStandardMaterial({
         color,
-        roughness: 0.9,
-        metalness: 0.05,
+        map: map ?? null,
+        roughness: map ? 0.85 : 0.9,
+        metalness: map ? 0 : 0.05,
         fog: false,
       });
 
@@ -93,7 +100,7 @@ export class PlanetSphereField {
       }
 
       const attachments = object.attachments ?? [];
-      // Rings specifically, for the analytic shadow bake below — that is a ring-only concern, where
+      // Rings specifically, for the analytic shadow below — that is a ring-only concern, where
       // mesh *building* (further down) covers every kind.
       const ringAttachments = attachments.filter(
         (attachment): attachment is RingAttachment => attachment.kind === 'ring',
@@ -103,8 +110,9 @@ export class PlanetSphereField {
       // PlanetMarkers derives, which doesn't exist yet at construction time) since this only needs
       // the *true* heliocentric position once anyway. For any attachment at all, not just rings: the
       // context below hands it to every kind, and only a ring happens to read it today.
+      const dressing = worldDressing(object.id, { fog: false });
       const sunDirectionScene =
-        attachments.length > 0
+        attachments.length > 0 || dressing
           ? toSceneVector(sunDirectionFrom(computePosition(object.elements, epochJD))).normalize()
           : undefined;
       // A space elevator reaches exactly to synchronous orbit, so it needs that radius — and gets it
@@ -112,31 +120,29 @@ export class PlanetSphereField {
       // land on the ring it serves rather than near it.
       const synchronousRadiusKm = synchronousOrbitRadiusKm(object.id);
 
-      let ownGeometry: THREE.BufferGeometry | undefined;
-      let geometry: THREE.BufferGeometry = UNIT_SPHERE_GEOMETRY;
+      // A mapped or dressed body is turned to its real pole, so its map sits the right way up — north
+      // along the same axis its rings are square to — and drawn on the finer sphere its atmosphere needs
+      // (see FINE_SPHERE_SEGMENTS). Anything else is a plain colour, and stays as it was.
+      const turned = map !== undefined || dressing !== undefined;
+      const orientation = new THREE.Quaternion();
+      if (turned) {
+        const pole = toSceneVector(ringPlaneNormal(object.elements.iDeg, object.elements.omDeg, object.axialTiltDeg ?? 0, object.pole)).normalize();
+        orientation.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pole);
+      }
+      const geometry = turned ? FINE_UNIT_SPHERE_GEOMETRY : UNIT_SPHERE_GEOMETRY;
+      // The rings' shadow across the planet, per pixel (see analyticShadows.ts), in the sphere's own
+      // frame: the Sun and the ring plane's normal turned back by its orientation.
       if (ringAttachments.length > 0 && sunDirectionScene) {
-        const ringPlanes = ringAttachments.map((ring) => ({
-          normal: toSceneVector(
-            ringPlaneNormal(object.elements.iDeg, object.elements.omDeg, object.axialTiltDeg ?? 0, object.pole),
-          ).normalize(),
-          innerRadius: ring.innerRadiusKm / AU_KM,
-          outerRadius: ring.outerRadiusKm / AU_KM,
-        }));
-        // A unit-sphere clone, not the shared UNIT_SPHERE_GEOMETRY: this planet's ring-shadow band
-        // is unique to it, and baking it into the shared geometry would darken that same band on
-        // every other body's sphere too.
-        ownGeometry = UNIT_SPHERE_GEOMETRY.clone();
-        const colorAttribute = buildShadowColorAttribute(
-          ownGeometry.getAttribute('position') as THREE.BufferAttribute,
-          (localVertex) => localVertex.multiplyScalar(radiusSceneUnits),
-          (worldPosition) =>
-            ringPlanes.some((ring) =>
-              isPointInRingShadow(worldPosition, sunDirectionScene, ring.normal, ring.innerRadius, ring.outerRadius),
-            ),
+        const toLocal = orientation.clone().invert();
+        const ringNormal = toSceneVector(ringPlaneNormal(object.elements.iDeg, object.elements.omDeg, object.axialTiltDeg ?? 0, object.pole)).normalize();
+        const radiusKm = object.physical.radiusKm ?? 1;
+        addRingShadow(
+          material,
+          ringAttachments.map((ring) => ({ inner: ring.innerRadiusKm / radiusKm, outer: ring.outerRadiusKm / radiusKm, opacity: ring.opacity })),
+          sunDirectionScene.clone().applyQuaternion(toLocal),
+          ringNormal.applyQuaternion(toLocal),
+          sunAngularRadius(object.elements.a),
         );
-        ownGeometry.setAttribute('color', colorAttribute);
-        material.vertexColors = true;
-        geometry = ownGeometry;
       }
 
       const mesh = new THREE.Mesh(geometry, material);
@@ -145,7 +151,15 @@ export class PlanetSphereField {
       // otherwise paint over this sphere regardless of actual depth.
       mesh.renderOrder = TO_SCALE_RENDER_ORDER;
       mesh.scale.set(...scale);
+      mesh.quaternion.copy(orientation);
       this.group.add(mesh);
+
+      if (dressing) {
+        dressing.group.scale.setScalar(radiusSceneUnits);
+        dressing.group.quaternion.copy(mesh.quaternion);
+        dressing.group.visible = false;
+        this.group.add(dressing.group);
+      }
 
       // Siblings of the sphere, not children: an attachment's own scale/position is computed
       // directly from real-world km values (see AttachmentFactory), never inherited from the
@@ -167,7 +181,7 @@ export class PlanetSphereField {
         return attachmentMesh;
       });
 
-      this.entries.push({ id: object.id, mesh, material, radiusSceneUnits, attachmentMeshes, ownGeometry });
+      this.entries.push({ id: object.id, mesh, material, radiusSceneUnits, attachmentMeshes, dressing, sunDirection: sunDirectionScene });
     }
   }
 
@@ -177,6 +191,7 @@ export class PlanetSphereField {
       const position = planetMarkers.getPositionById(entry.id);
       if (!position) continue;
       entry.mesh.position.copy(position);
+      entry.dressing?.group.position.copy(position);
       for (const attachmentMesh of entry.attachmentMeshes) {
         attachmentMesh.position.copy(position);
       }
@@ -196,16 +211,24 @@ export class PlanetSphereField {
       const resolved = diameterPx >= MIN_RESOLVED_DIAMETER_PX;
       entry.mesh.visible = resolved;
       planetMarkers.setMarkerVisible(entry.id, !resolved);
+      if (entry.dressing) entry.dressing.group.visible = resolved;
       for (const attachmentMesh of entry.attachmentMeshes) {
         attachmentMesh.visible = resolved;
       }
     }
   }
 
+  /** Drifts the clouds of every world on screen and points its sky at the Sun and at `camera` — every frame, from MapScene.animate, after `updateVisibility`. */
+  update(elapsedS: number, camera: THREE.Camera): void {
+    for (const entry of this.entries) {
+      if (entry.dressing?.group.visible && entry.sunDirection) entry.dressing.update(elapsedS, camera, entry.sunDirection);
+    }
+  }
+
   dispose(): void {
     for (const entry of this.entries) {
       entry.material.dispose();
-      entry.ownGeometry?.dispose();
+      entry.dressing?.dispose();
       // Unlike the shared UNIT_SPHERE_GEOMETRY, an attachment's geometry is per-instance (a ring's
       // inner/outer radii vary per body, so there's no single shape to share) — dispose it here.
       // .traverse rather than assuming a single Mesh: AttachmentFactory returns THREE.Object3D

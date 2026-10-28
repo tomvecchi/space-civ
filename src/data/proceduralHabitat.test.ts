@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DeckPlan } from './habitatSizing';
+import { validateHabitatDesign } from './habitatDesignValidation';
 import { asteroidComposition, G0, materialTier, maxSpinRadiusM, maxUsefulSpinRadiusM } from './asteroidComposition';
 import {
   comfortSpinRadiusM,
@@ -29,14 +30,22 @@ import {
   TENTED_DENSITY_MIN_PER_KM2,
   TENTED_DENSITY_REFERENCE_AREA_KM2,
   TENTED_DENSITY_REFERENCE_PER_KM2,
+  MILLENNIAL_MIN_RADIUS_M,
+  MODULAR_MIN_MODULES,
+  SOLAR_POWER_MAX_AU,
+  MODULAR_VOLUME_PER_RESIDENT_M3,
+  MIRROR_MAX_LEVELS,
 } from './habitatCatalog';
 import {
   canStackAtRadiusM,
   deckPlanFor,
   dumbbellDeckMassKg,
   dumbbellFloorAreaM2,
+  designPowerW,
   habitatLightingW,
   habitatPowerW,
+  mirrorLitAreaM2,
+  solarPower,
   millennialSphereAirMassKg,
   millennialSphereMassKg,
   millennialSphereRadiusM,
@@ -77,7 +86,7 @@ import {
 } from './habitatCatalog';
 import { habitatDesign } from './habitatSizing';
 import { habitatRows } from './habitatRows';
-import type { DumbbellDesign } from './habitatDesign';
+import type { DumbbellDesign, RotatingDesign } from './habitatDesign';
 import { minorMoonHabitat } from './minorMoonHabitat';
 import { classifyMinorPlanet } from './minorPlanetClassification';
 import { SETTLED_WORLDS, settledWorldFor } from './settledWorlds';
@@ -109,10 +118,17 @@ const FLAT_1KM: DeckPlan = { ceilingHeightM: DEFAULT_CEILING_HEIGHT_M, stacked: 
 const STACKED_1KM: DeckPlan = { ceilingHeightM: DEFAULT_CEILING_HEIGHT_M, stacked: true };
 
 describe('material ceilings', () => {
-  it('reproduces the two tier r_max values from sizing.md', () => {
-    // "Fiber-tier ... r_max ≈ 90–95 km" and "Metal-tier (Fe-Ni) ... r_max ≈ 1.96 km".
+  it('reproduces the three asteroid tier r_max values from sizing.md', () => {
+    // "Fiber-tier ... r_max ≈ 90.6 km", "Polymer-tier (PBO) ... ≈ 151.6 km", "Metal-tier (maraging steel) ... ≈ 10.8 km".
     expect(maxSpinRadiusM('fiber') / 1000).toBeCloseTo(90.6, 1);
-    expect(maxSpinRadiusM('metal') / 1000).toBeCloseTo(1.96, 2);
+    expect(maxSpinRadiusM('polymer') / 1000).toBeCloseTo(151.6, 1);
+    expect(maxSpinRadiusM('metal') / 1000).toBeCloseTo(10.83, 2);
+  });
+
+  it('builds D/P/T from PBO, M/X from maraging steel, and the rest from fibre', () => {
+    for (const spectralType of ['D', 'P', 'T'] as const) expect(materialTier(spectralType)).toBe('polymer');
+    for (const spectralType of ['M', 'X'] as const) expect(materialTier(spectralType)).toBe('metal');
+    for (const spectralType of ['C', 'B', 'K', 'S', 'Q', 'V'] as const) expect(materialTier(spectralType)).toBe('fiber');
   });
 });
 
@@ -675,7 +691,7 @@ describe('dumbbell tether', () => {
   it('charges a metal-tier host far more for the same reach', () => {
     const reachM = 5_000;
     expect(tetherMassRatio(reachM, maxSpinRadiusM('metal'))).toBeGreaterThan(
-      tetherMassRatio(reachM, rMax) * 10,
+      tetherMassRatio(reachM, rMax) * 5,
     );
   });
 });
@@ -845,8 +861,8 @@ describe('millennial sphere pressure wall', () => {
 
   /**
    * Both r³ terms overtake the r² shielding, and the air gets there two orders of magnitude earlier —
-   * at 25 km against the wall's 458 km. Which one wins is a fact about the material: fiber's thin
-   * wall loses to its own air by 18×, metal's much thicker wall beats it.
+   * at 25 km against the wall's 458 km. How far the air wins by is a fact about the material: fiber's
+   * thin wall loses to its own air by 18×, maraging steel's 8× thicker one only by ~2×.
    */
   it('is beaten by its own air long before its pressure wall', () => {
     const airCrossoverM = (3 * SHIELDING_KG_PER_M2) / CABIN_AIR_DENSITY_KG_PER_M3;
@@ -856,12 +872,13 @@ describe('millennial sphere pressure wall', () => {
       shellAreaAt(airCrossoverM) * SHIELDING_KG_PER_M2,
       -6,
     );
-    // Air-to-wall is a fixed ratio at every radius, and it flips between the two tiers.
+    // Air-to-wall is a fixed ratio at every radius, scaling with the tier's r_max.
     const airOverWall = (tier: 'fiber' | 'metal', radiusM: number) =>
       millennialSphereAirMassKg(radiusM) / (shellAreaAt(radiusM) * pressureWallKgPerM2(radiusM, maxSpinRadiusM(tier)));
     expect(airOverWall('fiber', 1_000)).toBeCloseTo(airOverWall('fiber', 400_000), 6);
     expect(airOverWall('fiber', 1_000)).toBeCloseTo(18.3, 1);
-    expect(airOverWall('metal', 1_000)).toBeLessThan(1);
+    expect(airOverWall('metal', 1_000)).toBeCloseTo(airOverWall('fiber', 1_000) * (maxSpinRadiusM('metal') / rMax), 6);
+    expect(airOverWall('metal', 1_000)).toBeGreaterThan(1);
   });
 
   it('never buys a bigger sphere than shielding alone would, and self-limits', () => {
@@ -883,7 +900,7 @@ describe('millennial sphere pressure wall', () => {
     expect(millennialSphereRadiusM(budgetKg, rMax) / 2_640).toBeGreaterThan(0.99);
   });
 
-  /** Metal tier has 46x less r_max, so it pays 46x more wall for the same radius — the same trap it hits everywhere else. */
+  /** Metal tier has 8.4x less r_max, so it pays 8.4x more wall for the same radius — the same trap it hits everywhere else. */
   it('charges a metal-tier host far more for the same sphere', () => {
     expect(pressureWallKgPerM2(5_000, maxSpinRadiusM('metal')) / pressureWallKgPerM2(5_000, rMax)).toBeCloseTo(
       rMax / maxSpinRadiusM('metal'),
@@ -928,6 +945,45 @@ describe('energy use', () => {
       0,
     );
     expect(habitatPowerW('stanfordTorus', 1_000, 1e6)).toBeCloseTo(1_000 * POWER_PER_RESIDENT_W, 0);
+  });
+
+  /** A cylinder's sun mirror lights the innermost level, the one floor sunlight down the axis reaches, for free. */
+  describe('a stacking cylinder’s sun mirror', () => {
+    const cylinder = { hullCount: 2, spinRadiusM: 5_000, lengthM: 6_500, ceilingHeightM: 200 };
+
+    it('lights the whole floor of a single-level cylinder', () => {
+      for (const levelCount of [undefined, 1]) {
+        expect(mirrorLitAreaM2('kalpana', { ...cylinder, levelCount })).toBeCloseTo(2 * 2 * Math.PI * 5_000 * 6_500, 0);
+      }
+    });
+
+    it('lights only the innermost level of a stack, up to MIRROR_MAX_LEVELS', () => {
+      for (const type of ['kalpana', 'hempsell'] as const) {
+        expect(mirrorLitAreaM2(type, { ...cylinder, levelCount: 6 })).toBeCloseTo(2 * 2 * Math.PI * 4_000 * 6_500, 0);
+        expect(mirrorLitAreaM2(type, { ...cylinder, levelCount: MIRROR_MAX_LEVELS })).toBeGreaterThan(0);
+        expect(mirrorLitAreaM2(type, { ...cylinder, levelCount: MIRROR_MAX_LEVELS + 1 })).toBe(0);
+      }
+    });
+
+    it('is on the Kalpana and Hempsell only', () => {
+      expect(mirrorLitAreaM2('oneillClassic', { ...cylinder, levelCount: 1 })).toBe(0);
+      expect(mirrorLitAreaM2('bishopRing', { ...cylinder, levelCount: 1 })).toBe(0);
+    });
+
+    it('takes its floor off the lighting bill, and the power plant with it', () => {
+      expect(habitatLightingW('kalpana', 1e9, 4e8)).toBeCloseTo(6e8 * AMBIENT_LIGHTING_W_PER_M2, 0);
+      expect(habitatLightingW('kalpana', 1e9, 2e9)).toBe(0);
+      // Generated designs: read the credit back off the stored geometry and check it was what sized the arrays.
+      for (let index = 0; index < 60; index++) {
+        const design = habitatDesign(`mirror-${index}`, index % 2 === 0 ? 'kalpana' : 'hempsell', composition, 1.5, 1.4);
+        const geometry = design.geometry as RotatingDesign;
+        const litM2 = mirrorLitAreaM2(design.type, geometry);
+        expect(litM2 > 0, `${design.type} at ${geometry.levelCount ?? 1} levels`).toBe((geometry.levelCount ?? 1) <= MIRROR_MAX_LEVELS);
+        expect(litM2).toBeLessThanOrEqual(design.habitableAreaM2! * (1 + 1e-9));
+        expect(designPowerW(design)).toBeCloseTo(habitatPowerW(design.type, design.population!, design.habitableAreaM2, litM2), 0);
+        expect(geometry.solarArrayAreaM2).toBeCloseTo(solarPower(designPowerW(design), 1.5).solarArrayAreaM2!, 0);
+      }
+    });
   });
 
   it('reports a row for every inhabited type and none for the rest', () => {
@@ -1279,7 +1335,21 @@ describe('habitat type wire format', () => {
  * A failure here means habitat assignment moved. If that was deliberate, regenerate the table and
  * re-run `npm run data:habitats && npm run data:statistics`.
  *
- * Last regenerated when the Bernal sphere's land widened from ±20° to ±38° of latitude — one row
+ * Last regenerated when a rotating habitat past its structural ceiling started building more hulls
+ * rather than leaving the rest of its rock unused (rotatingHullCount). Exactly the two rows on hosts past
+ * the ceiling moved — the 18 km metal torus (now ~480 hulls) and the 6 km metal Diskworld — and no type
+ * did: the type draw never sees the hull count.
+ *
+ * Before that, regenerated when the metal tier was refined from crude Fe-Ni to maraging steel (r_max 1.96 →
+ * 10.8 km) and D/P/T moved from carbon fiber to PBO. Exactly the four X-type rows moved, all by type
+ * — a stronger hull makes bigger designs eligible on the same rock, which changes the weighted draw —
+ * so each was re-pinned on an X host that still lands on its type. No non-metal row moved. A D-type
+ * row was added so the polymer tier is pinned too.
+ *
+ * Before that, extended when the Modular station took over the smallest hosts from the Millennial Sphere —
+ * one row added, and none moved: the hosts it took are all far under any row's.
+ *
+ * Before that, regenerated when the Bernal sphere's land widened from ±20° to ±38° of latitude — one row
  * moved (its population, 1.36x up: 1.8x the floor, on a slightly smaller sphere now that floor costs
  * mass), no type did. Before that, when the Millennial Sphere started paying for its own atmosphere —
  * one row moved, no type did. Before that, when dumbbell decks started carrying their internal load and the
@@ -1299,17 +1369,19 @@ const GOLDEN_HABITATS: {
   population: number | undefined;
 }[] = [
   { identity: 'golden-4', spectralType: 'S', diameterKm: 18, a: 5.2, e: 0.05, iDeg: 12, type: 'dumbbell', population: 248819053.04927716 },
-  { identity: 'golden-4', spectralType: 'X', diameterKm: 6, a: 1.1, e: 0.1, iDeg: 5, type: 'stanfordTorus', population: 6435.836998497815 },
+  { identity: 'golden-4', spectralType: 'X', diameterKm: 18, a: 1.1, e: 0.1, iDeg: 5, type: 'stanfordTorus', population: 28959290.055024095 },
   { identity: 'golden-4', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'bernalSphere', population: 6159.948319060025 },
   { identity: 'golden-3', spectralType: 'C', diameterKm: 6, a: 1.1, e: 0.1, iDeg: 5, type: 'oneillClassic', population: 32048396.02655094 },
   { identity: 'golden-3', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'kalpana', population: 35112.12212022426 },
-  { identity: 'golden-3', spectralType: 'X', diameterKm: 2, a: 1.1, e: 0.1, iDeg: 5, type: 'hempsell', population: 113562.02911770162 },
-  { identity: 'golden-3', spectralType: 'X', diameterKm: 2, a: 5.2, e: 0.05, iDeg: 12, type: 'diskworld', population: 53416.41827109509 },
-  { identity: 'golden-3', spectralType: 'X', diameterKm: 6, a: 5.2, e: 0.05, iDeg: 12, type: 'robinsonTerrarium', population: 294287.26696426846 },
+  { identity: 'golden-3', spectralType: 'X', diameterKm: 0.3, a: 5.2, e: 0.05, iDeg: 12, type: 'hempsell', population: 34308.050255527734 },
+  { identity: 'golden-3', spectralType: 'X', diameterKm: 6, a: 5.2, e: 0.05, iDeg: 12, type: 'diskworld', population: 12802804.425180338 },
+  { identity: 'golden-3', spectralType: 'X', diameterKm: 18, a: 5.2, e: 0.05, iDeg: 12, type: 'robinsonTerrarium', population: 1460506.6098072238 },
+  { identity: 'golden-3', spectralType: 'D', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'kalpana', population: 31346.86730778724 },
   { identity: 'golden-0', spectralType: 'C', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'millennialSphere', population: 98747.44644481929 },
   { identity: 'golden-2', spectralType: 'C', diameterKm: 150, a: 1.15, e: 0.25, iDeg: 12, type: 'tentedCraters', population: 7115226.749251881 },
   { identity: 'golden-0', spectralType: 'C', diameterKm: 150, a: 1.1, e: 0.1, iDeg: 5, type: 'tentedAsteroid', population: 16189805.27562654 },
   { identity: 'golden-0', spectralType: 'C', diameterKm: 60, a: 1.1, e: 0.1, iDeg: 5, type: 'asteroidCaves', population: 96578488.56900138 },
+  { identity: 'golden-0', spectralType: 'C', diameterKm: 0.06, a: 1.1, e: 0.1, iDeg: 5, type: 'modular', population: 251.9976187199493 },
   { identity: 'golden-3', spectralType: 'S', diameterKm: 0.3, a: 1.15, e: 0.25, iDeg: 12, type: 'solarDatacenter', population: undefined },
   { identity: 'golden-0', spectralType: 'S', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'beamedEnergyComplex', population: undefined },
   { identity: 'golden-5', spectralType: 'X', diameterKm: 0.3, a: 1.1, e: 0.1, iDeg: 5, type: 'miningComplex', population: undefined },
@@ -1380,7 +1452,7 @@ describe('megastructures', () => {
   /** Exotic tiers exist only for these, and `materialTier` is what guarantees no rock reaches them. */
   it('is the only reason the exotic tiers exist, and no spectral type maps to one', () => {
     for (const spectralType of ['C', 'B', 'P', 'T', 'D', 'K', 'S', 'Q', 'V', 'M', 'X'] as const) {
-      expect(['fiber', 'metal']).toContain(materialTier(spectralType));
+      expect(['fiber', 'polymer', 'metal']).toContain(materialTier(spectralType));
     }
     expect(maxSpinRadiusM('nanotube') / 1000).toBeCloseTo(2352, 0);
     expect(maxSpinRadiusM('graphene') / 1000).toBeCloseTo(3012, 0);
@@ -1499,3 +1571,59 @@ function numericLeaves(value: unknown): number[] {
   if (value !== null && typeof value === 'object') return Object.values(value).flatMap(numericLeaves);
   return [];
 }
+
+describe('modular stations', () => {
+  const sizes = Array.from({ length: 60 }, (_, k) => 0.02 + k * 0.002);
+  const designs = sizes.flatMap((diameterKm) =>
+    Array.from({ length: 12 }, (_, k) => generateHabitat(`modular-${k}`, 'C', diameterKm, 1.1, 0.1, 5, classifyMinorPlanet(1.1, 0.1))),
+  );
+
+  it('takes over below a 100 m Millennial Sphere, and never shares a host size with one', () => {
+    const spheres = designs.filter((habitat) => habitat.type === 'millennialSphere');
+    const stations = designs.filter((habitat) => habitat.type === 'modular');
+    expect(stations.length).toBeGreaterThan(0);
+    expect(spheres.length).toBeGreaterThan(0);
+    for (const sphere of spheres) {
+      if (sphere.design.geometry.kind !== 'millennialSphere') throw new Error('not a sphere');
+      expect(sphere.design.geometry.radiusM).toBeGreaterThanOrEqual(MILLENNIAL_MIN_RADIUS_M);
+    }
+    const largestStationHost = Math.max(...stations.map((habitat) => habitat.composition!.diameterKm));
+    const smallestSphereHost = Math.min(...spheres.map((habitat) => habitat.composition!.diameterKm));
+    expect(largestStationHost).toBeLessThan(smallestSphereHost * 1.3);
+  });
+
+  it('is built of whole modules, at least the minimum, with radiators for all its people’s heat', () => {
+    for (const station of designs.filter((habitat) => habitat.type === 'modular')) {
+      const geometry = station.design.geometry;
+      if (geometry.kind !== 'modular') throw new Error('not a station');
+      expect(Number.isInteger(geometry.moduleCount)).toBe(true);
+      expect(geometry.moduleCount).toBeGreaterThanOrEqual(MODULAR_MIN_MODULES);
+      expect(station.design.population).toBeCloseTo(geometry.pressurisedVolumeM3 / MODULAR_VOLUME_PER_RESIDENT_M3, 6);
+      expect(geometry.radiatorAreaM2).toBeGreaterThan(0);
+      expect(validateHabitatDesign(station.design).errors).toEqual([]);
+    }
+  });
+
+  it('runs on solar arrays in the inner system and on fusion past Jupiter', () => {
+    const at = (a: number) => habitatDesign('modular-0', 'modular', asteroidComposition('modular-0', 'C', 0.06), a, a).geometry;
+    const inner = at(1.1);
+    const outer = at(SOLAR_POWER_MAX_AU * 2);
+    if (inner.kind !== 'modular' || outer.kind !== 'modular') throw new Error('not a station');
+    expect(inner.solarArrayAreaM2).toBeGreaterThan(0);
+    expect(outer.solarArrayAreaM2).toBeUndefined();
+  });
+});
+
+describe('a Millennial Sphere’s power', () => {
+  it('is solar inside SOLAR_POWER_MAX_AU, enough for its people at 5 kW each, and fusion past it', () => {
+    const composition = asteroidComposition('power-0', 'C', 2);
+    const inner = habitatDesign('power-0', 'millennialSphere', composition, 2.7, 2.7);
+    const outer = habitatDesign('power-0', 'millennialSphere', composition, SOLAR_POWER_MAX_AU * 2, SOLAR_POWER_MAX_AU * 2);
+    if (inner.geometry.kind !== 'millennialSphere' || outer.geometry.kind !== 'millennialSphere') throw new Error('not a sphere');
+    const powerW = (inner.population ?? 0) * POWER_PER_RESIDENT_W;
+    expect(inner.geometry.solarArrayAreaM2! * (1361 / 2.7 ** 2) * 0.3).toBeCloseTo(powerW, -3);
+    expect(outer.geometry.solarArrayAreaM2).toBeUndefined();
+    expect(validateHabitatDesign(inner).errors).toEqual([]);
+  });
+});
+

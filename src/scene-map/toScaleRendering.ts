@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FINE_SPHERE_SEGMENTS } from '../scene-inspector/shapes/planetTextures';
 
 const SPHERE_SEGMENTS = 32;
 
@@ -17,6 +18,13 @@ const SPHERE_SEGMENTS = 32;
  * same import.
  */
 export const UNIT_SPHERE_GEOMETRY = new THREE.SphereGeometry(1, SPHERE_SEGMENTS, SPHERE_SEGMENTS);
+
+/**
+ * The same, finer, for the bodies that wear a surface map or an atmosphere (see PlanetSphereField): a
+ * gas giant's whole visible atmosphere is thinner than the coarse sphere's facets sag, and it's drawn
+ * against a perfect sphere. A dozen or so bodies, so the cost stays small. Never disposed, likewise.
+ */
+export const FINE_UNIT_SPHERE_GEOMETRY = new THREE.SphereGeometry(1, FINE_SPHERE_SEGMENTS, FINE_SPHERE_SEGMENTS / 2);
 
 /**
  * Shared `renderOrder` for every to-scale mesh the map view renders — planet/moon spheres

@@ -4,7 +4,7 @@ import { AU_KM } from '../orbital-mechanics/coordinates';
 import type { OrbitalElements } from '../orbital-mechanics/elements';
 import type { CelestialPole } from '../orbital-mechanics/orientation';
 import { ringPlaneNormal } from '../orbital-mechanics/orientation';
-import { buildShadowColorAttribute, isPointInSphereShadow } from './analyticShadows';
+import { addPlanetShadow, sunAngularRadius } from './analyticShadows';
 import { toSceneVector } from './coordinateFrame';
 import { TO_SCALE_RENDER_ORDER } from './toScaleRendering';
 
@@ -121,17 +121,14 @@ function buildElevators(elevator: ElevatorAttachment, context: AttachmentContext
 function buildRing(ring: RingAttachment, context: AttachmentContext): THREE.Mesh {
   const innerRadius = ring.innerRadiusKm / AU_KM;
   const outerRadius = ring.outerRadiusKm / AU_KM;
-  // phiSegments (radial) > the default 1 so the planet's shadow band (see below) has room to
-  // fade in across a few rows of vertices rather than snapping hard between the ring's two edges.
   const geometry = new THREE.RingGeometry(innerRadius, outerRadius, RING_SEGMENTS, RING_RADIAL_SEGMENTS);
 
   // transparent: true (even at the ring's own, already-partial opacity) puts this in the same
   // render list as the depthTest:false orbit lines — see TO_SCALE_RENDER_ORDER's comment; without
   // it, opacity aside, a distant orbit line could still paint over an otherwise-opaque-looking
   // ring the same way it did over the planet sphere before that fix. side: DoubleSide since a ring
-  // is a flat disc that's routinely viewed edge-on or from "underneath". vertexColors: true so the
-  // planet's shadow (baked into the geometry below) darkens part of the ring without touching the
-  // base `color` everywhere else.
+  // is a flat disc that's routinely viewed edge-on or from "underneath". The planet's shadow across it
+  // is worked out per pixel (see analyticShadows.ts).
   const material = new THREE.MeshStandardMaterial({
     color: ring.color,
     transparent: true,
@@ -140,7 +137,6 @@ function buildRing(ring: RingAttachment, context: AttachmentContext): THREE.Mesh
     roughness: 0.9,
     metalness: 0.05,
     fog: false,
-    vertexColors: true,
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.renderOrder = TO_SCALE_RENDER_ORDER;
@@ -157,16 +153,10 @@ function buildRing(ring: RingAttachment, context: AttachmentContext): THREE.Mesh
   const sceneNormal = toSceneVector(normalAU).normalize();
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), sceneNormal);
 
-  // The planet's own shadow across its ring: a ring vertex starts out flat in local XY (Z=0), so
-  // rotating it by the same quaternion just applied to the mesh gives its position relative to
-  // the planet's center in the same scene-space frame `sunDirectionScene` is already expressed in
-  // — no further scaling needed, RingGeometry was already built with real inner/outer radii above.
-  const colorAttribute = buildShadowColorAttribute(
-    geometry.getAttribute('position') as THREE.BufferAttribute,
-    (localVertex) => localVertex.applyQuaternion(mesh.quaternion),
-    (worldPosition) => isPointInSphereShadow(worldPosition, context.sunDirectionScene, context.parentRadiusSceneUnits),
-  );
-  geometry.setAttribute('color', colorAttribute);
+  // The planet's own shadow across its ring, in the ring's own frame — where the planet is at the
+  // origin, so the Sun's direction only needs turning back by the mesh's rotation.
+  const sunLocal = context.sunDirectionScene.clone().applyQuaternion(mesh.quaternion.clone().invert());
+  addPlanetShadow(material, sunLocal, context.parentRadiusSceneUnits, sunAngularRadius(context.parentElements.a));
 
   return mesh;
 }

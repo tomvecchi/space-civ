@@ -98,6 +98,32 @@ describe('buildKalpanaCylinder', () => {
   });
 });
 
+describe('the sun mirror', () => {
+  /** A cylinder big enough to stack `levelCount` levels 100 m apart. */
+  const stacked = (levelCount: number, lengthM = 13_000) => design({ spinRadiusM: 10_000, lengthM, ceilingHeightM: 100, levelCount });
+  const mirrors = (model: HabitatModel) => model.object.children[0].children[0].children[1].children.filter((child) => child instanceof THREE.Group);
+  const glazed = (model: HabitatModel) => meshes(model.object).some((mesh) => (mesh.material as THREE.MeshStandardMaterial).transparent);
+
+  it('lights a stack of up to ten levels, and is left off a deeper one', () => {
+    for (const build of [buildKalpanaCylinder, buildHempsellCylinder]) {
+      for (const [levelCount, mirrored] of [[1, true], [10, true], [11, false], [20, false]] as const) {
+        const model = build(stacked(levelCount, build === buildKalpanaCylinder ? 13_000 : 16_000), 1);
+        expect(mirrors(model), `${build.name} at ${levelCount} levels`).toHaveLength(mirrored ? 1 : 0);
+        model.dispose();
+      }
+    }
+  });
+
+  it('plates over a Kalpana’s lit cap when there is no mirror to light it', () => {
+    const lit = buildKalpanaCylinder(stacked(10), 1);
+    const dark = buildKalpanaCylinder(stacked(11), 1);
+    expect(glazed(lit)).toBe(true);
+    expect(glazed(dark)).toBe(false);
+    lit.dispose();
+    dark.dispose();
+  });
+});
+
 describe('buildHempsellCylinder', () => {
   const hempsell = (overrides: Partial<RotatingDesign> = {}): RotatingDesign => design({ lengthM: 3_200, ...overrides });
 
@@ -188,3 +214,46 @@ describe('buildHempsellCylinder', () => {
   });
 });
 
+
+describe('the radiator ring', () => {
+  const ring = (model: HabitatModel) => meshes(model.object).find((mesh) => mesh.name === 'radiator ring');
+  /** Furthest any of the ring's vertices sit from the axis, in R. */
+  const outerRadius = (mesh: THREE.Mesh) => {
+    const positions = mesh.geometry.getAttribute('position');
+    let outer = 0;
+    for (let index = 0; index < positions.count; index++) outer = Math.max(outer, Math.hypot(positions.getX(index), positions.getZ(index)));
+    return outer;
+  };
+
+  it('is left off a cylinder whose hull sheds its own heat', () => {
+    for (const build of [buildKalpanaCylinder, buildHempsellCylinder]) {
+      const model = build(design(), 1);
+      expect(ring(model), build.name).toBeUndefined();
+      model.dispose();
+    }
+  });
+
+  /** One face's area, split over the hulls: each hull's ring is π(outer² − inner²) of it. */
+  it('is as large as the design says, on each hull', () => {
+    const R = 2_000;
+    for (const [hullCount, areaM2] of [[1, 3 * R ** 2], [1, 30 * R ** 2], [4, 40 * R ** 2]] as const) {
+      const model = buildKalpanaCylinder(design({ hullCount, radiatorAreaM2: areaM2 }), 1);
+      const mesh = ring(model)!;
+      // Measured in the hull's own units (R = 1), before the cluster and normalisation scale it.
+      const outer = outerRadius(mesh);
+      expect(Math.PI * (outer ** 2 - 1.01 ** 2)).toBeCloseTo(areaM2 / hullCount / R ** 2, 1);
+      model.dispose();
+    }
+  });
+
+  it('stays still while the hull turns inside it', () => {
+    const model = buildHempsellCylinder(design({ lengthM: 3_200, radiatorAreaM2: 5e7 }), 1);
+    model.object.updateMatrixWorld(true);
+    const mesh = ring(model)!;
+    const before = mesh.matrixWorld.clone();
+    model.update(600);
+    model.object.updateMatrixWorld(true);
+    expect(mesh.matrixWorld.equals(before)).toBe(true);
+    model.dispose();
+  });
+});
