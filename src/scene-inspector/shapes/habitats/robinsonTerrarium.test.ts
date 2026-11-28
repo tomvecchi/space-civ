@@ -60,7 +60,7 @@ describe('buildRobinsonTerrarium', () => {
 
   it('takes a copy of the host shape when handed one', () => {
     const model = buildRobinsonTerrarium(design(), HOST_RADIUS_KM, 'S', 1);
-    const rock = byKey(model, 'terrarium-rock');
+    const rock = byKey(model, 'terrarium-rock|rock-surface');
     const host = new THREE.DodecahedronGeometry(1, 2);
     model.setHostShape!(host);
     expect(rock.geometry).not.toBe(host);

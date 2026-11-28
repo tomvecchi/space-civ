@@ -5,6 +5,7 @@ import { carveRock, cutAt, surfaceProbe, tentOver, type Hollow } from './excavat
 import { finishModel, type HabitatModel } from './habitatModel';
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { placeholderRock, rockAppearance } from './hostRock';
+import { withRockSurface } from '../rockSurface';
 import { landMaterial } from './landscape';
 import { hash } from './noise';
 import { HOST_ROCK_CLEARANCE, separatePowerGear, type PowerSupply } from './powerSource';
@@ -36,7 +37,11 @@ export function buildTentedCraters(design: TentedDesign, hostRadiusKm: number, s
   // One landscape strip for all of them, as wide as the largest crater; a smaller one uses its middle.
   const landSpanM = 2 * Math.max(...craters.map((crater) => crater.radius), 0.01) * hostRadiusM;
   const land = landMaterial({ lengthM: landSpanM, widthM: landSpanM, periodic: false }, { densityPerKm2: design.densityPerKm2, seed });
-  const rockMaterial = new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), vertexColors: true });
+  const rockMaterial = withRockSurface(new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), vertexColors: true }), {
+    radiusKm: hostRadiusKm,
+    kmPerUnit: hostRadiusKm,
+    seed,
+  });
 
   const rock = new THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>(new THREE.BufferGeometry(), [rockMaterial, land]);
   rock.name = 'host rock';

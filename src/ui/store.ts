@@ -5,8 +5,8 @@ import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { createDefaultMinorPlanetFilters, DEFAULT_MIN_DIAMETER_KM } from '../data/minorPlanetFilters';
 import type { MinorPlanetColorMode } from '../data/minorPlanetColorModes';
 
-/** Which top-level view is showing. The map stays mounted underneath the statistics page rather than unmounting — rebuilding MapScene means re-loading and re-decoding the whole 1.5M-object dataset. */
-export type AppView = 'map' | 'statistics';
+/** Which top-level view is showing. The map stays mounted underneath the other pages rather than unmounting — rebuilding MapScene means re-loading and re-decoding the whole 1.5M-object dataset. */
+export type AppView = 'map' | 'statistics' | 'habitats';
 
 interface AppState {
   view: AppView;

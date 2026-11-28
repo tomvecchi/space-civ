@@ -1,0 +1,1779 @@
+{
+ "note": "Projected 2100 population (UN WPP 2024 medium variant) and first-language shares per country, rounded to integers summing to exactly 100. Smaller languages have been folded into the named ones proportionally.",
+ "world_pop_2100_millions": 9951.5,
+ "countries": [
+  {
+   "country": "India",
+   "pop_2100_millions": 1505,
+   "languages": {
+    "Hindi": 51,
+    "Bengali": 9,
+    "Marathi": 8,
+    "Telugu": 8,
+    "Tamil": 7,
+    "Urdu": 5,
+    "Gujarati": 5,
+    "Kannada": 4,
+    "Malayalam": 2,
+    "English": 1
+   }
+  },
+  {
+   "country": "China",
+   "pop_2100_millions": 633,
+   "languages": {
+    "Mandarin": 91,
+    "Cantonese": 4,
+    "Wu": 3,
+    "Uyghur": 1,
+    "Tibetan": 1
+   }
+  },
+  {
+   "country": "Pakistan",
+   "pop_2100_millions": 511,
+   "languages": {
+    "Punjabi": 33,
+    "Urdu": 23,
+    "Pashto": 18,
+    "Sindhi": 14,
+    "Saraiki": 8,
+    "Balochi": 4
+   }
+  },
+  {
+   "country": "Nigeria",
+   "pop_2100_millions": 477,
+   "languages": {
+    "Hausa": 37,
+    "Yoruba": 19,
+    "Igbo": 16,
+    "Nigerian Pidgin": 15,
+    "Fulfulde": 7,
+    "English": 6
+   }
+  },
+  {
+   "country": "DR Congo",
+   "pop_2100_millions": 431,
+   "languages": {
+    "Lingala": 37,
+    "Swahili": 33,
+    "Kikongo ya leta": 14,
+    "Tshiluba": 13,
+    "French": 3
+   }
+  },
+  {
+   "country": "United States",
+   "pop_2100_millions": 421,
+   "languages": {
+    "English": 77,
+    "Spanish": 19,
+    "Chinese": 1,
+    "Tagalog": 1,
+    "Arabic": 1,
+    "Haitian Creole": 1
+   }
+  },
+  {
+   "country": "Ethiopia",
+   "pop_2100_millions": 314,
+   "languages": {
+    "Amharic": 44,
+    "Oromo": 41,
+    "Somali": 7,
+    "Tigrinya": 7,
+    "English": 1
+   }
+  },
+  {
+   "country": "Indonesia",
+   "pop_2100_millions": 296,
+   "languages": {
+    "Indonesian": 59,
+    "Javanese": 27,
+    "Sundanese": 11,
+    "Minangkabau": 3
+   }
+  },
+  {
+   "country": "Tanzania",
+   "pop_2100_millions": 264,
+   "languages": {
+    "Swahili": 89,
+    "Sukuma": 10,
+    "English": 1
+   }
+  },
+  {
+   "country": "Egypt",
+   "pop_2100_millions": 202,
+   "languages": {
+    "Egyptian Arabic": 98,
+    "Standard Arabic": 1,
+    "English": 1
+   }
+  },
+  {
+   "country": "Angola",
+   "pop_2100_millions": 197,
+   "languages": {
+    "Portuguese": 75,
+    "Umbundu": 14,
+    "Kimbundu": 6,
+    "Kikongo": 5
+   }
+  },
+  {
+   "country": "Uganda",
+   "pop_2100_millions": 165,
+   "languages": {
+    "Luganda": 60,
+    "Runyankole": 23,
+    "Swahili": 14,
+    "English": 3
+   }
+  },
+  {
+   "country": "Niger",
+   "pop_2100_millions": 147,
+   "languages": {
+    "Hausa": 61,
+    "Zarma-Songhai": 24,
+    "Fulfulde": 10,
+    "Tamasheq": 5
+   }
+  },
+  {
+   "country": "Bangladesh",
+   "pop_2100_millions": 147,
+   "languages": {
+    "Bengali": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Philippines",
+   "pop_2100_millions": 146,
+   "languages": {
+    "Filipino (Tagalog)": 58,
+    "Cebuano": 20,
+    "Taglish": 14,
+    "Ilocano": 5,
+    "English": 3
+   }
+  },
+  {
+   "country": "Brazil",
+   "pop_2100_millions": 145,
+   "languages": {
+    "Portuguese": 99,
+    "Spanish": 1
+   }
+  },
+  {
+   "country": "Sudan",
+   "pop_2100_millions": 126,
+   "languages": {
+    "Sudanese Arabic": 94,
+    "Beja": 4,
+    "Standard Arabic": 1,
+    "English": 1
+   }
+  },
+  {
+   "country": "Kenya",
+   "pop_2100_millions": 126,
+   "languages": {
+    "Swahili": 52,
+    "Kikuyu": 18,
+    "Sheng": 15,
+    "Dholuo": 12,
+    "English": 3
+   }
+  },
+  {
+   "country": "Mozambique",
+   "pop_2100_millions": 122,
+   "languages": {
+    "Portuguese": 61,
+    "Makhuwa": 20,
+    "Changana": 11,
+    "Sena": 8
+   }
+  },
+  {
+   "country": "Russia",
+   "pop_2100_millions": 120,
+   "languages": {
+    "Russian": 95,
+    "Tatar": 3,
+    "Chechen": 1,
+    "Bashkir": 1
+   }
+  },
+  {
+   "country": "Mexico",
+   "pop_2100_millions": 117,
+   "languages": {
+    "Spanish": 98,
+    "Nahuatl": 1,
+    "Yucatec Maya": 1
+   }
+  },
+  {
+   "country": "Iraq",
+   "pop_2100_millions": 108,
+   "languages": {
+    "Iraqi Arabic": 79,
+    "Kurdish": 20,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Afghanistan",
+   "pop_2100_millions": 105,
+   "languages": {
+    "Dari (Persian)": 51,
+    "Pashto": 42,
+    "Uzbek": 7
+   }
+  },
+  {
+   "country": "Madagascar",
+   "pop_2100_millions": 87,
+   "languages": {
+    "Malagasy": 99,
+    "French": 1
+   }
+  },
+  {
+   "country": "Mali",
+   "pop_2100_millions": 84,
+   "languages": {
+    "Bambara": 77,
+    "Fulfulde": 14,
+    "Songhay": 8,
+    "French": 1
+   }
+  },
+  {
+   "country": "Vietnam",
+   "pop_2100_millions": 84,
+   "languages": {
+    "Vietnamese": 98,
+    "Tày-Nùng": 1,
+    "English": 1
+   }
+  },
+  {
+   "country": "Côte d'Ivoire",
+   "pop_2100_millions": 82,
+   "languages": {
+    "French": 49,
+    "Dioula": 23,
+    "Nouchi": 16,
+    "Baoulé": 12
+   }
+  },
+  {
+   "country": "Cameroon",
+   "pop_2100_millions": 82,
+   "languages": {
+    "French": 44,
+    "Fulfulde": 20,
+    "Camfranglais": 16,
+    "Ewondo": 12,
+    "English": 8
+   }
+  },
+  {
+   "country": "Somalia",
+   "pop_2100_millions": 79,
+   "languages": {
+    "Somali": 98,
+    "Arabic": 1,
+    "English": 1
+   }
+  },
+  {
+   "country": "Japan",
+   "pop_2100_millions": 77,
+   "languages": {
+    "Japanese": 97,
+    "Chinese": 2,
+    "English": 1
+   }
+  },
+  {
+   "country": "Burkina Faso",
+   "pop_2100_millions": 74,
+   "languages": {
+    "Mooré": 73,
+    "Fulfulde": 14,
+    "Dioula": 12,
+    "French": 1
+   }
+  },
+  {
+   "country": "United Kingdom",
+   "pop_2100_millions": 73,
+   "languages": {
+    "English": 96,
+    "Punjabi & Urdu": 2,
+    "Polish": 1,
+    "Welsh": 1
+   }
+  },
+  {
+   "country": "Zambia",
+   "pop_2100_millions": 72,
+   "languages": {
+    "Bemba": 50,
+    "Nyanja": 28,
+    "Tonga": 14,
+    "English": 8
+   }
+  },
+  {
+   "country": "Germany",
+   "pop_2100_millions": 69,
+   "languages": {
+    "German": 91,
+    "Turkish": 4,
+    "Arabic": 3,
+    "English": 2
+   }
+  },
+  {
+   "country": "Turkey",
+   "pop_2100_millions": 66,
+   "languages": {
+    "Turkish": 84,
+    "Kurdish": 13,
+    "Arabic": 3
+   }
+  },
+  {
+   "country": "France",
+   "pop_2100_millions": 65,
+   "languages": {
+    "French": 95,
+    "Arabic": 4,
+    "English": 1
+   }
+  },
+  {
+   "country": "Chad",
+   "pop_2100_millions": 63,
+   "languages": {
+    "Chadian Arabic": 75,
+    "Sara": 19,
+    "Kanuri": 5,
+    "French": 1
+   }
+  },
+  {
+   "country": "Ghana",
+   "pop_2100_millions": 62,
+   "languages": {
+    "Akan (Twi)": 63,
+    "Ewe": 14,
+    "Dagbani": 10,
+    "English": 8,
+    "Ghanaian Pidgin": 5
+   }
+  },
+  {
+   "country": "Malawi",
+   "pop_2100_millions": 62,
+   "languages": {
+    "Chichewa": 88,
+    "Tumbuka": 11,
+    "English": 1
+   }
+  },
+  {
+   "country": "South Africa",
+   "pop_2100_millions": 62,
+   "languages": {
+    "Zulu": 28,
+    "Sotho-Tswana": 23,
+    "English": 20,
+    "Xhosa": 17,
+    "Afrikaans": 12
+   }
+  },
+  {
+   "country": "Iran",
+   "pop_2100_millions": 61,
+   "languages": {
+    "Persian": 73,
+    "Azerbaijani": 16,
+    "Kurdish": 9,
+    "Arabic": 2
+   }
+  },
+  {
+   "country": "Canada",
+   "pop_2100_millions": 54,
+   "languages": {
+    "English": 73,
+    "French": 21,
+    "Punjabi": 3,
+    "Mandarin": 3
+   }
+  },
+  {
+   "country": "Algeria",
+   "pop_2100_millions": 53,
+   "languages": {
+    "Algerian Arabic": 75,
+    "Tamazight": 23,
+    "Standard Arabic": 1,
+    "French": 1
+   }
+  },
+  {
+   "country": "Senegal",
+   "pop_2100_millions": 51,
+   "languages": {
+    "Wolof": 65,
+    "Pulaar": 26,
+    "Serer": 8,
+    "French": 1
+   }
+  },
+  {
+   "country": "Yemen",
+   "pop_2100_millions": 51,
+   "languages": {
+    "Yemeni Arabic": 99,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Uzbekistan",
+   "pop_2100_millions": 48,
+   "languages": {
+    "Uzbek": 92,
+    "Tajik": 5,
+    "Russian": 3
+   }
+  },
+  {
+   "country": "Saudi Arabia",
+   "pop_2100_millions": 45,
+   "languages": {
+    "Gulf & Hejazi Arabic": 96,
+    "English": 4
+   }
+  },
+  {
+   "country": "Argentina",
+   "pop_2100_millions": 45,
+   "languages": {
+    "Spanish": 98,
+    "Guaraní": 1,
+    "English": 1
+   }
+  },
+  {
+   "country": "Australia",
+   "pop_2100_millions": 43,
+   "languages": {
+    "English": 92,
+    "Mandarin": 4,
+    "Punjabi": 2,
+    "Arabic": 2
+   }
+  },
+  {
+   "country": "Myanmar",
+   "pop_2100_millions": 42,
+   "languages": {
+    "Burmese": 84,
+    "Shan": 9,
+    "Karen": 7
+   }
+  },
+  {
+   "country": "Syria",
+   "pop_2100_millions": 40,
+   "languages": {
+    "Levantine Arabic": 91,
+    "Kurdish": 8,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Guinea",
+   "pop_2100_millions": 39,
+   "languages": {
+    "Maninka": 44,
+    "Pular": 42,
+    "Susu": 13,
+    "French": 1
+   }
+  },
+  {
+   "country": "Benin",
+   "pop_2100_millions": 39,
+   "languages": {
+    "Fon": 56,
+    "Yoruba": 21,
+    "Bariba": 12,
+    "French": 11
+   }
+  },
+  {
+   "country": "Burundi",
+   "pop_2100_millions": 39,
+   "languages": {
+    "Kirundi": 99,
+    "Swahili": 1
+   }
+  },
+  {
+   "country": "Malaysia",
+   "pop_2100_millions": 39,
+   "languages": {
+    "Malay": 70,
+    "Mandarin": 16,
+    "English": 9,
+    "Tamil": 5
+   }
+  },
+  {
+   "country": "Colombia",
+   "pop_2100_millions": 39,
+   "languages": {
+    "Spanish": 100
+   }
+  },
+  {
+   "country": "South Sudan",
+   "pop_2100_millions": 37,
+   "languages": {
+    "Dinka": 43,
+    "Juba Arabic": 37,
+    "Nuer": 17,
+    "English": 3
+   }
+  },
+  {
+   "country": "Thailand",
+   "pop_2100_millions": 37,
+   "languages": {
+    "Thai": 81,
+    "Isan": 18,
+    "English": 1
+   }
+  },
+  {
+   "country": "Italy",
+   "pop_2100_millions": 37,
+   "languages": {
+    "Italian": 97,
+    "Romanian": 2,
+    "English": 1
+   }
+  },
+  {
+   "country": "Spain",
+   "pop_2100_millions": 37,
+   "languages": {
+    "Spanish": 89,
+    "Catalan": 7,
+    "Galician": 2,
+    "English": 1,
+    "Basque": 1
+   }
+  },
+  {
+   "country": "Morocco",
+   "pop_2100_millions": 36,
+   "languages": {
+    "Moroccan Arabic": 72,
+    "Tamazight": 26,
+    "French": 1,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Peru",
+   "pop_2100_millions": 34,
+   "languages": {
+    "Spanish": 91,
+    "Quechua": 7,
+    "Aymara": 2
+   }
+  },
+  {
+   "country": "Zimbabwe",
+   "pop_2100_millions": 33,
+   "languages": {
+    "Shona": 80,
+    "Ndebele": 16,
+    "English": 4
+   }
+  },
+  {
+   "country": "Rwanda",
+   "pop_2100_millions": 30,
+   "languages": {
+    "Kinyarwanda": 98,
+    "English": 1,
+    "Swahili": 1
+   }
+  },
+  {
+   "country": "Venezuela",
+   "pop_2100_millions": 28,
+   "languages": {
+    "Spanish": 100
+   }
+  },
+  {
+   "country": "Nepal",
+   "pop_2100_millions": 27,
+   "languages": {
+    "Nepali": 85,
+    "Maithili": 11,
+    "Newar": 3,
+    "English": 1
+   }
+  },
+  {
+   "country": "Papua New Guinea",
+   "pop_2100_millions": 27,
+   "languages": {
+    "Other": 63,
+    "Tok Pisin": 33,
+    "English": 3,
+    "Hiri Motu": 1
+   }
+  },
+  {
+   "country": "Kazakhstan",
+   "pop_2100_millions": 26,
+   "languages": {
+    "Kazakh": 86,
+    "Russian": 13,
+    "English": 1
+   }
+  },
+  {
+   "country": "Guatemala",
+   "pop_2100_millions": 26,
+   "languages": {
+    "Spanish": 83,
+    "K'iche'": 7,
+    "Q'eqchi'": 6,
+    "Mam": 3,
+    "English": 1
+   }
+  },
+  {
+   "country": "Poland",
+   "pop_2100_millions": 24,
+   "languages": {
+    "Polish": 95,
+    "Ukrainian": 4,
+    "English": 1
+   }
+  },
+  {
+   "country": "Togo",
+   "pop_2100_millions": 22,
+   "languages": {
+    "Ewe": 64,
+    "Kabiyè": 27,
+    "French": 9
+   }
+  },
+  {
+   "country": "South Korea",
+   "pop_2100_millions": 22,
+   "languages": {
+    "Korean": 98,
+    "English": 2
+   }
+  },
+  {
+   "country": "Ukraine",
+   "pop_2100_millions": 22,
+   "languages": {
+    "Ukrainian": 83,
+    "Russian": 17
+   }
+  },
+  {
+   "country": "Tajikistan",
+   "pop_2100_millions": 21,
+   "languages": {
+    "Tajik": 88,
+    "Uzbek": 10,
+    "Russian": 2
+   }
+  },
+  {
+   "country": "Ecuador",
+   "pop_2100_millions": 21,
+   "languages": {
+    "Spanish": 96,
+    "Kichwa": 4
+   }
+  },
+  {
+   "country": "North Korea",
+   "pop_2100_millions": 20,
+   "languages": {
+    "Korean": 99,
+    "Chinese": 1
+   }
+  },
+  {
+   "country": "Cambodia",
+   "pop_2100_millions": 20,
+   "languages": {
+    "Khmer": 97,
+    "Vietnamese": 3
+   }
+  },
+  {
+   "country": "Sierra Leone",
+   "pop_2100_millions": 19,
+   "languages": {
+    "Krio": 52,
+    "Mende": 23,
+    "Temne": 23,
+    "English": 2
+   }
+  },
+  {
+   "country": "Netherlands",
+   "pop_2100_millions": 17,
+   "languages": {
+    "Dutch": 93,
+    "English": 5,
+    "Frisian": 2
+   }
+  },
+  {
+   "country": "Israel",
+   "pop_2100_millions": 16,
+   "languages": {
+    "Hebrew": 73,
+    "Arabic": 19,
+    "English": 6,
+    "Russian": 2
+   }
+  },
+  {
+   "country": "Chile",
+   "pop_2100_millions": 15,
+   "languages": {
+    "Spanish": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Bolivia",
+   "pop_2100_millions": 15,
+   "languages": {
+    "Spanish": 83,
+    "Quechua": 11,
+    "Aymara": 6
+   }
+  },
+  {
+   "country": "Haiti",
+   "pop_2100_millions": 15,
+   "languages": {
+    "Haitian Creole": 99,
+    "French": 1
+   }
+  },
+  {
+   "country": "Liberia",
+   "pop_2100_millions": 14,
+   "languages": {
+    "Liberian English": 71,
+    "Kpelle": 15,
+    "Bassa": 10,
+    "Standard English": 4
+   }
+  },
+  {
+   "country": "Sri Lanka",
+   "pop_2100_millions": 14,
+   "languages": {
+    "Sinhala": 75,
+    "Tamil": 23,
+    "English": 2
+   }
+  },
+  {
+   "country": "Jordan",
+   "pop_2100_millions": 14,
+   "languages": {
+    "Levantine Arabic": 97,
+    "English": 2,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Central African Rep.",
+   "pop_2100_millions": 13,
+   "languages": {
+    "Sango": 98,
+    "French": 2
+   }
+  },
+  {
+   "country": "Congo (Rep.)",
+   "pop_2100_millions": 13,
+   "languages": {
+    "French": 39,
+    "Lingala": 34,
+    "Kituba": 27
+   }
+  },
+  {
+   "country": "Taiwan",
+   "pop_2100_millions": 13,
+   "languages": {
+    "Mandarin": 83,
+    "Taiwanese Hokkien": 13,
+    "Hakka": 3,
+    "English": 1
+   }
+  },
+  {
+   "country": "Mauritania",
+   "pop_2100_millions": 12,
+   "languages": {
+    "Hassaniya Arabic": 81,
+    "Pulaar": 12,
+    "Soninke": 6,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Romania",
+   "pop_2100_millions": 12,
+   "languages": {
+    "Romanian": 95,
+    "Hungarian": 5
+   }
+  },
+  {
+   "country": "Belgium",
+   "pop_2100_millions": 12,
+   "languages": {
+    "Dutch": 55,
+    "French": 40,
+    "English": 4,
+    "German": 1
+   }
+  },
+  {
+   "country": "Sweden",
+   "pop_2100_millions": 12,
+   "languages": {
+    "Swedish": 94,
+    "Arabic": 4,
+    "English": 2
+   }
+  },
+  {
+   "country": "Dominican Republic",
+   "pop_2100_millions": 11,
+   "languages": {
+    "Spanish": 94,
+    "Haitian Creole": 5,
+    "English": 1
+   }
+  },
+  {
+   "country": "Honduras",
+   "pop_2100_millions": 11,
+   "languages": {
+    "Spanish": 99,
+    "Garifuna": 1
+   }
+  },
+  {
+   "country": "Tunisia",
+   "pop_2100_millions": 10,
+   "languages": {
+    "Tunisian Arabic": 98,
+    "French": 1,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Palestine",
+   "pop_2100_millions": 10,
+   "languages": {
+    "Levantine Arabic": 98,
+    "Standard Arabic": 1,
+    "English": 1
+   }
+  },
+  {
+   "country": "Kyrgyzstan",
+   "pop_2100_millions": 10,
+   "languages": {
+    "Kyrgyz": 84,
+    "Uzbek": 12,
+    "Russian": 4
+   }
+  },
+  {
+   "country": "United Arab Emirates",
+   "pop_2100_millions": 10,
+   "languages": {
+    "Arabic": 39,
+    "English": 26,
+    "Hindi-Urdu": 23,
+    "Malayalam": 7,
+    "Tagalog": 5
+   }
+  },
+  {
+   "country": "Switzerland",
+   "pop_2100_millions": 9.2,
+   "languages": {
+    "German": 61,
+    "French": 25,
+    "English": 7,
+    "Italian": 7
+   }
+  },
+  {
+   "country": "Laos",
+   "pop_2100_millions": 9,
+   "languages": {
+    "Lao": 90,
+    "Hmong": 9,
+    "Thai": 1
+   }
+  },
+  {
+   "country": "Austria",
+   "pop_2100_millions": 8.4,
+   "languages": {
+    "German": 95,
+    "Turkish": 3,
+    "English": 2
+   }
+  },
+  {
+   "country": "Libya",
+   "pop_2100_millions": 8,
+   "languages": {
+    "Libyan Arabic": 94,
+    "Tamazight": 5,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Gambia",
+   "pop_2100_millions": 8,
+   "languages": {
+    "Mandinka": 49,
+    "Wolof": 26,
+    "Pulaar": 23,
+    "English": 2
+   }
+  },
+  {
+   "country": "Turkmenistan",
+   "pop_2100_millions": 8,
+   "languages": {
+    "Turkmen": 98,
+    "Russian": 2
+   }
+  },
+  {
+   "country": "Azerbaijan",
+   "pop_2100_millions": 8,
+   "languages": {
+    "Azerbaijani": 97,
+    "Russian": 2,
+    "English": 1
+   }
+  },
+  {
+   "country": "Czechia",
+   "pop_2100_millions": 8,
+   "languages": {
+    "Czech": 96,
+    "Slovak": 3,
+    "English": 1
+   }
+  },
+  {
+   "country": "Paraguay",
+   "pop_2100_millions": 8,
+   "languages": {
+    "Spanish": 40,
+    "Guaraní": 33,
+    "Jopará": 27
+   }
+  },
+  {
+   "country": "Portugal",
+   "pop_2100_millions": 7.4,
+   "languages": {
+    "Portuguese": 98,
+    "English": 1,
+    "Spanish": 1
+   }
+  },
+  {
+   "country": "Eritrea",
+   "pop_2100_millions": 7,
+   "languages": {
+    "Tigrinya": 68,
+    "Tigre": 30,
+    "Arabic": 2
+   }
+  },
+  {
+   "country": "Greece",
+   "pop_2100_millions": 7,
+   "languages": {
+    "Greek": 95,
+    "Albanian": 4,
+    "English": 1
+   }
+  },
+  {
+   "country": "Hungary",
+   "pop_2100_millions": 6.8,
+   "languages": {
+    "Hungarian": 98,
+    "English": 1,
+    "German": 1
+   }
+  },
+  {
+   "country": "New Zealand",
+   "pop_2100_millions": 6.5,
+   "languages": {
+    "English": 90,
+    "Te Reo Māori": 4,
+    "Mandarin": 3,
+    "Samoan": 3
+   }
+  },
+  {
+   "country": "Norway",
+   "pop_2100_millions": 6.4,
+   "languages": {
+    "Norwegian": 96,
+    "English": 3,
+    "Sámi": 1
+   }
+  },
+  {
+   "country": "Denmark",
+   "pop_2100_millions": 6.2,
+   "languages": {
+    "Danish": 97,
+    "English": 3
+   }
+  },
+  {
+   "country": "Hong Kong",
+   "pop_2100_millions": 6,
+   "languages": {
+    "Cantonese": 78,
+    "Mandarin": 18,
+    "English": 4
+   }
+  },
+  {
+   "country": "Oman",
+   "pop_2100_millions": 6,
+   "languages": {
+    "Omani Arabic": 91,
+    "English": 5,
+    "Swahili": 3,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Ireland",
+   "pop_2100_millions": 6,
+   "languages": {
+    "English": 96,
+    "Irish": 2,
+    "Polish": 2
+   }
+  },
+  {
+   "country": "Cuba",
+   "pop_2100_millions": 6,
+   "languages": {
+    "Spanish": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Nicaragua",
+   "pop_2100_millions": 6,
+   "languages": {
+    "Spanish": 97,
+    "Miskito": 3
+   }
+  },
+  {
+   "country": "Belarus",
+   "pop_2100_millions": 5.5,
+   "languages": {
+    "Russian": 87,
+    "Belarusian": 13
+   }
+  },
+  {
+   "country": "Kuwait",
+   "pop_2100_millions": 5,
+   "languages": {
+    "Arabic": 74,
+    "Hindi-Urdu": 17,
+    "English": 9
+   }
+  },
+  {
+   "country": "El Salvador",
+   "pop_2100_millions": 5,
+   "languages": {
+    "Spanish": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Panama",
+   "pop_2100_millions": 5,
+   "languages": {
+    "Spanish": 94,
+    "Ngäbere": 4,
+    "English": 2
+   }
+  },
+  {
+   "country": "Singapore",
+   "pop_2100_millions": 4.6,
+   "languages": {
+    "English": 48,
+    "Singlish": 28,
+    "Mandarin": 14,
+    "Malay": 8,
+    "Tamil": 2
+   }
+  },
+  {
+   "country": "Serbia",
+   "pop_2100_millions": 4.6,
+   "languages": {
+    "Serbian": 96,
+    "Hungarian": 3,
+    "English": 1
+   }
+  },
+  {
+   "country": "Finland",
+   "pop_2100_millions": 4.6,
+   "languages": {
+    "Finnish": 93,
+    "Swedish": 5,
+    "English": 2
+   }
+  },
+  {
+   "country": "Namibia",
+   "pop_2100_millions": 4.5,
+   "languages": {
+    "Oshiwambo": 63,
+    "English": 16,
+    "Afrikaans": 13,
+    "Khoekhoe": 8
+   }
+  },
+  {
+   "country": "Gabon",
+   "pop_2100_millions": 4.2,
+   "languages": {
+    "French": 79,
+    "Fang": 20,
+    "English": 1
+   }
+  },
+  {
+   "country": "Bulgaria",
+   "pop_2100_millions": 4.2,
+   "languages": {
+    "Bulgarian": 88,
+    "Turkish": 7,
+    "Romani": 4,
+    "English": 1
+   }
+  },
+  {
+   "country": "Guinea-Bissau",
+   "pop_2100_millions": 4,
+   "languages": {
+    "Guinea-Bissau Creole": 79,
+    "Fula": 18,
+    "Portuguese": 3
+   }
+  },
+  {
+   "country": "Lebanon",
+   "pop_2100_millions": 4,
+   "languages": {
+    "Levantine Arabic": 94,
+    "English": 3,
+    "French": 2,
+    "Standard Arabic": 1
+   }
+  },
+  {
+   "country": "Slovakia",
+   "pop_2100_millions": 4,
+   "languages": {
+    "Slovak": 93,
+    "Hungarian": 6,
+    "English": 1
+   }
+  },
+  {
+   "country": "Costa Rica",
+   "pop_2100_millions": 4,
+   "languages": {
+    "Spanish": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Botswana",
+   "pop_2100_millions": 3.5,
+   "languages": {
+    "Setswana": 89,
+    "Kalanga": 8,
+    "English": 3
+   }
+  },
+  {
+   "country": "Mongolia",
+   "pop_2100_millions": 3.5,
+   "languages": {
+    "Mongolian": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Timor-Leste",
+   "pop_2100_millions": 3.3,
+   "languages": {
+    "Tetum": 97,
+    "Indonesian": 2,
+    "Portuguese": 1
+   }
+  },
+  {
+   "country": "Qatar",
+   "pop_2100_millions": 3.2,
+   "languages": {
+    "Arabic": 50,
+    "English": 29,
+    "Hindi-Urdu": 21
+   }
+  },
+  {
+   "country": "Equatorial Guinea",
+   "pop_2100_millions": 3,
+   "languages": {
+    "Fang": 54,
+    "Spanish": 40,
+    "Pichinglis": 5,
+    "French": 1
+   }
+  },
+  {
+   "country": "Uruguay",
+   "pop_2100_millions": 3,
+   "languages": {
+    "Spanish": 97,
+    "Portuñol": 2,
+    "English": 1
+   }
+  },
+  {
+   "country": "Georgia",
+   "pop_2100_millions": 2.5,
+   "languages": {
+    "Georgian": 97,
+    "Russian": 2,
+    "English": 1
+   }
+  },
+  {
+   "country": "Croatia",
+   "pop_2100_millions": 2.5,
+   "languages": {
+    "Croatian": 98,
+    "English": 1,
+    "Italian": 1
+   }
+  },
+  {
+   "country": "Armenia",
+   "pop_2100_millions": 2.2,
+   "languages": {
+    "Armenian": 97,
+    "Russian": 2,
+    "English": 1
+   }
+  },
+  {
+   "country": "Lesotho",
+   "pop_2100_millions": 2,
+   "languages": {
+    "Sesotho": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Jamaica",
+   "pop_2100_millions": 2,
+   "languages": {
+    "Jamaican Patois": 90,
+    "English": 10
+   }
+  },
+  {
+   "country": "Bahrain",
+   "pop_2100_millions": 1.8,
+   "languages": {
+    "Arabic": 70,
+    "Hindi-Urdu": 18,
+    "English": 12
+   }
+  },
+  {
+   "country": "Slovenia",
+   "pop_2100_millions": 1.8,
+   "languages": {
+    "Slovene": 95,
+    "Croatian": 4,
+    "English": 1
+   }
+  },
+  {
+   "country": "Lithuania",
+   "pop_2100_millions": 1.7,
+   "languages": {
+    "Lithuanian": 93,
+    "Russian": 6,
+    "English": 1
+   }
+  },
+  {
+   "country": "Moldova",
+   "pop_2100_millions": 1.7,
+   "languages": {
+    "Romanian": 83,
+    "Russian": 16,
+    "English": 1
+   }
+  },
+  {
+   "country": "Eswatini",
+   "pop_2100_millions": 1.6,
+   "languages": {
+    "siSwati": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Bosnia & Herzegovina",
+   "pop_2100_millions": 1.6,
+   "languages": {
+    "Bosnian-Croatian-Serbian": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Solomon Islands",
+   "pop_2100_millions": 1.6,
+   "languages": {
+    "Kwara'ae & others": 61,
+    "Solomons Pijin": 37,
+    "English": 2
+   }
+  },
+  {
+   "country": "Djibouti",
+   "pop_2100_millions": 1.5,
+   "languages": {
+    "Somali": 55,
+    "Afar": 30,
+    "Arabic": 13,
+    "French": 2
+   }
+  },
+  {
+   "country": "Albania",
+   "pop_2100_millions": 1.5,
+   "languages": {
+    "Albanian": 96,
+    "Greek": 2,
+    "English": 1,
+    "Italian": 1
+   }
+  },
+  {
+   "country": "Comoros",
+   "pop_2100_millions": 1.3,
+   "languages": {
+    "Comorian": 98,
+    "Arabic": 1,
+    "French": 1
+   }
+  },
+  {
+   "country": "Kosovo",
+   "pop_2100_millions": 1.3,
+   "languages": {
+    "Albanian": 95,
+    "Serbian": 4,
+    "English": 1
+   }
+  },
+  {
+   "country": "North Macedonia",
+   "pop_2100_millions": 1.2,
+   "languages": {
+    "Macedonian": 68,
+    "Albanian": 31,
+    "English": 1
+   }
+  },
+  {
+   "country": "Cyprus",
+   "pop_2100_millions": 1.2,
+   "languages": {
+    "Greek": 76,
+    "Turkish": 20,
+    "English": 4
+   }
+  },
+  {
+   "country": "Latvia",
+   "pop_2100_millions": 1.1,
+   "languages": {
+    "Latvian": 80,
+    "Russian": 19,
+    "English": 1
+   }
+  },
+  {
+   "country": "Trinidad & Tobago",
+   "pop_2100_millions": 1.1,
+   "languages": {
+    "Trinidadian Creole": 85,
+    "English": 15
+   }
+  },
+  {
+   "country": "Mauritius",
+   "pop_2100_millions": 1,
+   "languages": {
+    "Mauritian Creole": 91,
+    "French": 5,
+    "Bhojpuri": 3,
+    "English": 1
+   }
+  },
+  {
+   "country": "Estonia",
+   "pop_2100_millions": 1,
+   "languages": {
+    "Estonian": 84,
+    "Russian": 14,
+    "English": 2
+   }
+  },
+  {
+   "country": "Luxembourg",
+   "pop_2100_millions": 0.95,
+   "languages": {
+    "Luxembourgish": 40,
+    "French": 28,
+    "Portuguese": 15,
+    "English": 10,
+    "German": 7
+   }
+  },
+  {
+   "country": "Fiji",
+   "pop_2100_millions": 0.8,
+   "languages": {
+    "Fijian": 57,
+    "Fiji Hindi": 30,
+    "English": 13
+   }
+  },
+  {
+   "country": "Vanuatu",
+   "pop_2100_millions": 0.8,
+   "languages": {
+    "Bislama": 92,
+    "English": 6,
+    "French": 2
+   }
+  },
+  {
+   "country": "Bhutan",
+   "pop_2100_millions": 0.75,
+   "languages": {
+    "Dzongkha": 66,
+    "Nepali": 31,
+    "English": 3
+   }
+  },
+  {
+   "country": "Guyana",
+   "pop_2100_millions": 0.65,
+   "languages": {
+    "Guyanese Creole": 85,
+    "English": 15
+   }
+  },
+  {
+   "country": "Malta",
+   "pop_2100_millions": 0.6,
+   "languages": {
+    "Maltese": 73,
+    "English": 25,
+    "Italian": 2
+   }
+  },
+  {
+   "country": "Suriname",
+   "pop_2100_millions": 0.6,
+   "languages": {
+    "Dutch": 48,
+    "Sranan Tongo": 36,
+    "Sarnami Hindustani": 14,
+    "English": 2
+   }
+  },
+  {
+   "country": "Belize",
+   "pop_2100_millions": 0.6,
+   "languages": {
+    "Spanish": 49,
+    "Belizean Kriol": 37,
+    "English": 9,
+    "Q'eqchi'": 5
+   }
+  },
+  {
+   "country": "Maldives",
+   "pop_2100_millions": 0.55,
+   "languages": {
+    "Dhivehi": 98,
+    "English": 2
+   }
+  },
+  {
+   "country": "Cabo Verde",
+   "pop_2100_millions": 0.5,
+   "languages": {
+    "Cape Verdean Creole": 96,
+    "Portuguese": 3,
+    "English": 1
+   }
+  },
+  {
+   "country": "Brunei",
+   "pop_2100_millions": 0.5,
+   "languages": {
+    "Malay": 88,
+    "Mandarin": 7,
+    "English": 5
+   }
+  },
+  {
+   "country": "Iceland",
+   "pop_2100_millions": 0.5,
+   "languages": {
+    "Icelandic": 87,
+    "English": 9,
+    "Polish": 4
+   }
+  },
+  {
+   "country": "Montenegro",
+   "pop_2100_millions": 0.45,
+   "languages": {
+    "Montenegrin-Serbian": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Bahamas",
+   "pop_2100_millions": 0.42,
+   "languages": {
+    "Bahamian Creole": 76,
+    "English": 16,
+    "Haitian Creole": 8
+   }
+  },
+  {
+   "country": "São Tomé & Príncipe",
+   "pop_2100_millions": 0.4,
+   "languages": {
+    "Portuguese": 94,
+    "Forro": 6
+   }
+  },
+  {
+   "country": "Samoa",
+   "pop_2100_millions": 0.25,
+   "languages": {
+    "Samoan": 98,
+    "English": 2
+   }
+  },
+  {
+   "country": "Barbados",
+   "pop_2100_millions": 0.2,
+   "languages": {
+    "Bajan Creole": 85,
+    "English": 15
+   }
+  },
+  {
+   "country": "Kiribati",
+   "pop_2100_millions": 0.2,
+   "languages": {
+    "Gilbertese": 99,
+    "English": 1
+   }
+  },
+  {
+   "country": "Saint Lucia",
+   "pop_2100_millions": 0.14,
+   "languages": {
+    "English": 53,
+    "Saint Lucian Creole": 47
+   }
+  },
+  {
+   "country": "Seychelles",
+   "pop_2100_millions": 0.12,
+   "languages": {
+    "Seychellois Creole": 95,
+    "English": 4,
+    "French": 1
+   }
+  },
+  {
+   "country": "Micronesia",
+   "pop_2100_millions": 0.11,
+   "languages": {
+    "Chuukese": 62,
+    "Pohnpeian": 32,
+    "English": 6
+   }
+  },
+  {
+   "country": "Grenada",
+   "pop_2100_millions": 0.1,
+   "languages": {
+    "Grenadian Creole": 79,
+    "English": 21
+   }
+  },
+  {
+   "country": "Antigua & Barbuda",
+   "pop_2100_millions": 0.1,
+   "languages": {
+    "Antiguan Creole": 83,
+    "English": 17
+   }
+  },
+  {
+   "country": "Tonga",
+   "pop_2100_millions": 0.1,
+   "languages": {
+    "Tongan": 98,
+    "English": 2
+   }
+  },
+  {
+   "country": "St Vincent & Grenadines",
+   "pop_2100_millions": 0.08,
+   "languages": {
+    "Vincentian Creole": 88,
+    "English": 12
+   }
+  },
+  {
+   "country": "Dominica",
+   "pop_2100_millions": 0.06,
+   "languages": {
+    "English": 76,
+    "Dominican Creole French": 24
+   }
+  },
+  {
+   "country": "St Kitts & Nevis",
+   "pop_2100_millions": 0.05,
+   "languages": {
+    "Kittitian Creole": 81,
+    "English": 19
+   }
+  },
+  {
+   "country": "Marshall Islands",
+   "pop_2100_millions": 0.04,
+   "languages": {
+    "Marshallese": 98,
+    "English": 2
+   }
+  },
+  {
+   "country": "Palau",
+   "pop_2100_millions": 0.02,
+   "languages": {
+    "Palauan": 87,
+    "English": 13
+   }
+  },
+  {
+   "country": "Nauru",
+   "pop_2100_millions": 0.015,
+   "languages": {
+    "Nauruan": 91,
+    "English": 9
+   }
+  },
+  {
+   "country": "Tuvalu",
+   "pop_2100_millions": 0.012,
+   "languages": {
+    "Tuvaluan": 99,
+    "English": 1
+   }
+  }
+ ]
+}

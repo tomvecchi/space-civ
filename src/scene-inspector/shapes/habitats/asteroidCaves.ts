@@ -4,6 +4,7 @@ import type { CavesDesign } from '../../../data/habitatDesign';
 import { finishModel, gridSurface, toNonIndexed, type HabitatModel } from './habitatModel';
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { placeholderRock, rockAppearance } from './hostRock';
+import { withRockSurface } from '../rockSurface';
 import { landMaterial } from './landscape';
 import { hash } from './noise';
 import { HOST_ROCK_CLEARANCE, separatePowerGear, type PowerSupply } from './powerSource';
@@ -50,7 +51,7 @@ export function buildAsteroidCaves(
   const boulders = rubblePile(seed);
   const target = cavernFraction(design, hostRadiusKm);
 
-  const rockMaterial = buildRockMaterial(spectralType);
+  const rockMaterial = withRockSurface(buildRockMaterial(spectralType), { radiusKm: hostRadiusKm, kmPerUnit: hostRadiusKm, seed });
   const rockLining = new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), side: THREE.DoubleSide });
   const rock = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(placeholderRock(), rockMaterial);
   rock.name = 'host rock';

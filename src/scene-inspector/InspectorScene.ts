@@ -5,6 +5,7 @@ import type { InspectableObject } from '../data/CelestialObject';
 import { AsteroidShapeGenerator, DEFAULT_ICY_SPECTRAL_TYPE } from './shapes/AsteroidGeometry';
 import { buildHabitatModel, type HabitatModel } from './shapes/HabitatShape';
 import { SUN_DIRECTION } from './shapes/habitats/habitatMaterials';
+import { regolithSeed } from './shapes/rockSurface';
 import { boundingRadiusKm, buildIrregularBodyMaterial, buildShapeMesh } from './shapes/ShapeFactory';
 import { worldDressing } from './shapes/worldDressing';
 
@@ -21,6 +22,17 @@ interface ShownFace {
   model?: HabitatModel;
   /** Anything else that moves each frame — a world's clouds and sky (see worldDressing). */
   update?(elapsedS: number): void;
+  /** Settles once this face's shaders are compiled — started the first time it's staged (see showCurrentView). */
+  compiled?: Promise<void>;
+}
+
+/**
+ * Runs `callback` once the browser has painted the current frame: `requestAnimationFrame` fires just
+ * before a paint, and a task queued from it runs just after. Used to get the loading spinner on screen
+ * before a long synchronous build blocks the main thread.
+ */
+function afterNextPaint(callback: () => void): void {
+  requestAnimationFrame(() => setTimeout(callback, 0));
 }
 
 /** How close the camera may get, as a fraction of the framing distance. A habitat gets much closer than a rock: its interesting detail (a torus's tube, its windows) is a small fraction of its bounding radius. */
@@ -49,10 +61,12 @@ function naturalFace(mesh: THREE.Mesh, radiusKm: number): ShownFace {
  * map's view. Renders exactly one object at a time.
  *
  * An 'irregular' object (a minor planet/minor moon — see AsteroidGeometry.ts) is generated
- * asynchronously off the main thread, so `setObject` doesn't block while it's in flight;
- * `onLoadingChange` (passed to the constructor) is how the caller finds out to show a loading
- * indicator meanwhile — see InspectorSidebar.tsx. A `sphere`/`spheroid` object (planet, major
- * moon) stays synchronous, since ShapeFactory builds those instantly either way.
+ * asynchronously off the main thread, so `setObject` doesn't block while it's in flight. A habitat
+ * model is built synchronously but can take most of a second, so it's deferred until a loading
+ * indicator has painted; and every face's shaders are compiled before it goes on stage. While any of
+ * that is outstanding for the face being viewed, `onLoadingChange` (passed to the constructor) reports
+ * true — how the caller knows to show a spinner (see ViewportSpinner in InspectorSidebar.tsx). A
+ * `sphere`/`spheroid` object (planet, major moon) builds instantly either way.
  *
  * `onScaleChange` reports how many km one rendered pixel covers, so the sidebar can draw a scale
  * bar over the viewport — the only cue to absolute size, given that framing is normalized and a
@@ -73,6 +87,14 @@ export class InspectorScene {
   /** The current object's habitat model — undefined for anything without one (see resolveBodyView). */
   private habitat?: ShownFace;
   private naturalPending = false;
+  /** The habitat model is waiting on a painted frame before its synchronous build — see setObject. */
+  private building = false;
+  /** A habitat built on its host's shape is showing its stand-in rock until the generated one arrives (see HabitatModel.setHostShape). */
+  private hostShapePending = false;
+  /** The face whose shaders are compiling, to go on stage once they're done — see showCurrentView. */
+  private staging?: ShownFace;
+  /** Last value handed to `onLoadingChange`, so it fires only on a change. */
+  private lastLoading = false;
   private view: BodyView = 'natural';
   private resizeObserver: ResizeObserver;
   private animationHandle = 0;
@@ -150,6 +172,23 @@ export class InspectorScene {
     this.clear();
     this.view = view;
     const token = this.currentObjectToken;
+    if (!object.habitat) {
+      this.buildFaces(object, token);
+      return;
+    }
+    // Both faces wait, not just the habitat: the natural one takes its framing and orientation from
+    // the model, so showing it first would open on a different angle than the habitat does.
+    this.building = true;
+    this.reportLoading();
+    afterNextPaint(() => {
+      if (token !== this.currentObjectToken) return;
+      this.building = false;
+      this.buildFaces(object, token);
+    });
+  }
+
+  /** setObject's work, once any spinner it needed is up. `token` is the setObject call this belongs to. */
+  private buildFaces(object: InspectableObject, token: number): void {
     const radiusKm = boundingRadiusKm(object);
 
     if (object.habitat) {
@@ -162,6 +201,7 @@ export class InspectorScene {
         // The model's preferred view is in its own frame, so it turns with the model's orientation.
         if (model.viewDirection) this.preferredDirection = model.viewDirection.clone().applyQuaternion(model.object.quaternion);
         if (model.setHostShape) this.hostQuaternion = model.object.quaternion.clone();
+        this.hostShapePending = model.setHostShape !== undefined && object.shapeType === 'irregular';
       }
     }
 
@@ -187,10 +227,14 @@ export class InspectorScene {
         // A habitat carved from this rock takes its shape too — handed over unit-radius, before scaling.
         this.habitat?.model?.setHostShape?.(geometry);
         geometry.scale(radiusKm, radiusKm, radiusKm);
-        this.natural = naturalFace(new THREE.Mesh(geometry, buildIrregularBodyMaterial(spectralType)), radiusKm);
+        // Built in km (scaled above), its regolith seeded by the body's identity — as the map's view of it is.
+        const surface = { radiusKm, kmPerUnit: 1, seed: regolithSeed(object.id) };
+        this.natural = naturalFace(new THREE.Mesh(geometry, buildIrregularBodyMaterial(spectralType, surface)), radiusKm);
         this.alignToHost(this.natural);
         this.naturalPending = false;
+        this.hostShapePending = false;
         if (this.view === 'natural') this.showCurrentView();
+        else this.reportLoading();
       })
       .catch((error: unknown) => {
         console.error('Failed to generate asteroid shape:', error);
@@ -202,7 +246,10 @@ export class InspectorScene {
         );
         this.alignToHost(this.natural);
         this.naturalPending = false;
+        // The habitat keeps its stand-in rock, which is all it will get.
+        this.hostShapePending = false;
         if (this.view === 'natural') this.showCurrentView();
+        else this.reportLoading();
       });
   }
 
@@ -241,22 +288,53 @@ export class InspectorScene {
   }
 
   /**
-   * Puts the current view's mesh (if it's ready) on stage. The first face shown is framed afresh; any
-   * later one inherits the camera's angle (see carryCamera) — the two faces can differ in size by
-   * orders of magnitude, so the distance is still re-fitted on every swap.
+   * Puts the current view's mesh (if it's ready) on stage, once its shaders are compiled. Left to the
+   * first render, that compile blocks the main thread — for seconds, on a model with many materials —
+   * with nothing on screen to say so; compiled ahead with compileAsync, it runs behind the spinner
+   * instead, and in parallel where the browser supports it. A face already compiled is staged on the
+   * next microtask, before the next frame, so flipping views never flashes an empty viewport.
    */
   private showCurrentView(): void {
     if (this.shown) this.scene.remove(this.shown.object);
+    this.shown = undefined;
     const face = this.view === 'habitat' ? this.habitat : this.natural;
-    this.shown = face;
+    this.staging = face;
     if (face) {
-      this.scene.add(face.object);
-      const minDistanceFraction = MIN_DISTANCE_FRACTION[face.model ? 'habitat' : 'natural'];
-      if (this.framed) this.carryCamera(face.radiusKm, minDistanceFraction);
-      else this.frameCamera(face.radiusKm, this.preferredDirection, minDistanceFraction);
-      this.framed = true;
+      // Compiled against this.scene, though the face isn't in it yet, so the programs are built for its lights.
+      face.compiled ??= this.renderer.compileAsync(face.object, this.camera, this.scene).then(
+        () => undefined,
+        (error: unknown) => console.error('Failed to precompile inspector shaders:', error),
+      );
+      void face.compiled.then(() => {
+        if (this.staging === face) this.stage(face);
+      });
     }
-    this.onLoadingChange?.(this.view === 'natural' && this.naturalPending);
+    this.reportLoading();
+  }
+
+  /**
+   * The first face shown is framed afresh; any later one inherits the camera's angle (see carryCamera)
+   * — the two faces can differ in size by orders of magnitude, so the distance is still re-fitted on
+   * every swap.
+   */
+  private stage(face: ShownFace): void {
+    this.staging = undefined;
+    this.shown = face;
+    this.scene.add(face.object);
+    const minDistanceFraction = MIN_DISTANCE_FRACTION[face.model ? 'habitat' : 'natural'];
+    if (this.framed) this.carryCamera(face.radiusKm, minDistanceFraction);
+    else this.frameCamera(face.radiusKm, this.preferredDirection, minDistanceFraction);
+    this.framed = true;
+    this.reportLoading();
+  }
+
+  /** Whether the face being viewed is still on its way — see the class doc comment for what counts. */
+  private reportLoading(): void {
+    const loading =
+      this.building || this.staging !== undefined || (this.view === 'natural' ? this.naturalPending : this.hostShapePending);
+    if (loading === this.lastLoading) return;
+    this.lastLoading = loading;
+    this.onLoadingChange?.(loading);
   }
 
   private frameCamera(radiusKm: number, direction = DEFAULT_VIEW_DIRECTION, minDistanceFraction = MIN_DISTANCE_FRACTION.natural): void {
@@ -295,9 +373,12 @@ export class InspectorScene {
     this.preferredDirection = DEFAULT_VIEW_DIRECTION;
     this.hostQuaternion = undefined;
     this.naturalPending = false;
-    this.onLoadingChange?.(false);
+    this.building = false;
+    this.hostShapePending = false;
+    this.staging = undefined;
     if (this.shown) this.scene.remove(this.shown.object);
     this.shown = undefined;
+    this.reportLoading();
     for (const face of [this.natural, this.habitat]) face?.dispose();
     this.natural = undefined;
     this.habitat = undefined;
@@ -360,6 +441,8 @@ export class InspectorScene {
   };
 
   dispose(): void {
+    // Also what stops a build still waiting on afterNextPaint from running against a disposed renderer.
+    this.clear();
     cancelAnimationFrame(this.animationHandle);
     this.resizeObserver.disconnect();
     this.controls.dispose();

@@ -13,9 +13,9 @@ import {
   toNonIndexed,
   type HabitatModel,
 } from './habitatModel';
-import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landMaterial } from './landscape';
-import { separatePowerGear, type PowerSupply } from './powerSource';
+import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
+import { landBiome, landLayout, landMaterial } from './landscape';
+import { rimSolarAnnulus, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
  * The Bernal sphere — "Island One", after Gerard O'Neill's 1977 design and the Stanford/Princeton
@@ -42,8 +42,9 @@ import { separatePowerGear, type PowerSupply } from './powerSource';
  * stationary **docking module** carries the **radiator** wings.
  *
  * Its **power** (powerSource.ts) can't go on the hull, whose sunward half is windows and lampshade: a
- * stationary annulus of panels square to the Sun hangs beyond the docking module, out past the
- * lampshade's rim so it shades none of its light; past SOLAR_POWER_MAX_AU, a fusion plant there instead.
+ * stationary annulus of panels square to the Sun rings the lampshade's top rim instead, on a bearing
+ * race the lampshade turns inside (see rimSolarAnnulus) — out past the mirror, so it shades none of its
+ * light. Past SOLAR_POWER_MAX_AU, a fusion plant hangs beyond the docking module instead.
  */
 export function buildBernalSphere(design: RotatingDesign, seed: number, finish?: StructuralFinish, power?: PowerSupply): HabitatModel {
   const R = 1;
@@ -53,6 +54,7 @@ export function buildBernalSphere(design: RotatingDesign, seed: number, finish?:
   rotor.add(
     new THREE.Mesh(buildShell(R, seed), materials.hull),
     new THREE.Mesh(buildWindows(R), materials.glass),
+    new THREE.Mesh(buildInnerSky(R), materials.artificialSky),
     buildLand(R, design, seed),
     new THREE.Mesh(buildRotorFrame(R), materials.frame),
     new THREE.Mesh(buildLampshade(R), materials.facetMirror),
@@ -62,12 +64,9 @@ export function buildBernalSphere(design: RotatingDesign, seed: number, finish?:
   stator.add(
     new THREE.Mesh(buildDockingModule(R), materials.frame),
     new THREE.Mesh(buildRadiatorWings(R), materials.radiator),
-    ...separatePowerGear(
-      power,
-      { unitM: design.spinRadiusM / R, anchorY: (BEARING_Y - 0.68) * R, alignment: 'axis', clearRadius: LAMPSHADE_OUTER[0] * 1.05 * R },
-      materials,
-      seed,
-    ),
+    ...(power?.mounting === 'array' && power.solarArrayAreaM2 !== undefined
+      ? lampshadeSolarAnnulus(power.solarArrayAreaM2 / (design.spinRadiusM / R) ** 2, R, materials, seed)
+      : separatePowerGear(power, { unitM: design.spinRadiusM / R, anchorY: (BEARING_Y - 0.68) * R, alignment: 'axis' }, materials, seed)),
   );
 
   const content = new THREE.Group();
@@ -99,6 +98,8 @@ const LAND_RADIUS_R = 0.985;
 const LAMPSHADE_SLOPE = 60 * DEG;
 const LAMPSHADE_INNER: [radius: number, y: number] = [1.25, 0.85];
 const LAMPSHADE_OUTER: [radius: number, y: number] = [1.85, 0.85 + 0.6 * Math.tan(LAMPSHADE_SLOPE)];
+/** Tube radius of the lampshade's rims — the solar annulus's bearing race is sized to the top one. */
+const LAMPSHADE_RIM_TUBE_R = 0.02;
 
 const AGRICULTURAL_RING_COUNT = 3;
 const AGRICULTURAL_RING_RADIUS_R = 0.55;
@@ -149,6 +150,29 @@ function buildShell(R: number, seed: number): THREE.BufferGeometry {
   );
 }
 
+/** How far inside the hull the inner sky sits, as a fraction of R — inside the shell, outside the land. */
+const INNER_SKY_RADIUS_R = 0.993;
+
+/**
+ * The inside of the opaque polar caps, facing in: an artificial sky over each end of the valley — the
+ * whole shadow side below the land, and the Sun-side cap above the windows.
+ */
+function buildInnerSky(R: number): THREE.BufferGeometry {
+  const spans: [number, number][] = [
+    [-90 * DEG, -LAND_HALF_LATITUDE],
+    [WINDOW_LATITUDES[1], 90 * DEG],
+  ];
+  return mergeGeometries(
+    spans.map(([from, to]) =>
+      gridSurface(144, latitudeCells(from, to), (u, v) => {
+        const theta = u * TAU;
+        const latitude = from + v * (to - from);
+        return { position: spherePoint(INNER_SKY_RADIUS_R * R, theta, latitude), normal: spherePoint(1, theta, latitude).negate() };
+      }),
+    ),
+  );
+}
+
 function buildWindows(R: number): THREE.BufferGeometry {
   const [from, to] = WINDOW_LATITUDES;
   return gridSurface(96, latitudeCells(from, to), (u, v) => {
@@ -177,7 +201,7 @@ function buildLand(R: number, design: RotatingDesign, seed: number): THREE.Mesh 
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
     { lengthM: TAU * radius * metresPerUnit, widthM: 2 * LAND_HALF_LATITUDE * radius * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed, water: 'equatorial', curvatureRadiusM: radius * metresPerUnit },
+    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed), water: 'equatorial', curvatureRadiusM: radius * metresPerUnit },
   );
   return new THREE.Mesh(geometry, material);
 }
@@ -231,8 +255,8 @@ function buildRotorFrame(R: number): THREE.BufferGeometry {
   // rim back down to the hull.
   const [innerRadius, innerY] = LAMPSHADE_INNER;
   const [outerRadius, outerY] = LAMPSHADE_OUTER;
-  parts.push(horizontalRing(innerRadius * R, innerY * R, R * 0.02, 96));
-  parts.push(horizontalRing(outerRadius * R, outerY * R, R * 0.02, 96));
+  parts.push(horizontalRing(innerRadius * R, innerY * R, R * LAMPSHADE_RIM_TUBE_R, 96));
+  parts.push(horizontalRing(outerRadius * R, outerY * R, R * LAMPSHADE_RIM_TUBE_R, 96));
   const strutCount = 8;
   for (let k = 0; k < strutCount; k++) {
     const theta = (k / strutCount) * TAU;
@@ -265,6 +289,14 @@ function buildAgriculturalRings(R: number): THREE.BufferGeometry {
     rings.push(horizontalRing(AGRICULTURAL_RING_RADIUS_R * R, (AGRICULTURAL_RING_BASE_Y + ring * AGRICULTURAL_RING_SPACING) * R, AGRICULTURAL_RING_TUBE_R * R, 64));
   }
   return mergeGeometries(rings.map(toNonIndexed));
+}
+
+/** The solar annulus (model units² of panels) round the lampshade's top rim, in that rim's plane — still, while the lampshade turns inside it. */
+function lampshadeSolarAnnulus(area: number, R: number, materials: HabitatMaterials, seed: number): THREE.Mesh[] {
+  const [rimRadius, rimY] = LAMPSHADE_OUTER;
+  const meshes = rimSolarAnnulus(area, rimRadius * R, LAMPSHADE_RIM_TUBE_R * 2 * R, materials, seed);
+  for (const mesh of meshes) mesh.geometry.translate(0, rimY * R, 0);
+  return meshes;
 }
 
 // ---------------------------------------------------------------------------

@@ -4,7 +4,8 @@ import type { TerrariumDesign } from '../../../data/habitatDesign';
 import { finishModel, gridSurface, horizontalRing, hullPlating, toNonIndexed, type HabitatModel } from './habitatModel';
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { placeholderRock, rockAppearance } from './hostRock';
-import { landMaterial } from './landscape';
+import { withRockSurface } from '../rockSurface';
+import { landBiome, landLayout, landMaterial } from './landscape';
 import { HOST_ROCK_CLEARANCE, separatePowerGear, type PowerSupply } from './powerSource';
 import { surfaceStructures, type SurfaceStructureKind } from './surfaceStructures';
 
@@ -58,7 +59,7 @@ export function buildRobinsonTerrarium(
   const cavityLength = design.cavityLengthM / hostRadiusM;
   const portal = PORTAL_RADIUS * cavityRadius;
   const materials = habitatMaterials(finish);
-  const rockMaterial = buildRockMaterial(spectralType, portal);
+  const rockMaterial = withRockSurface(buildRockMaterial(spectralType, portal), { radiusKm: hostRadiusKm, kmPerUnit: hostRadiusKm, seed });
   const rockLining = new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), side: THREE.DoubleSide });
 
   const rock = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(placeholderRock(), rockMaterial);
@@ -73,7 +74,7 @@ export function buildRobinsonTerrarium(
     rock,
     shafts,
     structures.group,
-    new THREE.Mesh(buildCavityEnds(cavityRadius, cavityLength, portal), rockLining),
+    new THREE.Mesh(buildCavityEnds(cavityRadius, cavityLength, portal), materials.artificialSky),
     buildCavityLand(cavityRadius, cavityLength, design, hostRadiusM, seed),
     new THREE.Mesh(buildCavityLiner(cavityRadius, cavityLength, portal, seed), materials.hull),
     new THREE.Mesh(buildPortalGlass(cavityLength, portal), materials.glass),
@@ -156,7 +157,7 @@ function buildRockMaterial(spectralType: string, portal: number): THREE.MeshStan
 // The cavity
 // ---------------------------------------------------------------------------
 
-/** The cavity's two end walls: the rock face at each end, from the portal out to the cavity wall. */
+/** The cavity's two end walls, from the portal out to the cavity wall: an artificial sky over each end of the valley. */
 function buildCavityEnds(radius: number, length: number, portal: number): THREE.BufferGeometry {
   return mergeGeometries(
     [1, -1].map((end) =>
@@ -182,7 +183,7 @@ function buildCavityLand(radius: number, length: number, design: TerrariumDesign
   });
   const material = landMaterial(
     { lengthM: TAU * radius * hostRadiusM, widthM: length * hostRadiusM, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed },
+    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) },
   );
   return new THREE.Mesh(geometry, material);
 }

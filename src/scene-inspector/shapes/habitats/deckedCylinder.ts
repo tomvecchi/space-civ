@@ -16,7 +16,7 @@ import {
   type SurfacePoint,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landMaterial } from './landscape';
+import { landBiome, landLayout, landMaterial } from './landscape';
 import { hullSolarBand, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
@@ -106,10 +106,12 @@ function buildDeckedCylinder(design: RotatingDesign, seed: number, finish: Struc
     buildLand(layout, deckRadii, design, seed),
     new THREE.Mesh(buildRotorFrame(layout), materials.frame),
   );
+  const innerSky = buildInnerSky(layout);
+  if (innerSky) rotor.add(Object.assign(new THREE.Mesh(innerSky, materials.artificialSky), { name: 'inner sky' }));
   const glazing = buildGlazing(layout);
   if (glazing) rotor.add(new THREE.Mesh(glazing, materials.glass));
   const deckThickness = DECK_THICKNESS * deckSpacing;
-  if (deckRadii.length > 0) rotor.add(new THREE.Mesh(buildDeckUndersides(L, deckRadii, deckThickness), materials.artificialSky));
+  if (deckRadii.length > 0) rotor.add(Object.assign(new THREE.Mesh(buildDeckUndersides(L, deckRadii, deckThickness), materials.artificialSky), { name: 'deck undersides' }));
   rotor.add(new THREE.Mesh(buildDeckEnds(layout, deckRadii, deckThickness), materials.frame));
   const unitM = design.spinRadiusM / R;
   if (power?.mounting === 'hull' && power.solarArrayAreaM2 !== undefined) {
@@ -258,6 +260,28 @@ function buildShell(layout: Layout, seed: number): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
+/** How far inside the hull a Kalpana's inner sky sits, as a fraction of R. */
+const INNER_SKY_SCALE = 0.995;
+
+/**
+ * The inside of a Kalpana's opaque domed caps, facing in: an artificial sky over each end — the docking
+ * end's, and the lit end's too when there's no mirror to glaze it for. None for a Hempsell, whose end
+ * walls are glass.
+ */
+function buildInnerSky(layout: Layout): THREE.BufferGeometry | null {
+  if (layout.coreRadius !== null) return null;
+  const ends = layout.mirrored ? [DOCKING_END] : [DOCKING_END, MIRROR_END];
+  return mergeGeometries(
+    ends.map((end) => {
+      const dome = domeSurface(layout, end);
+      return gridSurface(144, 10, (u, v) => {
+        const point = dome(u, v);
+        return { position: point.position.multiplyScalar(INNER_SKY_SCALE), normal: point.normal.negate() };
+      });
+    }),
+  );
+}
+
 /**
  * The glass: a Kalpana's glazed cap at the lit end, if it has a mirror to light it (none otherwise); or
  * a Hempsell's transparent ceiling round the core, full length, and both its annular end walls, glazed
@@ -297,7 +321,7 @@ function buildLand(layout: Layout, deckRadii: number[], design: RotatingDesign, 
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
     { lengthM: TAU * LAND_RADIUS_R * R * metresPerUnit, widthM: L * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed },
+    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) },
   );
   return new THREE.Mesh(geometry, material);
 }

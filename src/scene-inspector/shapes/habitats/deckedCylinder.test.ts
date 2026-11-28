@@ -78,7 +78,7 @@ describe('buildKalpanaCylinder', () => {
     const model = buildKalpanaCylinder(design({ spinRadiusM: 45_310, lengthM: 58_900, levelCount: 83, ceilingHeightM: 110 }), 1);
     const spacing = 110 / 45_310;
     const floors = landRadii(model);
-    const undersides = meshes(model.object).find((mesh) => (mesh.material as THREE.Material).name === 'artificial sky')!;
+    const undersides = meshes(model.object).find((mesh) => mesh.name === 'deck undersides')!;
     const positions = undersides.geometry.getAttribute('position');
     for (let index = 0; index < positions.count; index += 97) {
       const radius = Math.hypot(positions.getX(index), positions.getZ(index));

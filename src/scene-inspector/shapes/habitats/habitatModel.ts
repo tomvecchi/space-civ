@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SUN_DIRECTION } from './habitatMaterials';
+import { setHullDetail } from './hullDetail';
 import { hash } from './noise';
 
 /**
@@ -100,12 +101,16 @@ export function finishModel(options: {
 }): HabitatModel {
   const { content, kmPerUnit, spinners = [], spinRateRpm = 0, viewDirection, sunAlignment, animate, setHostShape } = options;
   const reflective = new Set<THREE.MeshStandardMaterial>();
+  const materials = new Set<THREE.Material>();
   content.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+      materials.add(material);
       if (material instanceof THREE.MeshStandardMaterial && material.envMap) reflective.add(material);
     }
   });
+  // The hull's shell detail is laid out in metres (see hullDetail.ts): a unit of the content is kmPerUnit.
+  for (const material of materials) setHullDetail(material, { metresPerUnit: kmPerUnit * 1000 });
   const radiusUnits = farthestReach(content, spinners.map((spinner) => spinner.object));
   const normaliser = new THREE.Group();
   normaliser.scale.setScalar(1 / radiusUnits);
@@ -119,6 +124,7 @@ export function finishModel(options: {
     viewDirection,
     update(elapsedS, view) {
       for (const spinner of spinners) spinner.object.rotation.y = spinner.direction * elapsedS * radiansPerSecond;
+      for (const material of materials) setHullDetail(material, { elapsedS });
       animate?.(elapsedS, view);
     },
     dispose() {
@@ -265,6 +271,10 @@ export interface SurfacePoint {
  * Tessellates a parametric surface over u, v ∈ [0, 1] into `uSegments × vSegments` quads, with smooth
  * (analytic) normals but, if `cellColor` is given, one flat colour per quad — so a field, a city
  * block or a hull plate reads as a crisp patch rather than a smear interpolated into its neighbours.
+ * A surface with `cellColor` — a plated hull — also carries `surfaceUV`: distance along it in each
+ * direction, in the geometry's units, and 1 to say it has one — what its shell detail is laid out on
+ * (hullDetail.ts). Measured along each row and each column separately, so it's true distance however
+ * the surface stretches, and its panels keep their size on a sphere's narrowing rows.
  * Non-indexed for the same reason. Winding is fixed per quad to agree with `at`'s normal, so a
  * double-sided material lights the back face correctly too.
  */
@@ -285,6 +295,18 @@ export function gridSurface(
   const normals = new Float32Array(quadCount * 18);
   const colors = cellColor ? new Float32Array(quadCount * 18) : undefined;
   const land = grid[0].land ? new Float32Array(quadCount * 18) : undefined;
+  const surface = cellColor ? new Float32Array(quadCount * 18) : undefined;
+  // Distance along each row (u) and down each column (v) to every grid point.
+  const along = new Float32Array(grid.length);
+  const down = new Float32Array(grid.length);
+  if (surface) {
+    for (let j = 0; j <= vSegments; j++) {
+      for (let i = 1; i <= uSegments; i++) along[j * (uSegments + 1) + i] = along[j * (uSegments + 1) + i - 1] + point(i, j).position.distanceTo(point(i - 1, j).position);
+    }
+    for (let i = 0; i <= uSegments; i++) {
+      for (let j = 1; j <= vSegments; j++) down[j * (uSegments + 1) + i] = down[(j - 1) * (uSegments + 1) + i] + point(i, j).position.distanceTo(point(i, j - 1).position);
+    }
+  }
   const edgeA = new THREE.Vector3();
   const edgeB = new THREE.Vector3();
   let offset = 0;
@@ -298,13 +320,22 @@ export function gridSurface(
       edgeA.subVectors(c.position, a.position);
       edgeB.subVectors(d.position, b.position);
       const faceNormal = edgeA.cross(edgeB);
-      const triangles = faceNormal.dot(a.normal) >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c];
+      const corners: [number, number][] = faceNormal.dot(a.normal) >= 0
+        ? [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]
+        : [[i, j], [i + 1, j + 1], [i + 1, j], [i, j], [i, j + 1], [i + 1, j + 1]];
       const color = cellColor?.(i, j);
-      for (const vertex of triangles) {
+      for (const [ci, cj] of corners) {
+        const vertex = point(ci, cj);
         vertex.position.toArray(positions, offset);
         vertex.normal.toArray(normals, offset);
         if (colors && color) color.toArray(colors, offset);
         if (land && vertex.land) vertex.land.toArray(land, offset);
+        if (surface) {
+          const index = cj * (uSegments + 1) + ci;
+          surface[offset] = along[index];
+          surface[offset + 1] = down[index];
+          surface[offset + 2] = 1;
+        }
         offset += 3;
       }
     }
@@ -314,6 +345,7 @@ export function gridSurface(
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   if (colors) geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   if (land) geometry.setAttribute('landUV', new THREE.BufferAttribute(land, 3));
+  if (surface) geometry.setAttribute('surfaceUV', new THREE.BufferAttribute(surface, 3));
   return geometry;
 }
 

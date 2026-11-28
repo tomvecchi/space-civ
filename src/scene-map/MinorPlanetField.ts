@@ -46,7 +46,7 @@ const PICK_SEARCH_RADIUS_CSS_PX = 6;
  */
 const FOG_PICK_DISCARD_THRESHOLD = 0.85;
 
-const MINOR_PLANET_ID_PREFIX = 'minor-';
+export const MINOR_PLANET_ID_PREFIX = 'minor-';
 
 /** Extracts the point-cloud buffer index encoded in an id produced by {@link MinorPlanetField.getInspectableAt}, or null if `id` isn't a minor planet's. */
 export function minorPlanetIndexFromId(id: string): number | null {

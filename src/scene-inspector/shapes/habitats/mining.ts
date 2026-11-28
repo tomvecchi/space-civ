@@ -5,6 +5,7 @@ import { carveRock, cutAt, surfaceProbe, tentOver, type Hollow, type HollowProfi
 import { finishModel, type HabitatModel } from './habitatModel';
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { placeholderRock, rockAppearance } from './hostRock';
+import { withRockSurface } from '../rockSurface';
 import { hash } from './noise';
 import { surfaceStructures, type FixedStructure, type SurfaceStructureKind } from './surfaceStructures';
 
@@ -54,7 +55,7 @@ export function buildMiningComplex(
   let mine: { geometry: THREE.BufferGeometry; pits: Pit[] } = { geometry: plainRock(), pits: [] };
   const rock = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(
     mine.geometry,
-    new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), vertexColors: true }),
+    withRockSurface(new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), vertexColors: true }), { radiusKm: hostRadiusKm, kmPerUnit: hostRadiusKm, seed }),
   );
   rock.name = 'host rock';
   const membrane = new THREE.Mesh(new THREE.BufferGeometry(), materials.glass);
@@ -204,7 +205,11 @@ export function buildMiningRemains(hostRadiusKm: number, spectralType: string, s
   const random = (...values: number[]) => hash(seed, ...values);
   const chunks = settleRubble(seed);
   const shapes = Array.from({ length: CHUNK_SHAPES }, (_, k) => chunkShape(seed + k));
-  const material = new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), flatShading: true });
+  const material = withRockSurface(new THREE.MeshStandardMaterial({ ...rockAppearance(spectralType), flatShading: true }), {
+    radiusKm: hostRadiusKm,
+    kmPerUnit: hostRadiusKm,
+    seed,
+  });
 
   const pile = new THREE.Group();
   const matrix = new THREE.Matrix4();

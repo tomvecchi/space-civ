@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { envelopeOver } from './habitats/excavation';
 import { habitatMaterials } from './habitats/habitatMaterials';
 import { NOISE_GLSL } from './habitats/landscape';
+// The source map is 8,192 × 4,096 — 170 MB on the GPU with its mipmaps — so this is a 4,096-wide
+// greyscale copy of it (Lanczos); the original stays alongside, unimported.
+import earthCloudsUrl from '../../assets/cloudTextures/earth-clouds-4k.jpg';
+import venusCloudsUrl from '../../assets/cloudTextures/venus-clouds.png';
 
 /**
  * What a settled world wears over its surface map (planetTextures.ts), for the inspector and the map
@@ -39,9 +43,11 @@ interface DressingSpec {
   atmosphere?: AtmosphereSpec;
   /**
    * The cloud deck: its height, body radii; its weather (see `cloudMaterial`); and the threshold its
-   * noise field has to clear to be cloud — which sets how much of the sky is covered.
+   * noise field has to clear to be cloud — which sets how much of the sky is covered. Or, where it has
+   * one, a map of the deck (see CloudMap) — the procedural weather then only sets how fast it drifts,
+   * and stands in where there's no browser to load the map in.
    */
-  clouds?: { height: number; weather: Weather; threshold: number };
+  clouds?: { height: number; weather: Weather; threshold: number; map?: CloudMap };
   /** A tent over the whole world, standing `rise` body radii above the ground, panelled at icosphere subdivision `detail`. */
   tent?: { rise: number; detail: number };
 }
@@ -57,12 +63,12 @@ const DRESSINGS: Record<string, DressingSpec> = {
   earth: {
     atmosphere: { colour: 0x5c9cff, scaleHeight: 0.006, strength: 12, top: 0.036 },
     // 45% of the sky: measured on a CPU copy of the field, since the shader's hash is noise.ts's bit for bit.
-    clouds: { height: 0.006, weather: 'systems', threshold: 0.448 },
+    clouds: { height: 0.006, weather: 'systems', threshold: 0.448, map: { url: earthCloudsUrl, opacity: 'brightness' } },
   },
   venus: {
     atmosphere: { colour: 0x9cbcf0, scaleHeight: 0.009, strength: 16, top: 0.05 },
     // 58% of the sky, measured likewise.
-    clouds: { height: 0.008, weather: 'bands', threshold: 0.431 },
+    clouds: { height: 0.008, weather: 'bands', threshold: 0.431, map: { url: venusCloudsUrl, opacity: 'alpha' } },
   },
   // --- The rest, at their real proportions -----------------------------------------------------------
   // Scale height H is each atmosphere's own (RT/μg), as a fraction of the body's radius; the top is where
@@ -124,12 +130,24 @@ export function worldDressing(id: string, options: { fog: boolean }): WorldDress
   let extent = 1;
 
   if (spec.clouds) {
-    const clouds = cloudMaterial(spec.clouds.weather, spec.clouds.threshold, hashId(id), options.fog);
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1 + spec.clouds.height, 128, 64), clouds.material);
+    const { weather, map } = spec.clouds;
+    const texture = map && cloudTexture(map);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1 + spec.clouds.height, 128, 64));
     mesh.name = 'clouds';
     mesh.renderOrder = CLOUD_RENDER_ORDER;
+    if (map && texture) {
+      mesh.material = mappedCloudMaterial(texture, map, options.fog);
+      // The map drifts by turning the deck, as the procedural weather turns its field: Earth's east, Venus's west.
+      const turn = weather === 'bands' ? 1 : -1;
+      updates.push((elapsedS) => {
+        mesh.rotation.y = turn * ((elapsedS * CLOUD_DRIFT[weather]) % (2 * Math.PI));
+      });
+    } else {
+      const clouds = cloudMaterial(weather, spec.clouds.threshold, hashId(id), options.fog);
+      mesh.material = clouds.material;
+      updates.push((elapsedS) => clouds.update(elapsedS));
+    }
     group.add(mesh);
-    updates.push((elapsedS) => clouds.update(elapsedS));
     extent = Math.max(extent, 1 + spec.clouds.height);
   }
 
@@ -190,6 +208,51 @@ function hashId(id: string): number {
  *    planet barely turns.
  */
 type Weather = 'systems' | 'bands';
+
+/**
+ * A map of a world's cloud deck: equirectangular, north up, as SphereGeometry's UVs (and the surface
+ * maps, planetTextures.ts) expect — and how it says where the cloud is: by its 'brightness', white cloud
+ * on black sky (Earth's), or by its own 'alpha' (Venus's).
+ */
+interface CloudMap {
+  url: string;
+  opacity: 'brightness' | 'alpha';
+}
+
+/** Loaded once each and kept, as the surface maps are: shared by every deck built for its world, so it outlives them. */
+const cloudTextures = new Map<string, THREE.Texture>();
+
+/** The texture for a cloud map, or undefined outside a browser, where there's nothing to load an image with. */
+function cloudTexture(map: CloudMap): THREE.Texture | undefined {
+  if (typeof document === 'undefined') return undefined;
+  let texture = cloudTextures.get(map.url);
+  if (!texture) {
+    texture = new THREE.TextureLoader().load(map.url, undefined, undefined, (error) => console.error(`Failed to load the cloud map ${map.url}:`, error));
+    // A brightness map is opacity — linear data, not colour; an alpha map carries its colour in sRGB.
+    if (map.opacity === 'alpha') texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    cloudTextures.set(map.url, texture);
+  }
+  return texture;
+}
+
+/**
+ * A mapped cloud deck: white, lit by the Sun like the procedural one, its opacity read off the map —
+ * through three.js's alphaMap, which reads a greyscale map's brightness, or its colour map's own alpha.
+ */
+function mappedCloudMaterial(texture: THREE.Texture, map: CloudMap, fog: boolean): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1,
+    metalness: 0,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog,
+    opacity: CLOUD_OPACITY,
+    ...(map.opacity === 'brightness' ? { alphaMap: texture } : { map: texture }),
+  });
+}
 
 /** How fast each drifts, radians of longitude per second — fast enough to see move: Earth once round in 30 minutes, Venus's super-rotating deck in 15. */
 const CLOUD_DRIFT: Record<Weather, number> = { systems: (2 * Math.PI) / 1800, bands: (2 * Math.PI) / 900 };

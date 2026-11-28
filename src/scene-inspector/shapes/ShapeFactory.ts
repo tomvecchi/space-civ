@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { InspectableObject } from '../../data/CelestialObject';
 import { spectralTypeAppearance } from '../../data/spectralTypeColor';
 import { FINE_SPHERE_SEGMENTS, planetTexture } from './planetTextures';
+import { withRockSurface, type RockSurfaceOptions } from './rockSurface';
 
 /** Fine enough for an atmosphere drawn against a perfect sphere (see FINE_SPHERE_SEGMENTS) — affordable, since the inspector shows one body at a time. */
 const SPHERE_SEGMENTS = FINE_SPHERE_SEGMENTS;
@@ -65,8 +66,11 @@ export function buildBodyMaterial(object: InspectableObject): THREE.Material {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.05 });
 }
 
-/** Material for the real, async-generated 'irregular' mesh (a minor planet/minor moon — see InspectorScene) — color, roughness, and metalness all driven by the object's spectral type (see spectralTypeColor.ts) for a composition-realistic look, e.g. grey stony/metallic inner-system material vs. dark reddish-brown outer-system tholins. */
-export function buildIrregularBodyMaterial(spectralType: string): THREE.Material {
+/**
+ * Material for the real, async-generated 'irregular' mesh (a minor planet/minor moon — see InspectorScene) — color, roughness, and metalness all driven by the object's spectral type (see spectralTypeColor.ts) for a composition-realistic look, e.g. grey stony/metallic inner-system material vs. dark reddish-brown outer-system tholins.
+ * Its surface is cratered and boulder-strewn regolith (see rockSurface.ts), proportioned to the body by `surface`.
+ */
+export function buildIrregularBodyMaterial(spectralType: string, surface: RockSurfaceOptions): THREE.Material {
   const appearance = spectralTypeAppearance(spectralType);
-  return new THREE.MeshStandardMaterial({ color: appearance.color, roughness: appearance.roughness, metalness: appearance.metalness });
+  return withRockSurface(new THREE.MeshStandardMaterial({ color: appearance.color, roughness: appearance.roughness, metalness: appearance.metalness }), surface);
 }

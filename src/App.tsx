@@ -1,3 +1,4 @@
+import { HabitatsPage } from './ui/HabitatsPage';
 import { InspectorSidebar } from './ui/InspectorSidebar';
 import { MapCanvas } from './ui/MapCanvas';
 import { StatisticsPage } from './ui/StatisticsPage';
@@ -6,10 +7,11 @@ import { useAppStore, type AppView } from './ui/store';
 const VIEWS: { key: AppView; label: string }[] = [
   { key: 'map', label: 'Map' },
   { key: 'statistics', label: 'Statistics' },
+  { key: 'habitats', label: 'Habitats' },
 ];
 
 /**
- * The map stays mounted while the statistics page is showing, hidden behind it rather than
+ * The map stays mounted while another page is showing, hidden behind it rather than
  * unmounted — tearing down MapScene would drop the decoded 1.5M-object buffers and the whole
  * dataset would have to be re-fetched and re-decoded on the way back.
  */
@@ -39,6 +41,7 @@ export default function App() {
           <InspectorSidebar />
         </div>
         {view === 'statistics' && <StatisticsPage />}
+        {view === 'habitats' && <HabitatsPage />}
       </div>
     </div>
   );

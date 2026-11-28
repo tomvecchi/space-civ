@@ -12,7 +12,7 @@ import {
   type HabitatModel,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landMaterial } from './landscape';
+import { landBiome, landLayout, landMaterial, varyLandByHull } from './landscape';
 import { separatePowerGear, tetherDisk, type PowerSupply } from './powerSource';
 
 /**
@@ -62,7 +62,7 @@ export function buildDumbbell(design: DumbbellDesign, seed: number, maxRadiusM: 
   // hub. Its floors are each sphere's own (see buildFloors), so no two spheres share a landscape.
   const sphereMeshes = buildSphere(r, floors, seed, materials);
   const landWidthM = 2 * design.sphereRadiusM;
-  const land = landMaterial({ lengthM: landWidthM, widthM: landWidthM, periodic: false }, { densityPerKm2: design.densityPerKm2, seed });
+  const land = landMaterial({ lengthM: landWidthM, widthM: landWidthM, periodic: false }, { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) });
   const centreRadius = R - r;
   const rotor = new THREE.Group();
   for (let k = 0; k < design.sphereCount; k++) {
@@ -70,6 +70,8 @@ export function buildDumbbell(design: DumbbellDesign, seed: number, maxRadiusM: 
     const sphere = new THREE.Group();
     for (const mesh of sphereMeshes) sphere.add(mesh.clone());
     sphere.add(buildFloors(r, floors, k, land));
+    // Each sphere is a hull of its own, with its own climate.
+    varyLandByHull(sphere, k);
     // Local +Y (outward along the tether) → +X, then round to this sphere's angle.
     sphere.quaternion
       .setFromAxisAngle(UP, -angle)

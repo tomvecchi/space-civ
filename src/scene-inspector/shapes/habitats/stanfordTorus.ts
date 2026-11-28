@@ -14,7 +14,7 @@ import {
   type HabitatModel,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landMaterial } from './landscape';
+import { landBiome, landLayout, landMaterial } from './landscape';
 import { hullSolarBand, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
@@ -216,7 +216,7 @@ function buildFloor(profile: TorusProfile, design: RotatingDesign, seed: number)
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
     { lengthM: TAU * R * metresPerUnit, widthM: 2 * r * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed, flatHalfWidth },
+    { densityPerKm2: design.densityPerKm2, seed, flatHalfWidth, layout: landLayout(seed), biome: landBiome(seed) },
   );
   return new THREE.Mesh(geometry, material);
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AsteroidShapeGenerator } from '../scene-inspector/shapes/AsteroidGeometry';
 import { buildHabitatModel, type HabitatModel } from '../scene-inspector/shapes/HabitatShape';
+import { regolithSeed, setRockSurface, withRockSurface } from '../scene-inspector/shapes/rockSurface';
 import type { BodyView } from '../data/bodyView';
 import type { HabitatAssignment } from '../data/proceduralHabitat';
 import { spectralTypeAppearance, type SpectralTypeAppearance } from '../data/spectralTypeColor';
@@ -156,7 +157,8 @@ export class SelectedBodySphere {
     // ShapeFactory. No `transparent`/renderOrder trickery needed here (unlike before this owned
     // its own render pass): this renders in its own pass, strictly after the main scene, on its
     // own transparent canvas layered on top — see class doc comment.
-    this.material = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05 });
+    // With the inspector's regolith colouring, pointed at each body in turn as it's selected.
+    this.material = withRockSurface(new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05 }), { radiusKm: 1, kmPerUnit: 1, seed: 0 });
     this.mesh = new THREE.Mesh(UNIT_SPHERE_GEOMETRY, this.material);
     this.root.add(this.mesh);
     this.root.visible = false;
@@ -203,6 +205,8 @@ export class SelectedBodySphere {
     this.material.color.setHex(appearance.color);
     this.material.roughness = appearance.roughness;
     this.material.metalness = appearance.metalness;
+    // Built at unit radius, so a unit of it is the body's radius.
+    setRockSurface(this.material, { radiusKm, kmPerUnit: radiusKm, seed: regolithSeed(id) });
     this.naturalRadiusSceneUnits = radiusKm / AU_KM;
     this.mesh.scale.setScalar(this.naturalRadiusSceneUnits);
     this.sunRig(truePositionAU);

@@ -18,6 +18,7 @@
     "data:minor-moons:fetch": "HORIZONS_ALLOW_FETCH=1 tsx data-pipeline/build-minor-moons.ts",
     "data:habitats": "tsx data-pipeline/build-habitat-types.ts",
     "data:synthetic": "tsx data-pipeline/build-synthetic-bodies.ts",
+    "data:showcase": "tsx data-pipeline/build-habitat-showcase.ts",
     "data:statistics": "tsx data-pipeline/build-statistics.ts",
     "report:habitats": "tsx data-pipeline/report-habitat-census.ts",
     "data:build": "npm run data:planets && npm run data:minor-planets && npm run data:moons && npm run data:minor-moons && npm run data:synthetic"

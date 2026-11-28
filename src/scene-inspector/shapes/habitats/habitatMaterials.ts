@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withHullDetail, withSkyClouds } from './hullDetail';
 import { hash } from './noise';
 
 // ---------------------------------------------------------------------------
@@ -7,7 +8,7 @@ import { hash } from './noise';
 
 /** The palette every habitat model draws from, so a torus's hull and an O'Neill's read as the same engineering. Each model gets its own instances, disposed with it. */
 export interface HabitatMaterials {
-  /** Opaque shielded hull — vertex-coloured by hullPlating, double-sided so its inside reads through windows. */
+  /** Opaque shielded hull — vertex-coloured by hullPlating, its finer panels, conduits and lights painted over that (hullDetail.ts); double-sided so its inside reads through windows. */
   hull: THREE.MeshStandardMaterial;
   /** Trusses, spokes, hoops, mullions. */
   frame: THREE.MeshStandardMaterial;
@@ -26,7 +27,7 @@ export interface HabitatMaterials {
   hotRadiator: THREE.MeshStandardMaterial;
   /** Agricultural modules: glazed and lit from within, glowing green. */
   greenhouse: THREE.MeshStandardMaterial;
-  /** The underside of a stacked deck: the lit, sky-blue ceiling of the level below, which is where that level's daylight comes from. */
+  /** An artificial sky, clouds and all: the underside of a stacked deck — the lit ceiling of the level below, which is where that level's daylight comes from — or the inside of a habitat's end caps. */
   artificialSky: THREE.MeshStandardMaterial;
 }
 
@@ -113,7 +114,7 @@ export function structuralFinish(material: string | undefined): StructuralFinish
 export function habitatMaterials(finish: StructuralFinish = FINISHES.steel): HabitatMaterials {
   const env = habitatEnvironmentMap();
   return {
-    hull: new THREE.MeshStandardMaterial({ ...finish.hull, vertexColors: true, side: THREE.DoubleSide, envMap: env }),
+    hull: withHullDetail(new THREE.MeshStandardMaterial({ ...finish.hull, vertexColors: true, side: THREE.DoubleSide, envMap: env })),
     frame: new THREE.MeshStandardMaterial({ ...finish.frame, envMap: env }),
     glass: new THREE.MeshStandardMaterial({
       color: 0xb4d6f2,
@@ -156,7 +157,7 @@ export function habitatMaterials(finish: StructuralFinish = FINISHES.steel): Hab
       flatShading: true,
     }),
     artificialSky: Object.assign(
-      new THREE.MeshStandardMaterial({ color: 0x9fcbee, emissive: 0x5d9ad4, emissiveIntensity: 0.65, roughness: 0.9, metalness: 0 }),
+      withSkyClouds(new THREE.MeshStandardMaterial({ color: 0x9fcbee, emissive: 0x5d9ad4, emissiveIntensity: 0.65, roughness: 0.9, metalness: 0 })),
       { name: 'artificial sky' },
     ),
     greenhouse: new THREE.MeshStandardMaterial({

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { hasBodyViewChoice, resolveBodyView, type BodyView } from '../data/bodyView';
 import type { CelestialKind, InspectableObject } from '../data/CelestialObject';
+import { generateDemographics } from '../data/demographics';
 import { HABITAT_DESCRIPTION, HABITAT_LABEL } from '../data/habitatCatalog';
 import { formatPopulation, habitatRows, populationRows, type HabitatParameter } from '../data/habitatRows';
 import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_LABEL } from '../data/minorPlanetClassification';
@@ -99,13 +100,22 @@ function formatScaleLength(lengthM: number): string {
  * but this bar distinguishes them. Measured across the object's centre and updated as the user
  * zooms.
  */
-function ScaleBar({ kmPerPixel }: { kmPerPixel: number }) {
+export function ScaleBar({ kmPerPixel }: { kmPerPixel: number }) {
   const lengthM = niceLengthM(kmPerPixel * 1000 * SCALE_BAR_MAX_PX);
   const widthPx = lengthM / (kmPerPixel * 1000);
   return (
     <div className="inspector-sidebar__scale" style={{ width: `${widthPx}px` }} aria-hidden="true">
       <span className="inspector-sidebar__scale-label">{formatScaleLength(lengthM)}</span>
       <span className="inspector-sidebar__scale-bar" />
+    </div>
+  );
+}
+
+/** Over an InspectorScene viewport while what it's showing is still on its way — see that class's `onLoadingChange`. */
+export function ViewportSpinner() {
+  return (
+    <div className="inspector-sidebar__shape-loading" role="status" aria-label="Loading…">
+      <div className="inspector-sidebar__spinner" />
     </div>
   );
 }
@@ -434,12 +444,32 @@ function HabitatTab({ habitat }: { habitat: NonNullable<InspectableObject['habit
   );
 }
 
-/** The population tab: who lives here. Just headcount and density for now. */
+const DEMOGRAPHICS_ESTIMATE_NOTE =
+  "Procedurally assigned, assuming the solar system's demographics are Earth's projected 2100 demographics scaled up — see data/colonies-2100.json.";
+
+/** The population tab: who lives here — headcount and density, plus a rolled national origin and language. */
 function PopulationTab({ object, rows }: { object: InspectableObject; rows: HabitatParameter[] }) {
+  const residents = object.habitat?.design.population ?? object.settlement?.population ?? 0;
+  // Nobody to have come from anywhere on a world like Jupiter, which is staffed only by machines.
+  const demographics = residents > 0 ? generateDemographics(object.id) : undefined;
   return (
     <>
       <dl>
         <ParameterRows rows={rows} />
+        {demographics && (
+          <>
+            <dt>National origin</dt>
+            <dd>
+              {demographics.nationalOrigin}
+              <EstimatedMarker title={DEMOGRAPHICS_ESTIMATE_NOTE} />
+            </dd>
+            <dt>Language</dt>
+            <dd>
+              {demographics.language}
+              <EstimatedMarker title={DEMOGRAPHICS_ESTIMATE_NOTE} />
+            </dd>
+          </>
+        )}
       </dl>
       {object.settlement?.note && <p className="inspector-sidebar__settlement-note">{object.settlement.note}</p>}
     </>
@@ -453,10 +483,9 @@ export function InspectorSidebar() {
   const comparison = useAppStore((state) => state.comparison);
   const requestedView = useAppStore((state) => state.bodyView);
   const view = selected ? resolveBodyView(selected, requestedView) : 'natural';
-  // True while an 'irregular' object's shape is generating in a Worker (see InspectorScene,
-  // AsteroidShapeGenerator) — a sphere/spheroid (planet, major moon) never sets this, since
-  // ShapeFactory builds those synchronously either way.
-  const [isGeneratingShape, setIsGeneratingShape] = useState(false);
+  // True while the face on show is still being built — an asteroid's shape generating in a Worker, a
+  // habitat model building, shaders compiling (see InspectorScene's onLoadingChange).
+  const [isLoading, setIsLoading] = useState(false);
   /** Viewport scale, km per rendered pixel — reported by InspectorScene as the camera moves, undefined while nothing is on screen. */
   const [kmPerPixel, setKmPerPixel] = useState<number | undefined>(undefined);
   /** The tab last picked — kept across selections, and fallen back from (see activeTab) when the new object hasn't got it. */
@@ -465,7 +494,7 @@ export function InspectorSidebar() {
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const scene = new InspectorScene(container, setIsGeneratingShape, setKmPerPixel);
+    const scene = new InspectorScene(container, setIsLoading, setKmPerPixel);
     sceneRef.current = scene;
     return () => {
       scene.dispose();
@@ -502,11 +531,7 @@ export function InspectorSidebar() {
     <aside className="inspector-sidebar">
       <div className="inspector-sidebar__viewport-wrapper">
         <div ref={containerRef} className="inspector-sidebar__viewport" hidden={!selected} />
-        {isGeneratingShape && (
-          <div className="inspector-sidebar__shape-loading" aria-label="Generating shape…">
-            <div className="inspector-sidebar__spinner" />
-          </div>
-        )}
+        {isLoading && <ViewportSpinner />}
         {selected && kmPerPixel !== undefined && <ScaleBar kmPerPixel={kmPerPixel} />}
         {selected && hasBodyViewChoice(selected) && <BodyViewToggle object={selected} view={view} />}
       </div>

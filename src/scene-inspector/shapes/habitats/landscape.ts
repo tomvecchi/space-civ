@@ -83,7 +83,175 @@ export interface LandscapeOptions {
    * an engineered deck — the fields are soil on that rock, and take its tone.
    */
   ground?: { color: THREE.Color; blend: number };
+  /** How town and country are arranged (see LandLayout). Default 'scattered'. */
+  layout?: LandLayout;
+  /** The land's climate — the tones of its fields, woods and water, and how wooded and watery it is (see LandBiome). Default 'temperate'. */
+  biome?: LandBiome;
 }
+
+/**
+ * How a habitat's town and country are arranged — rolled per habitat for the spun types (see
+ * landLayout), so two Stanford tori needn't look alike. Only the arrangement is rolled: how much of the
+ * land is town is still townFraction's, from the density, whichever layout it takes. The woods and the
+ * water follow the plan too; and a planned city has no lakes inside it — only the unplanned scatter
+ * grows round whatever water was there. So do the country roads linking the towns: in the scatter, a
+ * winding network through every town; in the plans, straight roads laid out to suit them.
+ *
+ * - 'scattered': towns wherever the noise puts them, among woods, fields and lakes — the unplanned default.
+ * - 'banded': long bands of city and countryside alternating across the land, running its length; a
+ *   belt of woodland along each city's edge, open fields beyond, and a chain of lakes down the middle
+ *   of each country band.
+ * - 'sectors': the same turned crosswise — city and countryside in alternating blocks along it.
+ * - 'twinCities': a city at each pole — the two ends of an open strip, opposite sides of a ring —
+ *   thinning out through satellite towns and farmland into a wild, wooded lake district between.
+ * - 'patchwork': the land surveyed into large rectangular parcels, each wholly city, wood, reservoir
+ *   or one crop, bounded by streets and hedgerows; the river straightened into a canal.
+ * - 'riverside': one linear city lining both banks of a broad river the whole way along, a park on
+ *   its embankments, farmland out to wooded slopes along the walls.
+ * - 'gardenCities': hexagonal planned towns on a hexagonal lattice, each ringed by its road, a pond
+ *   in its central park, and a belt of woodland round it in open fields; parkways to its six neighbours.
+ */
+export const LAND_LAYOUTS = ['scattered', 'banded', 'sectors', 'twinCities', 'patchwork', 'riverside', 'gardenCities'] as const;
+export type LandLayout = (typeof LAND_LAYOUTS)[number];
+
+export const LAND_LAYOUT_LABEL: Record<LandLayout, string> = {
+  scattered: 'Scattered towns',
+  banded: 'Banded',
+  sectors: 'Sectors',
+  twinCities: 'Twin cities',
+  patchwork: 'Patchwork',
+  riverside: 'Riverside city',
+  gardenCities: 'Garden cities',
+};
+
+/** How often each layout is rolled, relative to the others: the unplanned scatter a little more than any one plan. */
+const LAND_LAYOUT_WEIGHT: Record<LandLayout, number> = {
+  scattered: 2,
+  banded: 1.2,
+  sectors: 1,
+  twinCities: 1.2,
+  patchwork: 1.5,
+  riverside: 1.2,
+  gardenCities: 1.2,
+};
+
+/** The layout a habitat's land takes, rolled from its seed. */
+export function landLayout(seed: number): LandLayout {
+  const total = LAND_LAYOUTS.reduce((sum, layout) => sum + LAND_LAYOUT_WEIGHT[layout], 0);
+  let roll = hash(seed, 61) * total;
+  for (const layout of LAND_LAYOUTS) {
+    roll -= LAND_LAYOUT_WEIGHT[layout];
+    if (roll < 0) return layout;
+  }
+  return 'scattered';
+}
+
+/**
+ * What a habitat's land is like to look at — its fields' and woods' tones, its water's, and how much
+ * woodland and how many lakes it has — rolled per hull for the spun types (see landBiome), since each
+ * hull's climate is its own to set. Like the layout, a biome doesn't change how much of the land is town.
+ *
+ * - 'temperate': mid-green fields and broadleaf woods — the default, and the megastructures' farmland.
+ * - 'mediterranean': olive, straw and ochre, woods of holm oak, thinner; turquoise water.
+ * - 'boreal': cool pale meadows, dense blue-green conifer forest, and a lake country.
+ * - 'tropical': vivid greens, deep rainforest, teal water.
+ * - 'prairie': gold wheat and pale grass, few woods.
+ * - 'autumnal': stubble and harvest browns, woods in rust, orange and gold.
+ * - 'savanna': yellow-brown grassland, sparse olive acacia stands.
+ * - 'paddy': bright, wet rice-paddy greens, and more standing water.
+ * - 'archipelago' and 'skerries': the water biomes — a shallow sea over most of the countryside, a
+ *   few islands in it, and the cities kept dry. Warm turquoise water, white sand and palms; or cold
+ *   dark water, grey shingle and heath and conifers on the rocks. On land that isn't level enough to
+ *   hold a sea (a Bernal sphere's band), the equatorial river is deepened into one instead.
+ *
+ * Every biome's lakes and broad rivers have beaches (BEACH_M): sand, shingle or mud to suit it.
+ */
+export const LAND_BIOMES = ['temperate', 'mediterranean', 'boreal', 'tropical', 'prairie', 'autumnal', 'savanna', 'paddy', 'archipelago', 'skerries'] as const;
+export type LandBiome = (typeof LAND_BIOMES)[number];
+
+export const LAND_BIOME_LABEL: Record<LandBiome, string> = {
+  temperate: 'Temperate',
+  mediterranean: 'Mediterranean',
+  boreal: 'Boreal',
+  tropical: 'Tropical',
+  prairie: 'Prairie',
+  autumnal: 'Autumnal',
+  savanna: 'Savanna',
+  paddy: 'Paddy fields',
+  archipelago: 'Archipelago',
+  skerries: 'Skerries',
+};
+
+/** How often each biome is rolled, relative to the others: the temperate default twice as often as any one of the rest. */
+const LAND_BIOME_WEIGHT: Record<LandBiome, number> = {
+  temperate: 2,
+  mediterranean: 1,
+  boreal: 1,
+  tropical: 1,
+  prairie: 1,
+  autumnal: 1,
+  savanna: 1,
+  paddy: 1,
+  archipelago: 0.7,
+  skerries: 0.7,
+};
+
+/** The biome of hull 'hull' of a habitat, rolled from its seed — each hull of a complex its own. */
+export function landBiome(seed: number, hull = 0): LandBiome {
+  const total = LAND_BIOMES.reduce((sum, biome) => sum + LAND_BIOME_WEIGHT[biome], 0);
+  let roll = hash(seed, 101, hull) * total;
+  for (const biome of LAND_BIOMES) {
+    roll -= LAND_BIOME_WEIGHT[biome];
+    if (roll < 0) return biome;
+  }
+  return 'temperate';
+}
+
+/**
+ * A 'banded' layout's spacing across the land, m: one band of city and one of countryside. Fewer, wider
+ * bands where the land is narrower — one pair at the least — and on land wide enough for more than
+ * MAX_CITY_BANDS, that many, wider apart.
+ */
+export const BAND_SPACING_M = 2_500;
+/** A 'sectors' layout's spacing along the land, m: one block of city and one of countryside — never fewer than three of each, nor more than MAX_CITY_BANDS. */
+export const SECTOR_SPACING_M = 3_000;
+/** The most city bands or sectors a habitat has: past that, a bigger one has the same number, each proportionally bigger, rather than ever more. */
+export const MAX_CITY_BANDS = 10;
+/** A 'patchwork' parcel, m, along and across. */
+export const PARCEL_ALONG_M = 800;
+export const PARCEL_ACROSS_M = 500;
+/** Spacing between neighbouring 'gardenCities' towns, m — less on a strip too narrow for a row of them. */
+export const GARDEN_SPACING_M = 2_200;
+/** How far a planned edge — a band's, a city's — wanders either side of its line, m, so it isn't ruled straight. */
+const PLANNED_EDGE_JITTER_M = 150;
+/** The park along a 'riverside' city's embankments, m wide. */
+const RIVERBANK_PARK_M = 30;
+/** How much broader a 'riverside' city's river is than a natural one — and, for an equatorial river, how much deeper its pool. */
+const RIVERSIDE_RIVER_SCALE = 3;
+/** Never more of the strip than this (half-width, of the half-strip) for a 'riverside' river, so the city still has banks to line. */
+const RIVERSIDE_RIVER_MAX_HALF_WIDTH = 0.2;
+/** The belt of woodland along a 'banded' or 'sectors' city's edge, m deep. */
+const CITY_WOODLAND_BELT_M = 120;
+/** A 'gardenCities' town's woodland belt, out from its ring road — as a fraction of its radius. */
+const GARDEN_BELT = 0.45;
+/**
+ * A country road's half-width, m. Drawn a cell wide at full detail, and kept — a coarse cell wide — for
+ * the first two coarser levels, past where the town streets have dropped out, so the network linking
+ * the towns still reads from a little further off.
+ */
+const ROAD_HALF_WIDTH_M = 6;
+/** How wide a lake's beach is, m, or a broad river's — drawn, like the roads, a coarse cell wide out to ROAD_MAX_LEVEL. */
+export const BEACH_M = 25;
+/** A river with a beach is at least this wide, m (half-width) — a riverside city's, or a sphere's equatorial river, not a natural stream. */
+const BEACH_RIVER_HALF_WIDTH_M = 60;
+/** The step the lake noise's slope is taken over, m, for the distance to a shore. */
+const SHORE_STEP_M = 20;
+/** How much deeper a water biome makes an equatorial river, where the land can't hold a sea of its own. */
+const SEA_RIVER_DEPTH_SCALE = 12;
+/** The coarsest level of detail a country road is drawn at — 40 m cells. */
+const ROAD_MAX_LEVEL = 2;
+/** Spacing of the planned layouts' straight country roads, m, between parallel roads. */
+const ROAD_SPACING_M = 1_600;
 
 /**
  * Lattice spacing of the continental elevation field, m: the scale of a continent or an ocean, the
@@ -94,6 +262,10 @@ export const CONTINENT_SPACING_M = 600_000;
 export const BEACH_WIDTH_M = 200;
 /** Lattice spacing of the continental city field, m — a city every hundred kilometres or so, tens of kilometres across. */
 export const CITY_SPACING_M = 40_000;
+
+/** A field in the countryside, cells along and across — 200 × 120 m — and the width of the strips it's sown in, cells. */
+const FIELD_CELLS = [20, 12] as const;
+const STRIPE_CELLS = 3;
 
 /** Lattice spacing of the noise each regional feature comes from, m. A value-noise blob comes out at roughly half its lattice, so a town is a few hundred metres to a kilometre across. */
 export const TOWN_SPACING_M = 1_000;
@@ -133,6 +305,8 @@ export interface LandscapeParameters {
   /** How far out from the centre line, −1…1 across units, the land is level enough for lakes — see LandscapeOptions.flatHalfWidth. */
   lakeBand: number;
   urbanFraction: number;
+  layout: LandLayout;
+  biome: LandBiome;
   seed: number;
   /** Set for the 'continental' style: the strip's size in metres, and its continent and city lattices — whole along a ring, so the fields wrap. */
   continental?: {
@@ -173,6 +347,8 @@ export function landscapeParameters(strip: LandStrip, options: LandscapeOptions)
     lakes: (options.water ?? 'natural') === 'natural' && options.style !== 'zeroG',
     lakeBand: options.flatHalfWidth ?? 1,
     urbanFraction: options.style === 'zeroG' ? 1 : townFraction(options.densityPerKm2),
+    layout: options.layout ?? 'scattered',
+    biome: options.biome ?? 'temperate',
     seed: options.seed >>> 0,
     continental:
       options.style === 'continental'
@@ -190,22 +366,34 @@ export function landscapeParameters(strip: LandStrip, options: LandscapeOptions)
   }
 }
 
-/** The river's half-width, as a fraction of the half-strip — see RIVER_HALF_WIDTH_M and EQUATORIAL_RIVER_DEPTH_M. */
+/**
+ * The river's half-width, as a fraction of the half-strip — see RIVER_HALF_WIDTH_M and
+ * EQUATORIAL_RIVER_DEPTH_M. A 'riverside' city's is RIVERSIDE_RIVER_SCALE times broader (or deeper,
+ * for an equatorial river, whose width follows from its depth); a water biome's equatorial river,
+ * SEA_RIVER_DEPTH_SCALE times deeper still — the sea its land is too sloped to hold.
+ */
 function riverHalfWidth(widthM: number, options: LandscapeOptions): number {
+  const scale = options.layout === 'riverside' ? RIVERSIDE_RIVER_SCALE : 1;
   if (options.water === 'equatorial' && options.curvatureRadiusM !== undefined) {
     const radiusM = options.curvatureRadiusM;
-    const halfWidthM = radiusM * Math.acos(Math.max(-1, 1 - EQUATORIAL_RIVER_DEPTH_M / radiusM));
+    const sea = BIOME_PALETTE[options.biome ?? 'temperate'].sea ? SEA_RIVER_DEPTH_SCALE : 1;
+    const halfWidthM = radiusM * Math.acos(Math.max(-1, 1 - (scale * sea * EQUATORIAL_RIVER_DEPTH_M) / radiusM));
     return Math.min(1, halfWidthM / (widthM / 2));
   }
-  return Math.min(RIVER_MAX_HALF_WIDTH, RIVER_HALF_WIDTH_M / (widthM / 2));
+  const cap = options.layout === 'riverside' ? RIVERSIDE_RIVER_MAX_HALF_WIDTH : RIVER_MAX_HALF_WIDTH;
+  return Math.min(cap, (scale * RIVER_HALF_WIDTH_M) / (widthM / 2));
 }
 
 /** The river's natural meander reaches this far out from the centre line, in −1…1 across units — the 0.42 + 0.18 of its two sine terms. */
 const RIVER_MEANDER_REACH = 0.6;
 
-/** How far the river winds, 0…1: straight for 'equatorial' water, and on land that's only level in the middle, no further than keeps it — banks and all — on the level part. */
+/**
+ * How far the river winds, 0…1: straight for 'equatorial' water, and for a 'patchwork' layout's
+ * canal, cut straight through its survey; and on land that's only level in the middle, no further than
+ * keeps it — banks and all — on the level part.
+ */
 function riverMeander(widthM: number, options: LandscapeOptions): number {
-  if (options.water === 'equatorial') return 0;
+  if (options.water === 'equatorial' || options.layout === 'patchwork') return 0;
   const flat = options.flatHalfWidth ?? 1;
   return Math.min(1, Math.max(0, (flat - riverHalfWidth(widthM, options)) / RIVER_MEANDER_REACH));
 }
@@ -222,12 +410,106 @@ export function townFraction(densityPerKm2: number): number {
 // ---------------------------------------------------------------------------
 
 const palette = (hexes: number[]): THREE.Color[] => hexes.map((hex) => new THREE.Color(hex));
-const FIELD_GREENS = palette([0x5d8c3c, 0x6b9a44, 0x4e7d35, 0x82a64e, 0x76973a, 0x5a8a48, 0x93ad5a]);
-const FOREST_GREENS = palette([0x2f5a2c, 0x355f2f, 0x2a5030, 0x3d6a35]);
+
+/**
+ * A biome's palette: FIELD_TONES field tones and WOOD_TONES woodland ones (the shader's arrays are
+ * fixed at those sizes), its parks, water and beaches; how much more readily than temperate land its
+ * woods and lakes form — added to the layout's own wood and lake bias; and whether it's a water biome,
+ * whose lakes are a sea over the countryside (see LandBiome).
+ */
+interface BiomePalette {
+  fields: THREE.Color[];
+  woods: THREE.Color[];
+  park: THREE.Color;
+  water: THREE.Color;
+  sand: THREE.Color;
+  woodBias: number;
+  lakeBias: number;
+  sea: boolean;
+}
+const FIELD_TONES = 7;
+const WOOD_TONES = 4;
+
+const biome = (
+  fields: number[],
+  woods: number[],
+  tones: { park: number; water: number; sand: number },
+  { woodBias = 0, lakeBias = 0, sea = false } = {},
+): BiomePalette => ({
+  fields: palette(fields),
+  woods: palette(woods),
+  park: new THREE.Color(tones.park),
+  water: new THREE.Color(tones.water),
+  sand: new THREE.Color(tones.sand),
+  woodBias,
+  lakeBias,
+  sea,
+});
+
+const TEMPERATE_WOODS = [0x2f5a2c, 0x355f2f, 0x2a5030, 0x3d6a35];
+
+const BIOME_PALETTE: Record<LandBiome, BiomePalette> = {
+  temperate: biome([0x5d8c3c, 0x6b9a44, 0x4e7d35, 0x82a64e, 0x76973a, 0x5a8a48, 0x93ad5a], TEMPERATE_WOODS, { park: 0x64a046, water: 0x3a6c8e, sand: 0xd8cba0 }),
+  mediterranean: biome(
+    [0xb5a560, 0x9c9a55, 0xc2ad6a, 0x8f9550, 0xa88f52, 0x7f8a4a, 0xc9b878],
+    [0x4a5a2e, 0x55633a, 0x3f512c, 0x5d6b3c],
+    { park: 0x7f9a4c, water: 0x2f7f9a, sand: 0xe6d6a8 },
+    { woodBias: -0.05, lakeBias: -0.03 },
+  ),
+  boreal: biome(
+    [0x6f8f5a, 0x7d9a62, 0x8aa36e, 0x667f4e, 0x93a77a, 0x5f7a52, 0xa3ad84],
+    [0x1f3d2e, 0x234434, 0x1b3628, 0x2a4a38],
+    { park: 0x5c8a55, water: 0x2c4f6a, sand: 0xb8ae96 },
+    { woodBias: 0.15, lakeBias: 0.04 },
+  ),
+  tropical: biome(
+    [0x4f9a35, 0x5fae3c, 0x3f8a2e, 0x72b848, 0x58a03a, 0x8cc251, 0x469432],
+    [0x1d4f22, 0x174519, 0x225a26, 0x13401c],
+    { park: 0x4fae3e, water: 0x2b8a8a, sand: 0xeee2c0 },
+    { woodBias: 0.1 },
+  ),
+  prairie: biome(
+    [0xc8b26a, 0xd4bf78, 0xb9a35c, 0xa9a65e, 0xe0cc8a, 0x9d9a58, 0xbfae6e],
+    [0x4b6a33, 0x557438, 0x43602e, 0x5d7a3e],
+    { park: 0x7aa04e, water: 0x3d6f8a, sand: 0xd8c898 },
+    { woodBias: -0.15, lakeBias: -0.02 },
+  ),
+  autumnal: biome(
+    [0x9a8a4a, 0x8c7a3e, 0xa69455, 0x7d8a45, 0xb39a5a, 0x6f7f40, 0xa08350],
+    [0xb5562a, 0xc77d2c, 0x9c3f24, 0xd4a03a],
+    { park: 0x8a9a4a, water: 0x3a6280, sand: 0xcdbf98 },
+    { woodBias: 0.05 },
+  ),
+  savanna: biome(
+    [0xbfa45a, 0xc9ae62, 0xb39654, 0xa89a58, 0xd0b46c, 0x9a8a4e, 0xc0a866],
+    [0x5f6e34, 0x6a7638, 0x56652f, 0x737d40],
+    { park: 0x8a9a4a, water: 0x3f7388, sand: 0xd9c58e },
+    { woodBias: -0.1 },
+  ),
+  paddy: biome(
+    [0x7fbf4a, 0x8fcc55, 0x6fb040, 0x9ed562, 0x5f9e7a, 0x6aa88a, 0x86c45e],
+    TEMPERATE_WOODS,
+    { park: 0x64a046, water: 0x3f7f8a, sand: 0xc9bc94 },
+    { lakeBias: 0.06 },
+  ),
+  archipelago: biome(
+    [0x6fae4a, 0x7dba52, 0x5f9e40, 0x8cc45e, 0x9cc66a, 0x68a85a, 0xa6c878],
+    [0x2f6a2a, 0x3a7a30, 0x285e26, 0x44843a],
+    { park: 0x5fae46, water: 0x1f8fa6, sand: 0xeee3c4 },
+    { woodBias: 0.05, lakeBias: 0.5, sea: true },
+  ),
+  skerries: biome(
+    [0x7f8f6a, 0x8a9a72, 0x76866a, 0x93a07e, 0x9a9a86, 0x6f805e, 0xa5a890],
+    [0x23402f, 0x284636, 0x1f3a2b, 0x30503c],
+    { park: 0x6a8a5a, water: 0x2a4a66, sand: 0x9e978a },
+    { woodBias: 0.05, lakeBias: 0.45, sea: true },
+  ),
+};
+
 const BLOCK_GREYS = palette([0xa8a397, 0x9c978b, 0xb7ae9c, 0x8f8b84, 0xc2b8a3]);
 const STREET = new THREE.Color(0xd2cdc0);
-const WATER = new THREE.Color(0x3a6c8e);
-const PARK = new THREE.Color(0x64a046);
+/** A country road: a little darker than a town street, so it reads against pale fields. */
+const ROAD = new THREE.Color(0xb3ab9b);
 
 /**
  * The continental palette, indexed by the BIOME_* constants in the shader. Tones chosen to read as a
@@ -262,10 +544,12 @@ function average(colours: THREE.Color[]): THREE.Color {
  * What continental farmland — the pastoral landscape — averages out to from afar, where the continental
  * painter stops drawing its fields (see continentLand): mostly fields, some woods, a few towns.
  */
-const FARM_AVERAGE = average(FIELD_GREENS)
-  .multiplyScalar(0.8)
-  .add(average(FOREST_GREENS).multiplyScalar(0.15))
-  .add(average(BLOCK_GREYS).multiplyScalar(0.05));
+function farmAverage(biome: BiomePalette): THREE.Color {
+  return average(biome.fields)
+    .multiplyScalar(0.8)
+    .add(average(biome.woods).multiplyScalar(0.15))
+    .add(average(BLOCK_GREYS).multiplyScalar(0.05));
+}
 
 /** How much of the light a thick cloud keeps off the land below it. */
 const CLOUD_SHADOW = 0.45;
@@ -377,13 +661,19 @@ uniform float uRiverMeander;
 uniform float uLakes;
 uniform float uLakeBand;
 uniform float uUrbanFraction;
+uniform int uLandLayout;
 uniform uint uLandSeed;
-uniform vec3 uFieldGreens[${FIELD_GREENS.length}];
-uniform vec3 uForestGreens[${FOREST_GREENS.length}];
+uniform vec3 uFieldGreens[${FIELD_TONES}];
+uniform vec3 uForestGreens[${WOOD_TONES}];
+uniform float uBiomeWoodBias;
+uniform float uBiomeLakeBias;
+uniform float uBiomeSea;
+uniform vec3 uSand;
 uniform vec3 uBlockGreys[${BLOCK_GREYS.length}];
 uniform vec3 uStreet;
 uniform vec3 uWater;
 uniform vec3 uPark;
+uniform vec3 uRoad;
 uniform float uContinental;
 uniform vec2 uStripM;
 uniform vec2 uContinentLattice;
@@ -403,11 +693,317 @@ float landFeature(vec2 p, float along, float across, uint seed) {
   return landNoise(p.x * along, p.y * across, period, seed);
 }
 
+/** A town at a level of detail: at full detail its street grid, blocks and parks; coarser, a mosaic of lot greys with the street tone mixed in — sampling the street grid itself at a stride would alias into stripes. */
+vec3 townLevel(uint level, uint i, uint j, uint seed) {
+  if (level == 0u) {
+    if (i % 6u == 0u || j % 5u == 0u) return uStreet;
+    if (landHash(i / 6u, j / 5u, seed, 9u) < 0.12) return uPark;
+    return uBlockGreys[int(landHash(i, j, seed, 4u) * ${BLOCK_GREYS.length}.0)];
+  }
+  float pick = landHash(i >> level, j >> level, seed + level, 4u);
+  if (pick < 0.08) return uPark;
+  vec3 lot = uBlockGreys[int(fract(pick * 13.0) * ${BLOCK_GREYS.length}.0)];
+  return mix(lot, uStreet, 0.33);
+}
+
+/** Woods: stands of trees two cells across. */
+vec3 woodLevel(uint i, uint j, uint seed) {
+  return uForestGreens[int(landHash(i >> 1u, j >> 1u, seed, 3u) * ${WOOD_TONES}.0)];
+}
+
+/**
+ * A field, keyed by its (column, row): sown in strips of two tones, STRIPE_CELLS wide, along it or
+ * across it — or one tone, when both picks agree.
+ *
+ * At a coarser level the strips widen to stay at least one of its cells across, as the woods' stands
+ * do, so a field still reads as striped from afar. Drawn true to width instead, they'd be sampled at a
+ * stride wider than themselves — and a regular pattern sampled that way doesn't coarsen, it aliases
+ * into moiré bands.
+ */
+vec3 stripedField(uint column, uint row, uint i, uint j, uint seed, uint level) {
+  vec3 first = uFieldGreens[int(landHash(column, row, seed, 59u) * ${FIELD_TONES}.0)];
+  vec3 second = uFieldGreens[int(landHash(column, row, seed, 61u) * ${FIELD_TONES}.0)];
+  uint width = max(1u, ${STRIPE_CELLS}u >> level);
+  uint stripe = ((landHash(column, row, seed, 67u) < 0.5 ? i : j) >> level) / width;
+  return (stripe & 1u) == 0u ? first : second;
+}
+
+/** Countryside: woods where their noise rises — more readily by 'woodBias', from the layout — fields elsewhere. */
+vec3 countryLevel(uint level, vec2 p, uint i, uint j, uint seed, vec3 featuresAlong, float woodBias) {
+  if (landFeature(p, featuresAlong.y, uFeaturesAcross.y, seed + 23u) > 0.6 - woodBias - uBiomeWoodBias) return woodLevel(i, j, seed);
+  // Fields: FIELD_CELLS blocks, offset row to row so their boundaries don't line up into a grid.
+  uint fieldRow = j / ${FIELD_CELLS[1]}u;
+  uint fieldColumn = (i + uint(landHash(fieldRow, seed, 6u) * ${FIELD_CELLS[0]}.0)) / ${FIELD_CELLS[0]}u;
+  return stripedField(fieldColumn, fieldRow, i, j, seed, level);
+}
+
+// The layouts — LAND_LAYOUTS' order.
+${LAND_LAYOUTS.map((layout, index) => `#define LAYOUT_${layout.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()} ${index}`).join('\n')}
+
+// What landUse says a point is.
+#define USE_COUNTRY 0
+#define USE_TOWN 1
+#define USE_STREET 2
+#define USE_PARK 3
+#define USE_HEDGE 4
+#define USE_WOOD 5
+#define USE_CROP 6
+#define USE_WATER 7
+
+/**
+ * How far 'p' is from the shore of the nearest lake, m — negative inside one. A lake is where the lake
+ * noise clears its bar — lowered by 'lakeBias', from the layout, and the biome's, and raised out of reach
+ * on land that isn't level. Near a shore, the distance is the noise's height under the bar over its
+ * slope, as the continental coast's is; further off, it's just "far".
+ */
+float lakeShoreM(vec2 p, float b, vec3 featuresAlong, uint seed, float lakeBias, vec2 stripM) {
+  if (uLakes < 0.5) return 1.0e9;
+  // Lakes need level ground: past the level band the bar rises out of reach, starting a quarter of the way
+  // in from its edge so shorelines curve away from the slope rather than stopping dead along it.
+  float lakeBar = 0.86 + 0.2 * smoothstep(0.75 * uLakeBand, uLakeBand, abs(b)) - lakeBias - uBiomeLakeBias;
+  float n = landFeature(p, featuresAlong.z, uFeaturesAcross.z, seed + 17u);
+  if (n > lakeBar) return -1.0;
+  if (n < lakeBar - 0.1) return 1.0e9;
+  vec2 stepP = ${SHORE_STEP_M.toFixed(1)} / stripM;
+  float east = landFeature(p + vec2(stepP.x, 0.0), featuresAlong.z, uFeaturesAcross.z, seed + 17u) - n;
+  float north = landFeature(p + vec2(0.0, stepP.y), featuresAlong.z, uFeaturesAcross.z, seed + 17u) - n;
+  float slope = length(vec2(east, north)) / ${SHORE_STEP_M.toFixed(1)};
+  return (lakeBar - n) / max(slope, 1.0e-7);
+}
+
+/** Whole periods of 'spacingM' in 'lengthM', and at least 'least' — whole so that a band or a lattice closes round a ring. */
+float periods(float lengthM, float spacingM, float least) {
+  return max(least, floor(lengthM / spacingM + 0.5));
+}
+
+/** Distance, m, to the nearest of a family of parallel roads every 'spacingM', the first half a spacing in. */
+float parallelRoadsM(float xM, float spacingM) {
+  return abs(fract(xM / spacingM) - 0.5) * spacingM;
+}
+
+/**
+ * Whether the town lattice's edge from node (x, y) — along it for 'across' 0, across it for 1 — is a
+ * road: most edges that touch a town (a lattice node whose town noise is high, since value noise peaks
+ * at its nodes, and that's where a town's centre is), and a sparser scatter of lanes besides.
+ */
+bool latticeRoad(float x, float y, uint across, float period, uint seed, float f) {
+  uint x0 = uint(int(mod(x, period)));
+  uint y0 = uint(int(y));
+  uint x1 = across == 1u ? x0 : uint(int(mod(x + 1.0, period)));
+  uint y1 = across == 1u ? y0 + 1u : y0;
+  float node = max(landHash(x0, y0, seed + 5u), landHash(x1, y1, seed + 5u));
+  float pick = landHash(x0, y0, seed + 79u, across);
+  return pick < (node > 0.9 - f ? 0.8 : 0.3);
+}
+
+/**
+ * The unplanned scatter's roads, m to the nearest: along the edges of the town lattice — so through
+ * every town's centre — each winding gently, and pinned at the nodes so neighbouring edges meet.
+ */
+float latticeRoadsM(vec2 p, vec2 stripM, vec3 featuresAlong, uint seed, float f) {
+  vec2 lattice = vec2(featuresAlong.x, uFeaturesAcross.x);
+  float period = uPeriodic > 0.5 ? featuresAlong.x : 1.0e7;
+  vec2 q = p * lattice;
+  vec2 q0 = floor(q);
+  vec2 t = q - q0;
+  vec2 unitM = stripM / lattice;
+  float best = 1.0e9;
+  // The four edges round this lattice cell: the two along it, below and above, and the two across, either side.
+  for (int e = 0; e < 2; e++) {
+    float y = q0.y + float(e);
+    if (latticeRoad(q0.x, y, 0u, period, seed, f)) {
+      float bend = 0.08 * sin(PI * t.x) * (2.0 * landHash(uint(int(mod(q0.x, period))), uint(int(y)), seed + 83u) - 1.0);
+      best = min(best, abs(q.y - y - bend) * unitM.y);
+    }
+    float x = q0.x + float(e);
+    if (latticeRoad(x, q0.y, 1u, period, seed, f)) {
+      float bend = 0.08 * sin(PI * t.y) * (2.0 * landHash(uint(int(mod(x, period))), uint(int(q0.y)), seed + 89u) - 1.0);
+      best = min(best, abs(q.x - x - bend) * unitM.x);
+    }
+  }
+  return best;
+}
+
+/**
+ * What the land at 'p' is used for, under the habitat's layout (see LandLayout): the town noise for
+ * 'scattered'; for the planned layouts, a shape drawn to the strip in metres, sized so that town covers
+ * uUrbanFraction of it. 'b' is across in −1…1, 'river' the river's centre line there. A patchwork parcel
+ * sown with a crop returns its colour in 'crop'. For the countryside, 'lakeBias' and 'woodBias' say how
+ * much more (or, negative, less) readily lakes and woods form there than in the unplanned scatter, and
+ * 'roadM' how far it is to the nearest country road — the roads linking the towns, laid out to suit
+ * the plan.
+ */
+int landUse(uint level, uint i, uint j, vec2 p, float b, float river, uint seed, vec2 cells, vec3 featuresAlong,
+    out vec3 crop, out float lakeBias, out float woodBias, out float roadM) {
+  crop = vec3(0.0);
+  lakeBias = 0.0;
+  woodBias = 0.0;
+  roadM = 1.0e9;
+  float f = uUrbanFraction;
+  float town = landFeature(p, featuresAlong.x, uFeaturesAcross.x, seed + 5u);
+  vec2 stripM = cells * ${LAND_CELL_M.toFixed(1)};
+  vec2 m = p * stripM;
+  if (uLandLayout == LAYOUT_SCATTERED || f >= 1.0) {
+    if (level <= ${ROAD_MAX_LEVEL}u) roadM = latticeRoadsM(p, stripM, featuresAlong, seed, f);
+    return town > 1.0 - f ? USE_TOWN : USE_COUNTRY;
+  }
+  bool fine = level == 0u;
+  // −1…1, on the town lattice: a planned edge wanders a block or so either side of its line.
+  float jitter = 2.0 * landFeature(p, featuresAlong.x, uFeaturesAcross.x, seed + 29u) - 1.0;
+
+  if (uLandLayout == LAYOUT_BANDED || uLandLayout == LAYOUT_SECTORS) {
+    // Bands across the land (running its length), or sectors along it: in each period, a band of
+    // city f of it wide — centred in the period, or straddling its ends, so a single band sits either
+    // down the middle or along both sides.
+    bool banded = uLandLayout == LAYOUT_BANDED;
+    float spanM = banded ? stripM.y : stripM.x;
+    float n = min(${MAX_CITY_BANDS}.0, banded ? periods(spanM, ${BAND_SPACING_M.toFixed(1)}, 1.0) : periods(spanM, ${SECTOR_SPACING_M.toFixed(1)}, 3.0));
+    float periodM = spanM / n;
+    float phase = landHash(seed, 37u, 1u) < 0.5 ? 0.0 : 0.5;
+    float wander = jitter * min(${PLANNED_EDGE_JITTER_M.toFixed(1)}, 0.2 * f * periodM);
+    float t = fract(((banded ? m.y : m.x) + wander) / periodM + phase);
+    // How far out of the city, in metres, and as a fraction of the way to the middle of the countryside.
+    float outside = abs(t - 0.5) - 0.5 * f;
+    if (outside < 0.0) return USE_TOWN;
+    float outsideM = outside * periodM;
+    float middle = outside / max(0.5 - 0.5 * f, 1.0e-6);
+    // A woodland belt along the city's edge, fields beyond; lakes strung down the middle.
+    woodBias = mix(0.45, -0.08, smoothstep(0.6, 1.0, outsideM / ${CITY_WOODLAND_BELT_M.toFixed(1)}));
+    lakeBias = 0.1 * smoothstep(0.3, 1.0, middle) - 0.06;
+    // Roads straight across the countryside from city to city, every ROAD_SPACING_M, and one down its middle.
+    float crossM = parallelRoadsM(banded ? m.x : m.y, ${ROAD_SPACING_M.toFixed(1)});
+    roadM = min(crossM, min(t, 1.0 - t) * periodM);
+    return USE_COUNTRY;
+  }
+
+  if (uLandLayout == LAYOUT_TWIN_CITIES) {
+    // Distance to the nearer pole, as a fraction of the span between them: the two ends of an open
+    // strip, or two opposite points round a ring. Each city reaches f/2 of the way out, on average
+    // across the land — further down its middle than at its sides, so it comes out rounded.
+    bool ring = uPeriodic > 0.5;
+    float spanM = ring ? 0.5 * stripM.x : stripM.x;
+    float u = ring ? fract(2.0 * p.x + landHash(seed, 37u, 2u)) : p.x;
+    float reach = 0.45 * f * (1.15 - 0.45 * b * b);
+    float d = min(u, 1.0 - u) + jitter * min(${PLANNED_EDGE_JITTER_M.toFixed(1)} / spanM, 0.25 * reach);
+    if (d < reach) return USE_TOWN;
+    // Farmland round the cities, growing wilder toward the midpoint: woods closing in, then lakes.
+    float wild = clamp((d - reach) / max(0.5 - reach, 1.0e-6), 0.0, 1.0);
+    woodBias = 0.38 * smoothstep(0.3, 1.0, wild) - 0.12;
+    lakeBias = 0.1 * smoothstep(0.45, 1.0, wild) - 0.05;
+    // Highways from pole to pole, winding a little — one down the land, or more on wider land.
+    float bend = 0.04 * stripM.y * sin(2.0 * PI * (2.0 * u + landHash(seed, 37u, 3u)));
+    roadM = parallelRoadsM(m.y + bend, stripM.y / periods(stripM.y, ${ROAD_SPACING_M.toFixed(1)}, 1.0));
+    // Past the edge, satellite towns, thinning out to open country.
+    float fringe = (d - reach) / (0.6 * reach);
+    return fringe < 1.0 && town > 0.68 + 0.32 * fringe ? USE_TOWN : USE_COUNTRY;
+  }
+
+  if (uLandLayout == LAYOUT_PATCHWORK) {
+    // Parcels in courses across the land, each course offset like brickwork.
+    float rows = periods(stripM.y, ${PARCEL_ACROSS_M.toFixed(1)}, 1.0);
+    float rowM = stripM.y / rows;
+    float row = min(floor(m.y / rowM), rows - 1.0);
+    float columns = periods(stripM.x, ${PARCEL_ALONG_M.toFixed(1)}, 1.0);
+    float columnM = stripM.x / columns;
+    float x = m.x / columnM + landHash(uint(row), seed, 43u);
+    uint column = uint(mod(floor(x), columns));
+    uint course = uint(row);
+    // No natural lakes in surveyed land: its water is in parcels of its own.
+    lakeBias = -1.0;
+    // Roads on every third course boundary out from the middle — not the walls — and straight across
+    // every ROAD_SPACING_M and a half, cutting through the parcels.
+    float middleRow = floor(0.5 * rows);
+    float nearestRoad = middleRow + 3.0 * floor((m.y / rowM - middleRow) / 3.0 + 0.5);
+    float alongM = nearestRoad > 0.0 && nearestRoad < rows ? abs(m.y - nearestRoad * rowM) : 1.0e9;
+    roadM = min(alongM, parallelRoadsM(m.x, ${(1.5 * ROAD_SPACING_M).toFixed(1)}));
+    // Each parcel's leading cells, along and across, are its boundary: a street round a city parcel, a hedgerow round a farm's.
+    bool boundary = fine && (fract(x) * columnM < ${LAND_CELL_M.toFixed(1)} || m.y - row * rowM < ${LAND_CELL_M.toFixed(1)});
+    if (landHash(column, course, seed, 47u) < f) return boundary ? USE_STREET : USE_TOWN;
+    // A reservoir — only on level ground, where lakes could form at all. Under a water biome, the other
+    // way about: most of the parcels are sea, the farms polders among them, its roads running on dikes.
+    float parcelB = ((row + 0.5) * rowM / stripM.y) * 2.0 - 1.0;
+    bool levelGround = uLakes > 0.5 && abs(parcelB) < 0.75 * uLakeBand;
+    float flood = landHash(column, course, seed, 73u);
+    if (levelGround && uBiomeSea > 0.5 && flood > 0.25) return USE_WATER;
+    if (boundary) return USE_HEDGE;
+    if (levelGround && flood < 0.07) return USE_WATER;
+    if (landHash(column, course, seed, 53u) < 0.22 + uBiomeWoodBias) return USE_WOOD;
+    // One crop to a parcel — a single field the size of it.
+    crop = stripedField(column, course, i, j, seed, level);
+    return USE_CROP;
+  }
+
+  if (uLandLayout == LAYOUT_RIVERSIDE) {
+    // Out from the river's banks, in metres; the city reaches f of the half-strip out on each side.
+    float halfWidthM = 0.5 * stripM.y;
+    float fromBankM = (abs(b - river) - uRiverHalfWidth) * halfWidthM;
+    if (level <= 1u && fromBankM < ${RIVERBANK_PARK_M.toFixed(1)}) return USE_PARK;
+    float reachM = f * halfWidthM + jitter * min(${PLANNED_EDGE_JITTER_M.toFixed(1)}, 0.3 * f * halfWidthM);
+    if (fromBankM < reachM) return USE_TOWN;
+    // Farmland out from the city, wooded where it meets the walls.
+    woodBias = 0.4 * smoothstep(0.75, 0.95, abs(b)) - 0.05;
+    // A highway either side, parallel to the city a third of the way out to the walls, and lanes out to them.
+    float highwayM = abs(fromBankM - (f + 0.35 * (1.0 - f)) * halfWidthM);
+    roadM = min(highwayM, parallelRoadsM(m.x, ${ROAD_SPACING_M.toFixed(1)}));
+    return USE_COUNTRY;
+  }
+
+  if (uLandLayout == LAYOUT_GARDEN_CITIES) {
+    // A hexagonal lattice of hexagonal towns, every other row offset half a spacing, each with a flat
+    // side square-on to each of its six neighbours; each town's area its cell's share f, give or take a
+    // little town to town.
+    float rows = periods(stripM.y, ${GARDEN_SPACING_M.toFixed(1)} * 0.8660254, 1.0);
+    float rowM = stripM.y / rows;
+    float columns = periods(stripM.x, rowM / 0.8660254, 1.0);
+    float columnM = stripM.x / columns;
+    // The hexagon's apothem — centre to the middle of a side — for an area of 2√3·apothem².
+    float radiusM = sqrt(f * columnM * rowM / (2.0 * 1.7320508));
+    // Its sides face the neighbours: along the row, and the two diagonals to the rows either side —
+    // the lattice's own, so the towns still tile when rounding to whole rows squashes it a little.
+    vec2 diagonalUp = normalize(vec2(0.5 * columnM, rowM));
+    vec2 diagonalDown = vec2(-diagonalUp.x, diagonalUp.y);
+    float row0 = floor(m.y / rowM);
+    // The nearest town, by hexagonal distance over its own apothem, and both in metres.
+    float nearest = 1.0e9;
+    float nearestM = 0.0;
+    float nearestRadiusM = 1.0;
+    // Parkways along the lattice's three directions, so each town has one to each of its six neighbours.
+    float parkwayM = 1.0e9;
+    for (int k = -1; k <= 1; k++) {
+      float row = row0 + float(k);
+      if (row < 0.0 || row >= rows) continue;
+      float offset = 0.5 * mod(row, 2.0);
+      float column = floor(m.x / columnM - offset);
+      vec2 centreM = vec2((column + 0.5 + offset) * columnM, (row + 0.5) * rowM);
+      float townRadiusM = radiusM * (0.85 + 0.3 * landHash(uint(mod(column, columns)), uint(row), seed, 71u));
+      vec2 offsetM = m - centreM;
+      parkwayM = min(parkwayM, min(abs(offsetM.y), min(abs(offsetM.x * diagonalUp.y - offsetM.y * diagonalUp.x),
+        abs(offsetM.x * diagonalDown.y - offsetM.y * diagonalDown.x))));
+      float distanceM = max(abs(offsetM.x), max(abs(dot(offsetM, diagonalUp)), abs(dot(offsetM, diagonalDown))));
+      if (distanceM / townRadiusM < nearest) {
+        nearest = distanceM / townRadiusM;
+        nearestM = distanceM;
+        nearestRadiusM = townRadiusM;
+      }
+    }
+    if (nearest < 1.0) {
+      // A pond in a park at the centre, the ring road round the edge.
+      if (nearest < 0.14 && uLakes > 0.5) return USE_WATER;
+      if (nearest < 0.24) return USE_PARK;
+      return fine && nearestM > nearestRadiusM - ${LAND_CELL_M.toFixed(1)} ? USE_STREET : USE_TOWN;
+    }
+    roadM = parkwayM;
+    // The green belt: a hexagonal ring of woodland round each town, open fields beyond.
+    woodBias = mix(0.45, -0.1, smoothstep(0.8, 1.0, (nearest - 1.0) / ${GARDEN_BELT.toFixed(2)}));
+    return USE_COUNTRY;
+  }
+  return town > 1.0 - f ? USE_TOWN : USE_COUNTRY;
+}
+
 /**
  * The land at a level of detail: a grid of 2^level × 2^level base cells, the cell containing
  * base cell (i0, j0) painted as the land at its centre. Level 0 is the full-detail street grid; above
- * it, towns become a mosaic of lot greys with the street tone mixed in — sampling the street grid
- * itself at a stride would alias into stripes.
+ * it, the lines a cell wide — streets, hedgerows — drop out, and towns become a mosaic (see townLevel).
  */
 vec3 landLevel(uint level, uint i0, uint j0, uint seed, vec2 cells, vec3 featuresAlong) {
   uint size = 1u << level;
@@ -422,30 +1018,40 @@ vec3 landLevel(uint level, uint i0, uint j0, uint seed, vec2 cells, vec3 feature
   float river = uRiverMeander * (
       0.42 * sin(uRiverCycles.x * p.x * 6.2831853 + uRiverPhases.x + 6.2831853 * landHash(seed, 31u, 1u))
     + 0.18 * sin(uRiverCycles.y * p.x * 6.2831853 + uRiverPhases.y + 6.2831853 * landHash(seed, 31u, 2u)));
-  if (abs(b - river) < uRiverHalfWidth) return uWater;
-  // Lakes need level ground: past the level band the bar rises out of reach, starting a quarter of the way
-  // in from its edge so shorelines curve away from the slope rather than stopping dead along it.
-  float lakeBar = 0.86 + 0.2 * smoothstep(0.75 * uLakeBand, uLakeBand, abs(b));
-  if (uLakes > 0.5 && landFeature(p, featuresAlong.z, uFeaturesAcross.z, seed + 17u) > lakeBar) return uWater;
-  if (landFeature(p, featuresAlong.x, uFeaturesAcross.x, seed + 5u) > 1.0 - uUrbanFraction) {
-    if (level == 0u) {
-      if (i % 6u == 0u || j % 5u == 0u) return uStreet;
-      if (landHash(i / 6u, j / 5u, seed, 9u) < 0.12) return uPark;
-      return uBlockGreys[int(landHash(i, j, seed, 4u) * ${BLOCK_GREYS.length}.0)];
-    }
-    float pick = landHash(i >> level, j >> level, seed + level, 4u);
-    if (pick < 0.08) return uPark;
-    vec3 lot = uBlockGreys[int(fract(pick * 13.0) * ${BLOCK_GREYS.length}.0)];
-    return mix(lot, uStreet, 0.33);
-  }
-  if (landFeature(p, featuresAlong.y, uFeaturesAcross.y, seed + 23u) > 0.6) {
-    // Woods: stands of trees two cells across.
-    return uForestGreens[int(landHash(i >> 1u, j >> 1u, seed, 3u) * ${FOREST_GREENS.length}.0)];
-  }
-  // Fields: blocks of cells, offset row to row so their boundaries don't line up into a grid.
-  uint fieldRow = j / 4u;
-  uint fieldColumn = (i + uint(landHash(fieldRow, seed, 6u) * 7.0)) / 7u;
-  return uFieldGreens[int(landHash(fieldColumn, fieldRow, seed, 8u) * ${FIELD_GREENS.length}.0)];
+  vec3 crop;
+  float lakeBias;
+  float woodBias;
+  float roadM;
+  int usage = landUse(level, i, j, p, b, river, seed, cells, featuresAlong, crop, lakeBias, woodBias, roadM);
+  vec2 stripM = cells * ${LAND_CELL_M.toFixed(1)};
+  float cellM = ${LAND_CELL_M.toFixed(1)} * float(size);
+  // Lines drawn a cell wide out to ROAD_MAX_LEVEL — roads, beaches — at least their own width up close.
+  bool lines = level <= ${ROAD_MAX_LEVEL}u;
+  float lineM = 0.5 * cellM;
+  // Lakes in the countryside — and, in the unplanned scatter, wherever they are, towns grown up round
+  // them. But not a water biome's sea: its cities are kept dry.
+  bool lakeLand = usage == USE_COUNTRY || (uLandLayout == LAYOUT_SCATTERED && uBiomeSea < 0.5);
+  float shoreM = lakeLand ? lakeShoreM(p, b, featuresAlong, seed, lakeBias, stripM) : 1.0e9;
+  // Country roads, over whatever countryside they cross — bridging rivers, on causeways over lakes and
+  // reservoirs. Within a town, its own streets take over. Over a water biome's sea, only the planned
+  // layouts' roads carry on, on causeways; the scatter's stop at the shore.
+  bool countryside = usage == USE_COUNTRY || usage == USE_WOOD || usage == USE_CROP || usage == USE_HEDGE || usage == USE_WATER;
+  bool roadAtSea = shoreM < 0.0 && uBiomeSea > 0.5 && uLandLayout == LAYOUT_SCATTERED;
+  if (countryside && lines && !roadAtSea && roadM < max(${ROAD_HALF_WIDTH_M.toFixed(1)}, lineM)) return uRoad;
+  float fromRiverM = (abs(b - river) - uRiverHalfWidth) * 0.5 * stripM.y;
+  if (fromRiverM < 0.0) return uWater;
+  if (usage == USE_WATER || shoreM < 0.0) return uWater;
+  // Beaches round the lakes, and along a broad river through the countryside.
+  float beachM = max(${BEACH_M.toFixed(1)}, lineM);
+  bool broadRiver = uRiverHalfWidth * 0.5 * stripM.y >= ${BEACH_RIVER_HALF_WIDTH_M.toFixed(1)};
+  if (lines && (shoreM < beachM || (usage == USE_COUNTRY && broadRiver && fromRiverM < beachM))) return uSand;
+  if (usage == USE_TOWN) return townLevel(level, i, j, seed);
+  if (usage == USE_STREET) return uStreet;
+  if (usage == USE_PARK) return uPark;
+  if (usage == USE_HEDGE) return uForestGreens[0];
+  if (usage == USE_WOOD) return woodLevel(i, j, seed);
+  if (usage == USE_CROP) return crop;
+  return countryLevel(level, p, i, j, seed, featuresAlong, woodBias);
 }
 
 // ---- Continental style ----------------------------------------------------------------------------
@@ -500,7 +1106,7 @@ vec3 cityLevel(uint level, uint i0, uint j0, uint seed) {
 vec3 forestLevel(uint level, uint i0, uint j0, uint seed) {
   uint i = i0 >> max(level, 1u);
   uint j = j0 >> max(level, 1u);
-  return uForestGreens[int(landHash(i, j, seed + level, 3u) * ${FOREST_GREENS.length}.0)];
+  return uForestGreens[int(landHash(i, j, seed + level, 3u) * ${WOOD_TONES}.0)];
 }
 
 /** How far 'x' is past 'edge', 0 to 1 across one pixel's worth of change ('aa') — a hard boundary, antialiased. */
@@ -640,6 +1246,7 @@ vec3 habitatLand(vec3 land, float scale) {
  */
 export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE.MeshStandardMaterial {
   const parameters = landscapeParameters(strip, options);
+  const biome = BIOME_PALETTE[parameters.biome];
   const uniforms = {
     uLandCells: { value: new THREE.Vector2(parameters.alongCells, parameters.acrossCells) },
     uFeaturesAlong: { value: new THREE.Vector3(...parameters.featuresAlong) },
@@ -652,20 +1259,26 @@ export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE
     uLakes: { value: parameters.lakes ? 1 : 0 },
     uLakeBand: { value: parameters.lakeBand },
     uUrbanFraction: { value: parameters.urbanFraction },
+    uLandLayout: { value: LAND_LAYOUTS.indexOf(parameters.layout) },
     uLandSeed: { value: parameters.seed },
-    uFieldGreens: { value: FIELD_GREENS },
-    uForestGreens: { value: FOREST_GREENS },
+    uFieldGreens: { value: biome.fields },
+    uForestGreens: { value: biome.woods },
+    uBiomeWoodBias: { value: biome.woodBias },
+    uBiomeLakeBias: { value: biome.lakeBias },
+    uBiomeSea: { value: biome.sea ? 1 : 0 },
+    uSand: { value: biome.sand },
     uBlockGreys: { value: BLOCK_GREYS },
     uStreet: { value: STREET },
-    uWater: { value: WATER },
-    uPark: { value: PARK },
+    uWater: { value: biome.water },
+    uPark: { value: biome.park },
+    uRoad: { value: ROAD },
     uContinental: { value: parameters.continental ? 1 : 0 },
     uStripM: { value: new THREE.Vector2(...(parameters.continental?.stripM ?? [1, 1])) },
     uContinentLattice: { value: new THREE.Vector2(...(parameters.continental?.continentLattice ?? [1, 1])) },
     uCityLattice: { value: new THREE.Vector2(...(parameters.continental?.cityLattice ?? [1, 1])) },
     uBiomes: { value: BIOMES },
-    uFarmAverage: { value: FARM_AVERAGE },
-    uForestAverage: { value: average(FOREST_GREENS) },
+    uFarmAverage: { value: farmAverage(biome) },
+    uForestAverage: { value: average(biome.woods) },
     // Shared with the cloud material by reference, so the two drift in step.
     ...(options.clouds?.uniforms ?? noClouds()),
     uCloudShadow: { value: options.clouds ? 1 : 0 },
@@ -688,7 +1301,42 @@ export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE
   };
   material.customProgramCacheKey = () => 'habitat-land';
   material.userData.landscape = parameters;
+  LAND_SOURCES.set(material, { strip, options });
   return material;
+}
+
+/** What each land material was made from, so another hull's can be made from the same (see varyLandByHull). */
+const LAND_SOURCES = new WeakMap<THREE.Material, { strip: LandStrip; options: LandscapeOptions }>();
+
+/**
+ * Gives the copy of a hull at index 'hull' of a complex (hull 0 being the original) land of its own:
+ * every land material under 'root' swapped for one with its own seed — its own towns, woods and river
+ * course, under the same layout — and, where the original's biome was rolled, its own roll of that.
+ * Copies made by cloning share the original's materials, so without this every hull of an O'Neill pair
+ * or a cluster would be the same land, field for field. Returns the materials it made, for the caller to
+ * dispose of if they aren't otherwise in its tree. Every land material shares one compiled program, so
+ * each costs only its uniforms.
+ */
+export function varyLandByHull(root: THREE.Object3D, hull: number): THREE.Material[] {
+  if (hull === 0) return [];
+  const made = new Map<THREE.Material, THREE.Material>();
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return;
+    const source = LAND_SOURCES.get(node.material);
+    if (!source) return;
+    let variant = made.get(node.material);
+    if (!variant) {
+      const { options } = source;
+      variant = landMaterial(source.strip, {
+        ...options,
+        seed: options.seed + hull * 7919,
+        biome: options.biome === undefined ? undefined : landBiome(options.seed, hull),
+      });
+      made.set(node.material, variant);
+    }
+    node.material = variant;
+  });
+  return [...made.values()];
 }
 
 // ---------------------------------------------------------------------------

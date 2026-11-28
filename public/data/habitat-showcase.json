@@ -1,0 +1,344 @@
+[
+  {
+    "source": "minorPlanet",
+    "type": "dumbbell",
+    "index": 774721,
+    "name": "656841 Uza (2016 EE160)",
+    "a": 2.7200000286102295,
+    "e": 0.12489999830722809,
+    "diameterKm": 1.0530790090560913,
+    "diameterSource": "estimated",
+    "spectralType": "K",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "stanfordTorus",
+    "index": 790230,
+    "name": "333514 Kallemeyn (2005 NP10)",
+    "a": 2.2920000553131104,
+    "e": 0.21660000085830688,
+    "diameterKm": 1.0386302471160889,
+    "diameterSource": "estimated",
+    "spectralType": "C",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "bernalSphere",
+    "index": 779229,
+    "name": "652410 Janmarszalek (2014 AZ11)",
+    "a": 2.2769999504089355,
+    "e": 0.10980000346899033,
+    "diameterKm": 1.0482405424118042,
+    "diameterSource": "estimated",
+    "spectralType": "T",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "oneillClassic",
+    "index": 712652,
+    "name": "555227 Claraisabella (2013 TH90)",
+    "a": 2.859999895095825,
+    "e": 0.08129999786615372,
+    "diameterKm": 1.1180492639541626,
+    "diameterSource": "estimated",
+    "spectralType": "C",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "kalpana",
+    "index": 708037,
+    "name": "615355 Jacobkuiper (2002 WW29)",
+    "a": 2.6649999618530273,
+    "e": 0.17599999904632568,
+    "diameterKm": 1.1232099533081055,
+    "diameterSource": "estimated",
+    "spectralType": "S",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "hempsell",
+    "index": 724651,
+    "name": "612477 Csorgeierika (2002 ST73)",
+    "a": 3.2009999752044678,
+    "e": 0.16110000014305115,
+    "diameterKm": 1.1077989339828491,
+    "diameterSource": "estimated",
+    "spectralType": "S",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "diskworld",
+    "index": 798402,
+    "name": "631202 Aquarellia (2006 WW83)",
+    "a": 2.6429998874664307,
+    "e": 0.08089999854564667,
+    "diameterKm": 1.0291080474853516,
+    "diameterSource": "estimated",
+    "spectralType": "M",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "robinsonTerrarium",
+    "index": 350036,
+    "name": "201511 Ferreret (2003 OY5)",
+    "a": 2.628999948501587,
+    "e": 0.25949999690055847,
+    "diameterKm": 1.707894206047058,
+    "diameterSource": "estimated",
+    "spectralType": "S",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "millennialSphere",
+    "index": 778567,
+    "name": "534390 Huningsheng (2014 TR65)",
+    "a": 2.4210000038146973,
+    "e": 0.2337999939918518,
+    "diameterKm": 1.0482405424118042,
+    "diameterSource": "estimated",
+    "spectralType": "K",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "tentedCraters",
+    "index": 5817,
+    "name": "90 Antiope (A866 TA)",
+    "a": 3.1410000324249268,
+    "e": 0.17270000278949738,
+    "diameterKm": 115.9739990234375,
+    "diameterSource": "measured",
+    "albedo": 0.057999998331069946,
+    "spectralType": "C",
+    "spectralTypeSource": "measured"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "tentedAsteroid",
+    "index": 284647,
+    "name": "229723 Marcoludwig (2007 GG2)",
+    "a": 2.811000108718872,
+    "e": 0.061799999326467514,
+    "diameterKm": 1.9074842929840088,
+    "diameterSource": "estimated",
+    "spectralType": "S",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "asteroidCaves",
+    "index": 693176,
+    "name": "782948 Ursache (2014 MT74)",
+    "a": 2.7209999561309814,
+    "e": 0.14839999377727509,
+    "diameterKm": 1.1388354301452637,
+    "diameterSource": "estimated",
+    "spectralType": "S",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "solarDatacenter",
+    "index": 1329923,
+    "name": "189011 Ogmios (1997 NJ6)",
+    "a": 1.5,
+    "e": 0.2321999967098236,
+    "diameterKm": 0.5425764918327332,
+    "diameterSource": "estimated",
+    "spectralType": "S",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "beamedEnergyComplex",
+    "index": 1254035,
+    "name": "7336 Saunders (1989 RS1)",
+    "a": 2.305000066757202,
+    "e": 0.4821999967098236,
+    "diameterKm": 0.6172497868537903,
+    "diameterSource": "estimated",
+    "spectralType": "S",
+    "spectralTypeSource": "measured"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "miningComplex",
+    "index": 809344,
+    "name": "453256 Gucevicius (2008 SP139)",
+    "a": 2.2039999961853027,
+    "e": 0.1467999964952469,
+    "diameterKm": 1.0196731090545654,
+    "diameterSource": "estimated",
+    "spectralType": "V",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "miningRemains",
+    "index": 786713,
+    "name": "289085 Andreweil (2004 TC244)",
+    "a": 2.303999900817871,
+    "e": 0.12559999525547028,
+    "diameterKm": 1.043424367904663,
+    "diameterSource": "estimated",
+    "spectralType": "S",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "minorPlanet",
+    "type": "modular",
+    "index": 1543069,
+    "name": "(2024 CH1)",
+    "a": 2.0910000801086426,
+    "e": 0.4948999881744385,
+    "diameterKm": 0.03284437209367752,
+    "diameterSource": "estimated",
+    "spectralType": "S",
+    "spectralTypeSource": "estimated"
+  },
+  {
+    "source": "synthetic",
+    "type": "bishopRing",
+    "id": "synthetic-sel4-bishop-rings-01",
+    "name": "SEL4 Ring 01",
+    "shapeType": "torus",
+    "physical": {
+      "diameterSource": "measured",
+      "radiusKm": 1000
+    },
+    "design": {
+      "type": "bishopRing",
+      "population": 3141592653.589793,
+      "habitableAreaM2": 3141592653589.793,
+      "structuralMaterial": "Carbon nanotube",
+      "limitingFactor": "structuralStrength",
+      "geometry": {
+        "kind": "rotating",
+        "hullCount": 1,
+        "spinRadiusM": 1000000,
+        "lengthM": 500000,
+        "spinRateRpm": 0.029909274989176858,
+        "ceilingHeightM": 4000,
+        "levelCount": 1,
+        "densityPerKm2": 1000,
+        "shieldingMassKg": 0,
+        "structuralMassKg": 30962638815224292
+      }
+    }
+  },
+  {
+    "source": "synthetic",
+    "type": "mckendreeCylinder",
+    "id": "synthetic-sjl4-mckendree-1",
+    "name": "SJL4 Cylinder 1",
+    "shapeType": "cylinder",
+    "physical": {
+      "diameterSource": "measured",
+      "radiusKm": 460
+    },
+    "design": {
+      "type": "mckendreeCylinder",
+      "population": 255245103989.91608,
+      "habitableAreaM2": 455794828553421.56,
+      "structuralMaterial": "Carbon nanotube",
+      "limitingFactor": "structuralStrength",
+      "geometry": {
+        "kind": "rotating",
+        "hullCount": 2,
+        "spinRadiusM": 460000,
+        "lengthM": 4600000,
+        "spinRateRpm": 0.04409882011578976,
+        "ceilingHeightM": 5000,
+        "levelCount": 19,
+        "densityPerKm2": 560,
+        "shieldingMassKg": 0,
+        "structuralMassKg": 805048765538203800
+      }
+    }
+  },
+  {
+    "source": "synthetic",
+    "type": "virgaSphere",
+    "id": "synthetic-kuiper-virga-spheres-1",
+    "name": "Virga Sphere 1",
+    "shapeType": "sphere",
+    "physical": {
+      "diameterSource": "measured",
+      "radiusKm": 2500
+    },
+    "design": {
+      "type": "virgaSphere",
+      "population": 233932562388.8601,
+      "structuralMaterial": "Carbon nanotube",
+      "limitingFactor": "roomPerResident",
+      "geometry": {
+        "kind": "millennialSphere",
+        "radiusM": 2500000,
+        "enclosedVolumeM3": 65449846949787350000,
+        "thermalLoad": 0.039599999999999996,
+        "populationLimitedBy": "thermal",
+        "shieldingMassKg": 785398163397448300,
+        "pressureWallMassKg": 165026786540596200,
+        "airMassKg": 78539816339744820000
+      }
+    }
+  },
+  {
+    "source": "synthetic",
+    "type": "moonBrain",
+    "id": "synthetic-inner-moon-brains-1",
+    "name": "Moon Brain 1",
+    "shapeType": "sphere",
+    "physical": {
+      "diameterSource": "measured",
+      "radiusKm": 1737.4
+    },
+    "design": {
+      "type": "moonBrain",
+      "limitingFactor": "heatRejection",
+      "geometry": {
+        "kind": "computronium",
+        "radiusM": 1737400,
+        "surfaceAreaM2": 37932328099380.46,
+        "operatingTemperatureK": 500,
+        "streamCount": 60,
+        "streamAreaM2": 19762608678429.07,
+        "streamLaunchTemperatureK": 1300,
+        "streamCatchTemperatureK": 900,
+        "streamPowerW": 1026991439537810000,
+        "powerW": 1147979847423471100,
+        "massKg": 6.5903626839863595e+22
+      }
+    }
+  },
+  {
+    "source": "synthetic",
+    "type": "dysonStatite",
+    "id": "synthetic-sol-polar-statites-north-0001",
+    "name": "North Polar Statite 0001",
+    "shapeType": "sphere",
+    "physical": {
+      "diameterSource": "measured",
+      "radiusKm": 100
+    },
+    "design": {
+      "type": "dysonStatite",
+      "structuralMaterial": "Graphene",
+      "geometry": {
+        "kind": "statite",
+        "sailAreaM2": 31415926535.89793,
+        "massKg": 24050631.544712912,
+        "interceptedPowerW": 14134570583589118,
+        "referenceDistanceAU": 0.055
+      }
+    }
+  }
+]

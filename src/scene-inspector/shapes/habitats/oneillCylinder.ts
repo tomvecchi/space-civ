@@ -14,7 +14,7 @@ import {
   type SurfacePoint,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landMaterial } from './landscape';
+import { landBiome, landLayout, landMaterial, varyLandByHull } from './landscape';
 import { separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
@@ -68,6 +68,8 @@ export function buildOneillCylinder(design: RotatingDesign, seed: number, finish
       const x = hullsPerPair === 1 ? 0 : (member === 0 ? -0.5 : 0.5) * spacing;
       const hull = new THREE.Group();
       for (const mesh of hullMeshes) hull.add(mesh.clone());
+      // Its own land: the clones share the first hull's, and each hull rolls its own biome.
+      varyLandByHull(hull, pair * hullsPerPair + member);
       hull.position.set(x, 0, z);
       if (member === 1) hull.scale.x = -1;
       content.add(hull);
@@ -228,7 +230,7 @@ function buildLand(R: number, L: number, design: RotatingDesign, seed: number): 
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
     { lengthM: L * metresPerUnit, widthM: radius * STRIP_ANGLE * metresPerUnit, periodic: false },
-    { densityPerKm2: design.densityPerKm2, seed },
+    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) },
   );
   return new THREE.Mesh(mergeGeometries(parts), material);
 }

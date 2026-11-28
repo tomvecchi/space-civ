@@ -1060,3 +1060,253 @@ body {
   background: rgba(124, 139, 240, 0.3);
   border-color: rgba(124, 139, 240, 0.6);
 }
+
+/* ---------------------------------------------------------------------------
+   Habitats page — a card per type (see HabitatsPage.tsx). Stacks over the
+   still-mounted map exactly as the statistics page does. The open card spans
+   the whole row, and `dense` lets the cards after it backfill the row it left.
+   --------------------------------------------------------------------------- */
+
+.habitats {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 28px 32px 48px;
+  background: #05060a;
+  color: #d6d9e0;
+}
+
+.habitats--message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6b7280;
+}
+
+.habitats__header h1 {
+  margin: 0 0 6px;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #f0f2f6;
+}
+
+.habitats__header p {
+  margin: 0 0 24px;
+  max-width: 78ch;
+  font-size: 0.9rem;
+  color: #8890a0;
+}
+
+.habitats__group {
+  margin-bottom: 28px;
+}
+
+.habitats__group h2 {
+  margin: 0 0 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8890a0;
+}
+
+.habitats__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-auto-flow: row dense;
+  gap: 12px;
+}
+
+.habitat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: #0a0c12;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.habitat-card:hover {
+  border-color: rgba(124, 139, 240, 0.45);
+  background: #0e1119;
+}
+
+.habitat-card__title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #f0f2f6;
+}
+
+.habitat-card__summary {
+  font-size: 0.8rem;
+  color: #8890a0;
+}
+
+.habitat-card--expanded {
+  grid-column: 1 / -1;
+  padding: 0;
+  border-color: rgba(124, 139, 240, 0.45);
+  cursor: auto;
+  overflow: hidden;
+}
+
+.habitat-card__header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 16px;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(124, 139, 240, 0.1);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.habitat-card__close {
+  font-size: 1.2rem;
+  line-height: 1;
+  color: #8890a0;
+}
+
+.habitat-card__header:hover .habitat-card__close {
+  color: #f0f2f6;
+}
+
+.habitat-card__body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+/* Positioning context for the inspector's ScaleBar and ViewportSpinner, which this reuses as is. */
+.habitat-card__viewport-wrapper {
+  position: relative;
+  min-width: 0;
+}
+
+.habitat-card__viewport {
+  width: 100%;
+  height: 460px;
+}
+
+.habitat-card__viewport canvas {
+  display: block;
+}
+
+.habitat-card__viewport--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+.habitat-card__text {
+  padding: 18px 22px 22px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.habitat-card__text p {
+  margin: 0 0 12px;
+}
+
+.habitat-card__text h3 {
+  margin: 20px 0 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #d6d9e0;
+}
+
+.habitat-card__example-note {
+  font-weight: 400;
+  color: #6b7280;
+}
+
+.habitat-card__rows {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.habitat-card__rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.habitat-card__rows dt {
+  color: #8890a0;
+}
+
+.habitat-card__rows dd {
+  margin: 0;
+  text-align: right;
+  color: #d6d9e0;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 800px) {
+  .habitats {
+    padding: 20px 16px 40px;
+  }
+
+  .habitat-card__body {
+    grid-template-columns: 1fr;
+  }
+
+  .habitat-card__viewport {
+    height: 320px;
+  }
+
+  .habitat-card__text {
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* Megastructures (SYNTHETIC_ONLY_TYPES) sit in their family's grid but are marked as their own class:
+   an amber edge and badge, distinct from the blue the open card and the nav use for selection. */
+.habitat-card--megastructure {
+  border-color: rgba(224, 178, 92, 0.35);
+  box-shadow: inset 3px 0 0 #e0b25c;
+}
+
+button.habitat-card--megastructure:hover {
+  border-color: rgba(224, 178, 92, 0.7);
+}
+
+.habitat-card__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.habitat-card__badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid rgba(224, 178, 92, 0.5);
+  border-radius: 3px;
+  background: rgba(224, 178, 92, 0.12);
+  color: #e0b25c;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.5;
+  vertical-align: 1px;
+}
+
+.habitats__header p:not(:last-child) {
+  margin-bottom: 8px;
+}

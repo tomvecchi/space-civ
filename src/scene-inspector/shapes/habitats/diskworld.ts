@@ -15,7 +15,7 @@ import {
   type SurfacePoint,
 } from './habitatModel';
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landMaterial } from './landscape';
+import { landBiome, landLayout, landMaterial } from './landscape';
 import { rimSolarAnnulus, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
@@ -210,7 +210,7 @@ function buildLevels(layout: DiskLayout, design: RotatingDesign, seed: number): 
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
     { lengthM: TAU * outer * metresPerUnit, widthM: thickness * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed },
+    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) },
   );
   const mesh = new THREE.InstancedMesh(geometry, material, floorRadii.length);
   const matrix = new THREE.Matrix4();
