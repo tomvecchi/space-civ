@@ -77,7 +77,6 @@ export class MapScene {
   private container: HTMLElement;
   private disposed = false;
   private unsubscribeSelection: () => void;
-  private unsubscribeBodyView: () => void;
   private unsubscribeFilters: () => void;
   private unsubscribeColorMode: () => void;
   private unsubscribeComparison: () => void;
@@ -109,6 +108,8 @@ export class MapScene {
     this.camera.position.set(0, 18, 40);
 
     this.cameraController = new CameraController(this.camera, this.renderer.domElement);
+    // The wheel flies to the selected body's surface when it's under the cursor, rather than zooming past it.
+    this.cameraController.setSurfaceProbe(this.selectedBodySphere.probe);
 
     // A constant on-screen size (see makeCircleSprite/applyScreenScale), larger than
     // PlanetMarkers' MARKER_PIXEL_SIZE so the Sun stays the most prominent marker at any zoom
@@ -169,12 +170,6 @@ export class MapScene {
     this.unsubscribeSelection = useAppStore.subscribe((state, prevState) => {
       if (state.selected === prevState.selected) return;
       this.handleSelectionChange(state.selected);
-    });
-    // The natural ⇄ habitat toggle: a face swap on the already-built selection, never a reselect —
-    // that would regenerate the asteroid shape for nothing.
-    this.unsubscribeBodyView = useAppStore.subscribe((state, prevState) => {
-      if (state.bodyView === prevState.bodyView || !state.selected) return;
-      this.selectedBodySphere.setView(resolveBodyView(state.selected, state.bodyView));
     });
     // Guards on reference equality (every filter-mutating action replaces the object) rather than
     // firing on any store change — applyFilters is O(dataset size), too heavy to redo on
@@ -438,8 +433,9 @@ export class MapScene {
 
   private handleSelectionChange(selected: InspectableObject | null): void {
     // Before setSelection, so the new selection comes up in the right face rather than flashing the
-    // other one first.
-    if (selected) this.selectedBodySphere.setView(resolveBodyView(selected, useAppStore.getState().bodyView));
+    // other one first. The map always shows what a body has become — its habitat, where it has one —
+    // whichever face the inspector's toggle is showing.
+    if (selected) this.selectedBodySphere.setView(resolveBodyView(selected, 'habitat'));
     const minorPlanetIndex = selected ? minorPlanetIndexFromId(selected.id) : null;
     const minorMoonIndex = selected ? minorMoonIndexFromId(selected.id) : null;
 
@@ -650,13 +646,12 @@ export class MapScene {
     this.renderer.render(this.scene, this.camera);
     // See SelectedBodySphere's class doc comment: fully separate renderer/canvas/camera, synced to
     // `this.camera` internally — not this class's concern beyond calling it once per frame.
-    this.selectedBodySphere.render(this.camera);
+    this.selectedBodySphere.render(this.camera, focusDistance);
   };
 
   dispose(): void {
     this.disposed = true;
     this.unsubscribeSelection();
-    this.unsubscribeBodyView();
     this.unsubscribeFilters();
     this.unsubscribeColorMode();
     this.unsubscribeComparison();

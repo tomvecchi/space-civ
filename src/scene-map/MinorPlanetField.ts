@@ -1,18 +1,8 @@
 import * as THREE from 'three';
 import type { InspectableObject } from '../data/CelestialObject';
 import type { DecodedMinorPlanets } from '../data/loadMinorPlanets';
-import {
-  HABITAT_GROUP_BY_TYPE_INDEX,
-  HABITAT_GROUP_COLOR,
-  POPULATION_EMPTY_COLOR,
-  POPULATION_RAMP,
-  sampleRamp,
-  SIZE_RAMP,
-  SIZE_RAMP_LOG_MAX,
-  SIZE_RAMP_LOG_MIN,
-  type MinorPlanetColorMode,
-} from '../data/minorPlanetColorModes';
-import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_COLOR, MINOR_PLANET_CATEGORY_ORDER } from '../data/minorPlanetClassification';
+import { HABITAT_GROUP_BY_TYPE_INDEX, sampleRamp, SIZE_RAMP_LOG_MAX, SIZE_RAMP_LOG_MIN, type MinorPlanetColorMode } from '../data/minorPlanetColorModes';
+import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_ORDER } from '../data/minorPlanetClassification';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { HABITAT_TYPE_ORDER } from '../data/habitatCatalog';
 import { habitatDesign } from '../data/habitatSizing';
@@ -23,6 +13,7 @@ import type { OrbitalElements } from '../orbital-mechanics/elements';
 import { decodeRecord, MINOR_PLANET_STRIDE_FLOATS } from '../../shared/minor-planet-schema';
 import { toSceneVectorRelative } from './coordinateFrame';
 import { makeSoftPointTexture } from './markers';
+import { HABITAT_GROUP_COLOR, MINOR_PLANET_CATEGORY_COLOR, POPULATION_EMPTY_COLOR, POPULATION_RAMP, SIZE_RAMP } from '../data/palette';
 
 // A constant on-screen size in CSS pixels (converted to device pixels in the constructor via
 // `pixelRatio` — raw gl.POINTS size is specified in device/framebuffer pixels, unlike the

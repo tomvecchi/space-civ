@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { CLOSE_SHARE, flyStep, FLY_STANDOFF_KM, LOOK_PIVOT_MIN_KM, pointerNdc, wheelPixels } from '../scene-inspector/surfaceFlight';
+import { AU_KM } from '../orbital-mechanics/coordinates';
 
 const NEAR_FACTOR = 0.001;
 const FAR_FACTOR = 2000;
@@ -19,6 +21,25 @@ const ABSOLUTE_FAR_MAX = 20000;
 /** OrbitControls' distance-to-focus clamp, exported so the zoom slider (ZoomSlider.tsx) can map its log-scale track to exactly the range the camera can actually reach. */
 export const CAMERA_MIN_DISTANCE_AU = 1e-9;
 export const CAMERA_MAX_DISTANCE_AU = 3000;
+
+/**
+ * How close OrbitControls itself lets the camera come to its target — below CAMERA_MIN_DISTANCE_AU, the
+ * zoom slider's range, so flying to a surface (see SurfaceProbe) can bring the camera to eye height
+ * over a deck and its pivot just in front of it, a metre or so: 1e-9 AU is 150 m.
+ */
+const CONTROLS_MIN_DISTANCE_AU = 1e-14;
+
+/**
+ * Something the wheel flies to the surface of (see surfaceFlight.ts) rather than zooming toward the
+ * orbit target: the selected body's to-scale view. `covers` is the cheap test, made as the wheel turns
+ * — whether a ray from the camera through the cursor passes near it at all; `distance` the raycast,
+ * made once a frame, to its first solid surface along the ray, if any; `radius` its size.
+ */
+export interface SurfaceProbe {
+  covers(ray: THREE.Ray): boolean;
+  distance(raycaster: THREE.Raycaster): number | undefined;
+  radius(): number;
+}
 
 /** How long an animated camera move (see `focusOn`/`flyTo`) takes, in milliseconds. */
 const TRANSITION_DURATION_MS = 900;
@@ -94,6 +115,10 @@ export class CameraController {
   private domElement: HTMLElement;
   /** The pointer driving a free-look drag, and where it last was — see handleLookStart. */
   private look: { pointerId: number; x: number; y: number } | null = null;
+  private probe: SurfaceProbe | null = null;
+  /** Wheel movement waiting for the next frame's flight to the probe's surface, and where the cursor was. */
+  private pendingFly?: { deltaPx: number; pointer: THREE.Vector2 };
+  private raycaster = new THREE.Raycaster();
 
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
     this.camera = camera;
@@ -101,12 +126,14 @@ export class CameraController {
     // Registered before OrbitControls' own pointerdown, and as a capture listener, so it runs first
     // and can take the gesture away from it — see handleLookStart.
     domElement.addEventListener('pointerdown', this.handleLookStart, { capture: true });
+    // Likewise ahead of OrbitControls' own wheel zoom, to take the wheel when it's over the probe.
+    domElement.addEventListener('wheel', this.handleWheel, { capture: true, passive: false });
     this.controls = new OrbitControls(camera, domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     // See ABSOLUTE_NEAR_MIN's comment: low enough for the Zoom hotkey to close in on a small
     // moon/minor planet without this floor cutting the approach short first.
-    this.controls.minDistance = CAMERA_MIN_DISTANCE_AU;
+    this.controls.minDistance = CONTROLS_MIN_DISTANCE_AU;
     this.controls.maxDistance = CAMERA_MAX_DISTANCE_AU;
 
     // Manual drag/wheel-zoom/pan takes over from an in-flight animated move rather than fighting
@@ -245,6 +272,7 @@ export class CameraController {
 
   dispose(): void {
     this.domElement.removeEventListener('pointerdown', this.handleLookStart, { capture: true });
+    this.domElement.removeEventListener('wheel', this.handleWheel, { capture: true });
     this.domElement.removeEventListener('pointermove', this.handleLookMove);
     this.domElement.removeEventListener('pointerup', this.handleLookEnd);
     this.domElement.removeEventListener('pointercancel', this.handleLookEnd);
@@ -285,12 +313,51 @@ export class CameraController {
     if (t >= 1) this.transition = null;
   }
 
-  /** Called once per frame: advances any in-flight animated move and WASD flight, then advances damping and adapts clip planes to the current zoom level. */
+  /** What the wheel flies to the surface of, when it's under the cursor — see SurfaceProbe. */
+  setSurfaceProbe(probe: SurfaceProbe | null): void {
+    this.probe = probe;
+  }
+
+  private handleWheel = (event: WheelEvent): void => {
+    if (!this.probe || !this.controls.enabled) return;
+    this.raycaster.setFromCamera(pointerNdc(event, this.domElement), this.camera);
+    if (!this.probe.covers(this.raycaster.ray)) return;
+    // Ours, not OrbitControls' zoom toward its target.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.transition = null;
+    this.pendingFly = { deltaPx: (this.pendingFly?.deltaPx ?? 0) + wheelPixels(event), pointer: pointerNdc(event, this.domElement) };
+  };
+
+  /**
+   * The wheel over the probe: flies toward its surface under the cursor (see surfaceFlight.ts), once a
+   * frame however many wheel events came in. Under the cursor but no surface hit — through a gap in it —
+   * the step is taken toward the orbit target's distance instead.
+   */
+  private advanceSurfaceFlight(): void {
+    const fly = this.pendingFly;
+    this.pendingFly = undefined;
+    if (!fly || !this.probe) return;
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(fly.pointer, this.camera);
+    const distance = this.probe.distance(this.raycaster) ?? this.controls.getDistance();
+    const { position, target } = flyStep(this.raycaster.ray, this.camera.getWorldDirection(new THREE.Vector3()), distance, fly.deltaPx, {
+      standoff: FLY_STANDOFF_KM / AU_KM,
+      maxDistance: CAMERA_MAX_DISTANCE_AU,
+      closeDistance: CLOSE_SHARE * this.probe.radius(),
+      minPivot: LOOK_PIVOT_MIN_KM / AU_KM,
+    });
+    this.camera.position.copy(position);
+    this.controls.target.copy(target);
+  }
+
+  /** Called once per frame: advances any in-flight animated move, wheel flight and WASD flight, then advances damping and adapts clip planes to the current zoom level. */
   update(): void {
     const nowMs = performance.now();
     const dtS = Math.min((nowMs - this.lastUpdateMs) / 1000, MAX_FLY_STEP_S);
     this.lastUpdateMs = nowMs;
     this.advanceTransition();
+    this.advanceSurfaceFlight();
     this.advanceFlight(dtS);
     this.controls.update();
 

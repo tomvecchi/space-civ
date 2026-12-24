@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-20",
+  "generatedAt": "2026-12-24",
   "epochLabel": "2900-01-01",
   "totalObjects": 1565743,
   "inhabitedObjects": 1237656,
@@ -438,7 +438,7 @@
         "catalogued": 4,
         "estimatedObjects": 4,
         "populationDebiased": false,
-        "source": "the four giants are known; their habitat counts are authored, not surveyed"
+        "source": "manually authored"
       },
       {
         "key": "synthetic",
@@ -446,7 +446,7 @@
         "catalogued": 5711,
         "estimatedObjects": 5711,
         "populationDebiased": false,
-        "source": "every synthetic body is manually authored, nothing to debias"
+        "source": "manually authored"
       },
       {
         "key": "megastructure",
@@ -454,7 +454,7 @@
         "catalogued": 2137,
         "estimatedObjects": 2137,
         "populationDebiased": false,
-        "source": "every megastructure is manually authored, nothing to debias"
+        "source": "manually authored"
       },
       {
         "key": "neo",
@@ -462,7 +462,7 @@
         "catalogued": 14589,
         "estimatedObjects": 44586.58322401659,
         "populationDebiased": true,
-        "source": "~1,000 NEAs over 1 km, ~95% now found; the ~25,000 over 140 m fixes the slope"
+        "source": "~1,000 NEAs over 1 km, ~95% now found"
       },
       {
         "key": "mbo",
@@ -470,7 +470,7 @@
         "catalogued": 1489224,
         "estimatedObjects": 121075911,
         "populationDebiased": true,
-        "source": "catalogue complete above 5 km; this slope reproduces the ~1.2M estimated over 1 km"
+        "source": "catalogue complete above 5 km, ~1.2M estimated over 1 km"
       },
       {
         "key": "trojan",

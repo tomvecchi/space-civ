@@ -14,7 +14,7 @@ import {
   type HabitatModel,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landBiome, landLayout, landMaterial } from './landscape';
+import { cloudCover, cloudDeck, hasClouds, INTERIOR_CLOUD_HEIGHT_M, landBiome, landLayout, landMaterial, type CloudCover, type LandStrip } from './landscape';
 import { rimSolarAnnulus, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
@@ -50,12 +50,16 @@ export function buildBernalSphere(design: RotatingDesign, seed: number, finish?:
   const R = 1;
   const materials = habitatMaterials(finish);
 
+  // Clouds, if the equator is far enough from the axis — its headroom — for weather of its own.
+  const strip = landStrip(R, design);
+  const clouds = hasClouds(LAND_RADIUS_R * design.spinRadiusM) ? cloudCover(strip, seed, { strips: [0, 0] }) : undefined;
+
   const rotor = new THREE.Group();
   rotor.add(
     new THREE.Mesh(buildShell(R, seed), materials.hull),
     new THREE.Mesh(buildWindows(R), materials.glass),
     new THREE.Mesh(buildInnerSky(R), materials.artificialSky),
-    buildLand(R, design, seed),
+    buildLand(R, strip, design, seed, clouds),
     new THREE.Mesh(buildRotorFrame(R), materials.frame),
     new THREE.Mesh(buildLampshade(R), materials.facetMirror),
     new THREE.Mesh(buildAgriculturalRings(R), materials.greenhouse),
@@ -69,6 +73,8 @@ export function buildBernalSphere(design: RotatingDesign, seed: number, finish?:
       : separatePowerGear(power, { unitM: design.spinRadiusM / R, anchorY: (BEARING_Y - 0.68) * R, alignment: 'axis' }, materials, seed)),
   );
 
+  if (clouds) rotor.add(cloudDeck(landBand(LAND_RADIUS_R * R - INTERIOR_CLOUD_HEIGHT_M / design.spinRadiusM), clouds));
+
   const content = new THREE.Group();
   content.add(rotor, stator);
   return finishModel({
@@ -78,6 +84,7 @@ export function buildBernalSphere(design: RotatingDesign, seed: number, finish?:
     spinRateRpm: design.spinRateRpm,
     viewDirection: new THREE.Vector3(0.45, 0.55, 1),
     sunAlignment: 'axis',
+    animate: clouds ? (elapsedS) => clouds.update(elapsedS) : undefined,
   });
 }
 
@@ -187,9 +194,31 @@ function buildWindows(R: number): THREE.BufferGeometry {
  * Painted by landMaterial at the habitat's real size, the equator round by the band's arc across, with
  * its 'equatorial' water: no lakes on slopes, and a straight river down the equator.
  */
-function buildLand(R: number, design: RotatingDesign, seed: number): THREE.Mesh {
+function buildLand(R: number, strip: LandStrip, design: RotatingDesign, seed: number, clouds: CloudCover | undefined): THREE.Mesh {
   const radius = LAND_RADIUS_R * R;
-  const geometry = gridSurface(144, 20, (u, v) => {
+  const metresPerUnit = design.spinRadiusM / R;
+  const material = landMaterial(strip, {
+    densityPerKm2: design.densityPerKm2,
+    seed,
+    layout: landLayout(seed),
+    biome: landBiome(seed),
+    water: 'equatorial',
+    curvatureRadiusM: radius * metresPerUnit,
+    clouds,
+  });
+  return new THREE.Mesh(landBand(radius), material);
+}
+
+/** The ground the land band covers, at the habitat's real size. */
+function landStrip(R: number, design: RotatingDesign): LandStrip {
+  const radius = LAND_RADIUS_R * R;
+  const metresPerUnit = design.spinRadiusM / R;
+  return { lengthM: TAU * radius * metresPerUnit, widthM: 2 * LAND_HALF_LATITUDE * radius * metresPerUnit, periodic: true };
+}
+
+/** The land's band of latitudes on a sphere of `radius`, facing the centre and carrying its `landUV` — the land itself, or a cloud deck over it. */
+function landBand(radius: number): THREE.BufferGeometry {
+  return gridSurface(144, 20, (u, v) => {
     const theta = u * TAU;
     const latitude = (v * 2 - 1) * LAND_HALF_LATITUDE;
     return {
@@ -198,12 +227,6 @@ function buildLand(R: number, design: RotatingDesign, seed: number): THREE.Mesh 
       land: new THREE.Vector3(u, v, 0),
     };
   });
-  const metresPerUnit = design.spinRadiusM / R;
-  const material = landMaterial(
-    { lengthM: TAU * radius * metresPerUnit, widthM: 2 * LAND_HALF_LATITUDE * radius * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed), water: 'equatorial', curvatureRadiusM: radius * metresPerUnit },
-  );
-  return new THREE.Mesh(geometry, material);
 }
 
 // ---------------------------------------------------------------------------

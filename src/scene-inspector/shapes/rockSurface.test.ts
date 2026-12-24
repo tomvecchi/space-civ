@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { boulderCover, withRockSurface } from './rockSurface';
+import { boulderCover, setRockRelief, setRockSurface, withRockSurface } from './rockSurface';
 
 describe('boulderCover', () => {
   it('strews a small rubble pile with boulders, and thins them out on a large body', () => {
@@ -28,7 +28,37 @@ describe('withRockSurface', () => {
     expect(ran).toBe(true);
     expect(material.customProgramCacheKey()).toBe('own-rock|rock-surface');
     expect(shader.uniforms.uRegolithRadiusKm.value).toBe(5);
-    expect(shader.fragmentShader).toContain('regolithAlbedo(');
+    expect(shader.fragmentShader).toContain('regolithSurface(');
+    expect(shader.fragmentShader).toContain('regolithNormal(');
     expect(shader.vertexShader).toContain('vRegolithPosition = position;');
+  });
+});
+
+describe('relief', () => {
+  const compiled = (material: THREE.MeshStandardMaterial) => {
+    const shader = {
+      uniforms: {} as Record<string, { value: number }>,
+      vertexShader: '#include <common>\n#include <begin_vertex>',
+      fragmentShader: '#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>',
+    };
+    material.onBeforeCompile(shader as never, undefined as never);
+    return shader.uniforms;
+  };
+
+  it('is on by default — the inspector — and off when asked, as for the map', () => {
+    const material = withRockSurface(new THREE.MeshStandardMaterial(), { radiusKm: 5, kmPerUnit: 5, seed: 3 });
+    const uniforms = compiled(material);
+    expect(uniforms.uRegolithRelief.value).toBe(1);
+    setRockSurface(material, { radiusKm: 5, kmPerUnit: 5, seed: 3, relief: false });
+    expect(uniforms.uRegolithRelief.value).toBe(0);
+  });
+
+  it("turns off for every rock in a model's tree, and leaves other materials alone", () => {
+    const rock = withRockSurface(new THREE.MeshStandardMaterial(), { radiusKm: 5, kmPerUnit: 5, seed: 3 });
+    const uniforms = compiled(rock);
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), rock), new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()));
+    setRockRelief(root, false);
+    expect(uniforms.uRegolithRelief.value).toBe(0);
   });
 });

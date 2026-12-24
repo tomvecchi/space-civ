@@ -210,7 +210,7 @@ export const HABITAT_DESCRIPTION: Record<HabitatType, string> = {
   virgaSphere: 'Weightless air-filled balloon, 5,000 km across',
   moonBrain: 'A moon rebuilt as a computer',
   dysonStatite: 'Sail hovering on sunlight, not orbiting',
-  millennialSphere: 'Weightless fractal-packed sphere',
+  millennialSphere: 'Weightless city in a glass sphere',
   tentedCraters: 'Roofed-over craters, terraformed',
   tentedAsteroid: 'Whole body under a membrane',
   asteroidCaves: 'Sealed rubble-pile caverns',

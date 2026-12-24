@@ -1,9 +1,10 @@
 import type { InspectableObject } from './CelestialObject';
 
 /**
- * Which face of a body the 3D views show: the natural body (planet sphere, procedural asteroid) or
+ * Which face of a body the inspector shows: the natural body (planet sphere, procedural asteroid) or
  * the habitat it was turned into. One global choice (see the store's `bodyView`), resolved per
- * object by {@link resolveBodyView}, since not every object has both.
+ * object by {@link resolveBodyView}, since not every object has both. The map always asks for the
+ * habitat.
  */
 export type BodyView = 'natural' | 'habitat';
 

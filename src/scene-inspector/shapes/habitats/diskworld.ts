@@ -15,7 +15,7 @@ import {
   type SurfacePoint,
 } from './habitatModel';
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landBiome, landLayout, landMaterial } from './landscape';
+import { CLOUD_MIN_CEILING_M, cloudCover, cloudDeck, cloudyStrips, INTERIOR_CLOUD_HEIGHT_M, landBiome, landLayout, landMaterial, type CloudCover } from './landscape';
 import { rimSolarAnnulus, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
@@ -56,23 +56,32 @@ export function buildDiskworld(design: RotatingDesign, seed: number, finish?: St
   const R = 1;
   const materials = habitatMaterials(finish);
   const layout = diskLayout(design, R);
+  const metresPerUnit = design.spinRadiusM / R;
+
+  // Clouds over the levels with the headroom for them: floor to reflector, at its highest — by the glass.
+  const cloudy = cloudyStrips(layout.floorRadii.map(() => glassHeadroom(layout) * metresPerUnit));
+  const clouds = cloudy
+    ? cloudCover({ lengthM: TAU * layout.floorRadii[0] * metresPerUnit, widthM: layout.thickness * metresPerUnit, periodic: true }, seed, { strips: cloudy })
+    : undefined;
 
   const rotor = new THREE.Group();
   rotor.add(
     new THREE.Mesh(buildShell(layout, seed), materials.hull),
     new THREE.Mesh(buildGlazing(layout), materials.glass),
-    buildLevels(layout, design, seed),
+    buildLevels(layout, design, seed, clouds),
     new THREE.Mesh(buildRotorFrame(layout), materials.frame),
   );
   if (layout.floorRadii.length > 0) {
     rotor.add(new THREE.Mesh(buildReflectors(layout), materials.facetMirror));
     rotor.add(new THREE.Mesh(buildLevelCaps(layout), materials.frame));
   }
+  if (clouds && cloudy) {
+    rotor.add(cloudDeck(buildCloudSheets(layout, cloudy, INTERIOR_CLOUD_HEIGHT_M / metresPerUnit, CLOUD_MIN_CEILING_M / metresPerUnit), clouds));
+  }
   const stator = new THREE.Mesh(mergeGeometries(dockingModule(layout.bearingY, DOCK_SCALE_R * R, -1).map(toNonIndexed)), materials.frame);
 
   const content = new THREE.Group();
   content.add(rotor, stator);
-  const metresPerUnit = design.spinRadiusM / R;
   content.add(
     ...(power?.mounting === 'array' && power.solarArrayAreaM2 !== undefined
       ? rimSolarAnnulus(power.solarArrayAreaM2 / metresPerUnit ** 2, R, layout.thickness, materials, seed)
@@ -91,6 +100,7 @@ export function buildDiskworld(design: RotatingDesign, seed: number, finish?: St
     // From the sunward side, at an angle, looking in through the glazed face and down the slots.
     viewDirection: new THREE.Vector3(0.45, 1, 0.75),
     sunAlignment: 'axis',
+    animate: clouds ? (elapsedS) => clouds.update(elapsedS) : undefined,
   });
 }
 
@@ -196,7 +206,7 @@ function buildGlazing(layout: DiskLayout): THREE.BufferGeometry {
  * carries `landInstance` (its length as a fraction of the outermost floor's, and its index), so the
  * land shader gives every ring whole 10 m cells and fixed-size towns, and its own seed.
  */
-function buildLevels(layout: DiskLayout, design: RotatingDesign, seed: number): THREE.InstancedMesh {
+function buildLevels(layout: DiskLayout, design: RotatingDesign, seed: number, clouds: CloudCover | undefined): THREE.InstancedMesh {
   const { R, thickness, floorRadii } = layout;
   const geometry = unitFloor(thickness);
   const outer = floorRadii[0];
@@ -210,12 +220,42 @@ function buildLevels(layout: DiskLayout, design: RotatingDesign, seed: number): 
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
     { lengthM: TAU * outer * metresPerUnit, widthM: thickness * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) },
+    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed), clouds },
   );
   const mesh = new THREE.InstancedMesh(geometry, material, floorRadii.length);
   const matrix = new THREE.Matrix4();
   floorRadii.forEach((radius, level) => mesh.setMatrixAt(level, matrix.makeScale(radius, 1, radius)));
   return mesh;
+}
+
+/** A level's headroom, in R: from its floor to its reflector where that's highest, at the glass. */
+function glassHeadroom(layout: DiskLayout): number {
+  return layout.spacing * (1 - LEVEL_CAP);
+}
+
+/**
+ * The cloud deck over each level from `cloudy[0]` to `cloudy[1]`: a band `height` in from its floor,
+ * from the glass back across the level as far as the reflector, leaning in over it, still leaves
+ * `minCeiling` of headroom. Its `landUV` is the floor's beneath — that ring's (along, across) and
+ * level, as the instanced floor's `landInstance` gives them — so each cloud sits over its own shadow.
+ */
+function buildCloudSheets(layout: DiskLayout, cloudy: [number, number], height: number, minCeiling: number): THREE.BufferGeometry {
+  const { thickness, floorRadii } = layout;
+  const lean = thickness * Math.tan(REFLECTOR_TILT);
+  // How far back from the glass (0…1 of the depth) the headroom stays over the minimum.
+  const depth = Math.min(1, Math.max(0, (glassHeadroom(layout) - minCeiling) / lean));
+  const sheets: THREE.BufferGeometry[] = [];
+  for (let level = cloudy[0]; level <= cloudy[1]; level++) {
+    const radius = floorRadii[level] - height;
+    sheets.push(
+      gridSurface(144, 2, (u, v) => {
+        const angle = u * TAU;
+        const y = (0.5 - v * depth) * thickness;
+        return { position: diskPoint(radius, angle, y), normal: outward(angle).negate(), land: new THREE.Vector3(u, 0.5 + y / thickness, level) };
+      }),
+    );
+  }
+  return mergeGeometries(sheets);
 }
 
 /**

@@ -102,7 +102,7 @@ describe('the sun mirror', () => {
   /** A cylinder big enough to stack `levelCount` levels 100 m apart. */
   const stacked = (levelCount: number, lengthM = 13_000) => design({ spinRadiusM: 10_000, lengthM, ceilingHeightM: 100, levelCount });
   const mirrors = (model: HabitatModel) => model.object.children[0].children[0].children[1].children.filter((child) => child instanceof THREE.Group);
-  const glazed = (model: HabitatModel) => meshes(model.object).some((mesh) => (mesh.material as THREE.MeshStandardMaterial).transparent);
+  const glazed = (model: HabitatModel) => meshes(model.object).some((mesh) => mesh.name !== 'clouds' && (mesh.material as THREE.MeshStandardMaterial).transparent);
 
   it('lights a stack of up to ten levels, and is left off a deeper one', () => {
     for (const build of [buildKalpanaCylinder, buildHempsellCylinder]) {
@@ -254,6 +254,28 @@ describe('the radiator ring', () => {
     model.update(600);
     model.object.updateMatrixWorld(true);
     expect(mesh.matrixWorld.equals(before)).toBe(true);
+    model.dispose();
+  });
+});
+
+describe('clouds', () => {
+  const clouds = (model: HabitatModel) => meshes(model.object).find((mesh) => mesh.name === 'clouds');
+
+  it('fill a single tall level, and stay off a small one', () => {
+    const big = buildKalpanaCylinder(design({ spinRadiusM: 4_000, lengthM: 5_200 }), 1);
+    const small = buildKalpanaCylinder(design({ spinRadiusM: 1_500, lengthM: 2_000 }), 1);
+    expect(clouds(big)).toBeDefined();
+    expect(clouds(small)).toBeUndefined();
+    big.dispose();
+    small.dispose();
+  });
+
+  it('form only over the levels with the headroom — in a stack of low decks, just the innermost, open to the axis', () => {
+    const model = buildKalpanaCylinder(design({ spinRadiusM: 10_000, lengthM: 13_000, ceilingHeightM: 100, levelCount: 5 }), 1);
+    const deck = clouds(model)!;
+    // One sheet: the strip index it carries is the innermost level's.
+    const strips = new Set(Array.from((deck.geometry.getAttribute('landUV').array as Float32Array).filter((_, index) => index % 3 === 2)));
+    expect([...strips]).toEqual([4]);
     model.dispose();
   });
 });

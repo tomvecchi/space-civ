@@ -324,12 +324,6 @@ body {
   flex-shrink: 0;
 }
 
-/* Hollow: the row it marks has no colour of its own — see the comment on the synthetic row in
-   FilterPanel. */
-.map-canvas__legend-swatch--outline {
-  border: 1px solid #8890a0;
-}
-
 /* Rules the synthetic row off from the dynamical categories it sits under. */
 .map-canvas__filters-category-extra {
   margin-top: 6px;
@@ -1019,6 +1013,39 @@ body {
   color: #f0f2f6;
 }
 
+.statistics__subheading {
+  margin: 14px 0 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #b4bac6;
+}
+
+.statistics__sources {
+  margin: 0;
+  padding-left: 18px;
+  max-width: 78ch;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #8890a0;
+}
+
+.statistics__sources li {
+  margin-bottom: 4px;
+}
+
+.statistics__source-label {
+  color: #d6d9e0;
+}
+
+.statistics__sources a {
+  color: #8fb4ff;
+  text-decoration: none;
+}
+
+.statistics__sources a:hover {
+  text-decoration: underline;
+}
+
 .statistics__footnote {
   margin: 14px 0 0;
   font-size: 0.8rem;
@@ -1062,18 +1089,26 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
-   Habitats page — a card per type (see HabitatsPage.tsx). Stacks over the
-   still-mounted map exactly as the statistics page does. The open card spans
-   the whole row, and `dense` lets the cards after it backfill the row it left.
+   Habitats page (see HabitatsPage.tsx). Stacks over the still-mounted map
+   exactly as the statistics page does: the type list down the left, the open
+   type beside it, each scrolling on its own so the list never moves away.
    --------------------------------------------------------------------------- */
 
 .habitats {
   position: absolute;
   inset: 0;
-  overflow-y: auto;
-  padding: 28px 32px 48px;
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  overflow: hidden;
   background: #05060a;
   color: #d6d9e0;
+}
+
+.habitats__nav h1 {
+  margin: 0 0 0 8px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #f0f2f6;
 }
 
 .habitats--message {
@@ -1083,57 +1118,58 @@ body {
   color: #6b7280;
 }
 
-.habitats__header h1 {
-  margin: 0 0 6px;
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: #f0f2f6;
-}
-
-.habitats__header p {
-  margin: 0 0 24px;
+.habitats__sources {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid #1c2030;
   max-width: 78ch;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   color: #8890a0;
 }
 
-.habitats__group {
-  margin-bottom: 28px;
-}
-
-.habitats__group h2 {
+.habitats__sources h2 {
   margin: 0 0 10px;
   font-size: 0.8rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #8890a0;
 }
 
-.habitats__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  grid-auto-flow: row dense;
-  gap: 12px;
+.habitats__sources h3 {
+  margin: 14px 0 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #b4bac6;
+}
+
+.habitats__sources ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.habitats__sources li {
+  margin-bottom: 4px;
+  line-height: 1.45;
+}
+
+.habitats__source-types {
+  color: #d6d9e0;
+}
+
+.habitats__sources a {
+  color: #8fb4ff;
+  text-decoration: none;
+}
+
+.habitats__sources a:hover {
+  text-decoration: underline;
 }
 
 .habitat-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px 16px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(124, 139, 240, 0.45);
   border-radius: 6px;
   background: #0a0c12;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-button.habitat-card:hover {
-  border-color: rgba(124, 139, 240, 0.45);
-  background: #0e1119;
+  overflow: hidden;
 }
 
 .habitat-card__title {
@@ -1147,37 +1183,114 @@ button.habitat-card:hover {
   color: #8890a0;
 }
 
-.habitat-card--expanded {
-  grid-column: 1 / -1;
-  padding: 0;
-  border-color: rgba(124, 139, 240, 0.45);
-  cursor: auto;
-  overflow: hidden;
-}
-
 .habitat-card__header {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: baseline;
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
   padding: 14px 16px;
-  border: none;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(124, 139, 240, 0.1);
-  color: inherit;
+}
+
+.habitat-card__header > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.habitat-card__steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.habitat-card__steps button {
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  background: #0a0c12;
+  color: #d6d9e0;
   font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.habitat-card__steps button:hover:not(:disabled) {
+  border-color: rgba(124, 139, 240, 0.6);
+  color: #f0f2f6;
+}
+
+.habitat-card__steps button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.habitat-card__position {
+  font-size: 0.75rem;
+  color: #8890a0;
+  font-variant-numeric: tabular-nums;
+}
+
+.habitats__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 20px 12px 32px 20px;
+  overflow-y: auto;
+  border-right: 1px solid #1c2030;
+}
+
+.habitats__nav h2 {
+  margin: 12px 0 4px 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+}
+
+.habitats__nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.habitats__nav-item {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: #b4bac6;
+  font: inherit;
+  font-size: 0.85rem;
   text-align: left;
   cursor: pointer;
 }
 
-.habitat-card__close {
-  font-size: 1.2rem;
-  line-height: 1;
-  color: #8890a0;
+.habitats__nav-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #f0f2f6;
 }
 
-.habitat-card__header:hover .habitat-card__close {
+.habitats__nav-item--megastructure {
+  box-shadow: inset 2px 0 0 #e0b25c;
+}
+
+.habitats__nav-item[aria-current] {
+  background: rgba(124, 139, 240, 0.18);
   color: #f0f2f6;
+  font-weight: 600;
+}
+
+.habitats__detail {
+  min-height: 0;
+  padding: 24px 32px 48px;
+  overflow-y: auto;
 }
 
 .habitat-card__body {
@@ -1256,12 +1369,47 @@ button.habitat-card:hover {
 }
 
 @media (max-width: 800px) {
-  .habitats {
-    padding: 20px 16px 40px;
-  }
-
   .habitat-card__body {
     grid-template-columns: 1fr;
+  }
+
+  /* No room for the list beside the type: it becomes one row of chips across the top. */
+  .habitats {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .habitats__nav {
+    padding: 14px 16px 10px;
+    overflow: visible;
+    border-right: none;
+    border-bottom: 1px solid #1c2030;
+  }
+
+  .habitats__nav-groups {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .habitats__nav-groups section,
+  .habitats__nav ul {
+    display: contents;
+  }
+
+  .habitats__nav h2 {
+    display: none;
+  }
+
+  .habitats__nav-item {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .habitats__detail {
+    padding: 14px 16px 40px;
+    overflow: visible;
   }
 
   .habitat-card__viewport {
@@ -1274,15 +1422,11 @@ button.habitat-card:hover {
   }
 }
 
-/* Megastructures (SYNTHETIC_ONLY_TYPES) sit in their family's grid but are marked as their own class:
+/* Megastructures (SYNTHETIC_ONLY_TYPES) sit in their family's list but are marked as their own class:
    an amber edge and badge, distinct from the blue the open card and the nav use for selection. */
 .habitat-card--megastructure {
   border-color: rgba(224, 178, 92, 0.35);
   box-shadow: inset 3px 0 0 #e0b25c;
-}
-
-button.habitat-card--megastructure:hover {
-  border-color: rgba(224, 178, 92, 0.7);
 }
 
 .habitat-card__heading {
@@ -1307,6 +1451,3 @@ button.habitat-card--megastructure:hover {
   vertical-align: 1px;
 }
 
-.habitats__header p:not(:last-child) {
-  margin-bottom: 8px;
-}

@@ -19,8 +19,13 @@
     "data:habitats": "tsx data-pipeline/build-habitat-types.ts",
     "data:synthetic": "tsx data-pipeline/build-synthetic-bodies.ts",
     "data:showcase": "tsx data-pipeline/build-habitat-showcase.ts",
+    "data:moon-shapes": "tsx data-pipeline/build-moon-shapes.ts",
+    "data:moon-shapes:fetch": "SHAPES_ALLOW_FETCH=1 tsx data-pipeline/build-moon-shapes.ts",
     "data:statistics": "tsx data-pipeline/build-statistics.ts",
     "report:habitats": "tsx data-pipeline/report-habitat-census.ts",
+    "data:package": "tsx data-pipeline/catalogue-release.ts package",
+    "data:pull": "tsx data-pipeline/catalogue-release.ts pull",
+    "data:derived": "npm run data:habitats && npm run data:showcase && npm run data:statistics",
     "data:build": "npm run data:planets && npm run data:minor-planets && npm run data:moons && npm run data:minor-moons && npm run data:synthetic"
   },
   "dependencies": {

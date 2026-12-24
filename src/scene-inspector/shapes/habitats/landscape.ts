@@ -8,8 +8,8 @@ import { hash } from './noise';
  * landscape — the torus's ring-shaped deck, an O'Neill's land strips, a Bernal's equatorial band —
  * which differ only in the strip's shape (see LandStrip).
  *
- * **Everything is a fixed size on the ground**, whatever the habitat's: a cell (a lot, a street, a
- * field strip, a stand of trees) is LAND_CELL_M; towns, woods and lakes come from noise on fixed
+ * **Everything is a fixed size on the ground**, whatever the habitat's: a town's blocks (TOWN_BLOCK_M),
+ * its fields (FIELD_M), its trees (CROWN_M); towns, woods and lakes come from noise on fixed
  * lattices (TOWN_SPACING_M and the rest). So a small habitat holds a village or two, and a large one
  * hundreds of towns of the same size — the street grid and the town count are what tell you how big
  * the place is. Only the river's meander is proportioned to the strip: it's one river, running its
@@ -18,17 +18,20 @@ import { hash } from './noise';
  * **Painted per pixel.** At a fixed 10 m a 45 km torus has ~25 million cells and a megastructure
  * billions — far past what geometry or a texture could hold. So nothing here is baked: the land mesh
  * carries only a (along, across) coordinate, as the `landUV` attribute, and landMaterial's shader
- * works out the cell and its colour for each pixel. The mesh needs only enough triangles to follow
- * the floor's curvature.
+ * works out what the land is and its colour for each pixel. The mesh needs only enough triangles to
+ * follow the floor's curvature.
  *
- * **Level of detail, mipmap-style.** Where 10 m cells are smaller than a pixel, the shader paints a
- * coarser grid instead — 20 m, 40 m, 80 m… whichever is about a pixel — each coarse cell taking the
- * land at its centre. A distant habitat therefore still reads as a pixelated patchwork of fields, woods
- * and towns rather than a flat average, and zooming in refines it level by level, cross-fading briefly
- * between adjacent levels so nothing pops.
+ * **Sharp at any range, and never shimmering.** Everything is worked out at the pixel itself, and every
+ * edge — a town's, a lake's shore, a river's bank, a road, a field's strips — as a distance on the
+ * ground, so it's drawn as a smooth curve antialiased over the pixel, however close the camera comes.
+ * Texture finer than a pixel fades to its average instead of aliasing: a town's lots to its average
+ * grey, its streets to the share of the ground they cover, tree crowns to the wood's tone. Lines worth
+ * seeing from afar (roads, beaches, rivers, field strips) are kept about a pixel wide as they thin, and
+ * fainter for it, and the woods, fields and towns carry a grain of noise at whatever scale is still a
+ * few pixels across — so a distant habitat still reads as a patchwork, not a flat average.
  */
 
-/** Ground size of one land cell — one lot, one street width, one field strip. */
+/** The unit the strip is measured in, m: its size in these is what the shader is given (see LandscapeParameters.alongCells). */
 export const LAND_CELL_M = 10;
 
 /** A habitat's land, as the model lays it out: one rectangle of ground, its `landUV` running 0…1 along and across it. */
@@ -235,12 +238,11 @@ const CITY_WOODLAND_BELT_M = 120;
 /** A 'gardenCities' town's woodland belt, out from its ring road — as a fraction of its radius. */
 const GARDEN_BELT = 0.45;
 /**
- * A country road's half-width, m. Drawn a cell wide at full detail, and kept — a coarse cell wide — for
- * the first two coarser levels, past where the town streets have dropped out, so the network linking
- * the towns still reads from a little further off.
+ * A country road's half-width, m. Kept about a pixel wide as it thins from afar, at up to 2.5 times its
+ * true weight, so the network linking the towns still reads after the town streets have faded out.
  */
 const ROAD_HALF_WIDTH_M = 6;
-/** How wide a lake's beach is, m, or a broad river's — drawn, like the roads, a coarse cell wide out to ROAD_MAX_LEVEL. */
+/** How wide a lake's beach is, m, or a broad river's — drawn at least a pixel wide from afar, like the roads, fading as it thins. */
 export const BEACH_M = 25;
 /** A river with a beach is at least this wide, m (half-width) — a riverside city's, or a sphere's equatorial river, not a natural stream. */
 const BEACH_RIVER_HALF_WIDTH_M = 60;
@@ -248,8 +250,6 @@ const BEACH_RIVER_HALF_WIDTH_M = 60;
 const SHORE_STEP_M = 20;
 /** How much deeper a water biome makes an equatorial river, where the land can't hold a sea of its own. */
 const SEA_RIVER_DEPTH_SCALE = 12;
-/** The coarsest level of detail a country road is drawn at — 40 m cells. */
-const ROAD_MAX_LEVEL = 2;
 /** Spacing of the planned layouts' straight country roads, m, between parallel roads. */
 const ROAD_SPACING_M = 1_600;
 
@@ -263,9 +263,17 @@ export const BEACH_WIDTH_M = 200;
 /** Lattice spacing of the continental city field, m — a city every hundred kilometres or so, tens of kilometres across. */
 export const CITY_SPACING_M = 40_000;
 
-/** A field in the countryside, cells along and across — 200 × 120 m — and the width of the strips it's sown in, cells. */
-const FIELD_CELLS = [20, 12] as const;
-const STRIPE_CELLS = 3;
+/** A field in the countryside, m along and across, and the width of the strips it's sown in. */
+const FIELD_M = [200, 120] as const;
+const STRIPE_M = 30;
+/** A town's street grid: blocks this far apart, along and across, with a street STREET_HALF_M either side of each block edge. */
+const TOWN_BLOCK_M = [60, 50] as const;
+const STREET_HALF_M = 5;
+/** Half the width of a hedgerow round a farm parcel, m. */
+const HEDGE_HALF_M = 4;
+/** Woodland texture, m: single tree crowns, and the largest groves its tones vary over. */
+const CROWN_M = 8;
+const GROVE_M = 320;
 
 /** Lattice spacing of the noise each regional feature comes from, m. A value-noise blob comes out at roughly half its lattice, so a town is a few hundred metres to a kilometre across. */
 export const TOWN_SPACING_M = 1_000;
@@ -627,6 +635,8 @@ uniform float uCloudPeriodic;
 uniform float uCloudTime;
 uniform float uCloudCover;
 uniform uint uCloudSeed;
+/** The strips that have a cloud deck over them — by index, first to last inclusive, repeating every z (a dumbbell's spheres' floors) — the others' land takes no shadows. */
+uniform vec3 uCloudStrips;
 
 /**
  * Cloud density, 0 (clear sky) to 1, at (along 0…1, across 0…1) on land strip 'strip': domain-warped
@@ -680,6 +690,8 @@ uniform vec2 uContinentLattice;
 uniform vec2 uCityLattice;
 uniform vec3 uBiomes[${BIOMES.length}];
 uniform vec3 uFarmAverage;
+uniform vec3 uFieldAverage;
+uniform vec3 uBlockAverage;
 uniform vec3 uForestAverage;
 uniform float uCloudShadow;
 uniform vec3 uGroundTint;
@@ -693,82 +705,202 @@ float landFeature(vec2 p, float along, float across, uint seed) {
   return landNoise(p.x * along, p.y * across, period, seed);
 }
 
-/** A town at a level of detail: at full detail its street grid, blocks and parks; coarser, a mosaic of lot greys with the street tone mixed in — sampling the street grid itself at a stride would alias into stripes. */
-vec3 townLevel(uint level, uint i, uint j, uint seed) {
-  if (level == 0u) {
-    if (i % 6u == 0u || j % 5u == 0u) return uStreet;
-    if (landHash(i / 6u, j / 5u, seed, 9u) < 0.12) return uPark;
-    return uBlockGreys[int(landHash(i, j, seed, 4u) * ${BLOCK_GREYS.length}.0)];
-  }
-  float pick = landHash(i >> level, j >> level, seed + level, 4u);
-  if (pick < 0.08) return uPark;
-  vec3 lot = uBlockGreys[int(fract(pick * 13.0) * ${BLOCK_GREYS.length}.0)];
-  return mix(lot, uStreet, 0.33);
-}
+// ---- Drawing at any distance ------------------------------------------------------------------------
 
-/** Woods: stands of trees two cells across. */
-vec3 woodLevel(uint i, uint j, uint seed) {
-  return uForestGreens[int(landHash(i >> 1u, j >> 1u, seed, 3u) * ${WOOD_TONES}.0)];
+/** How much of a pixel 'mpp' metres across lies inside an edge 'dM' metres away (positive: inside) — a hard edge, antialiased. */
+float inside(float dM, float mpp) {
+  return clamp(0.5 + dM / mpp, 0.0, 1.0);
 }
 
 /**
- * A field, keyed by its (column, row): sown in strips of two tones, STRIPE_CELLS wide, along it or
- * across it — or one tone, when both picks agree.
- *
- * At a coarser level the strips widen to stay at least one of its cells across, as the woods' stands
- * do, so a field still reads as striped from afar. Drawn true to width instead, they'd be sampled at a
- * stride wider than themselves — and a regular pattern sampled that way doesn't coarsen, it aliases
- * into moiré bands.
+ * How much of a pixel a band covers — a road, a hedgerow, a beach — 'dM' from its centre line and 'halfM'
+ * either side of it. Drawn at least a pixel wide, so it never breaks up into dashes, and fainter as it
+ * thins below one, so it doesn't fatten from afar either: up to 'boost' times its true weight, for the
+ * lines worth keeping legible at a distance.
  */
-vec3 stripedField(uint column, uint row, uint i, uint j, uint seed, uint level) {
-  vec3 first = uFieldGreens[int(landHash(column, row, seed, 59u) * ${FIELD_TONES}.0)];
-  vec3 second = uFieldGreens[int(landHash(column, row, seed, 61u) * ${FIELD_TONES}.0)];
-  uint width = max(1u, ${STRIPE_CELLS}u >> level);
-  uint stripe = ((landHash(column, row, seed, 67u) < 0.5 ? i : j) >> level) / width;
-  return (stripe & 1u) == 0u ? first : second;
+float band(float dM, float halfM, float mpp, float boost) {
+  if (halfM <= 0.0) return 0.0;
+  float drawnM = max(halfM, 0.5 * mpp);
+  return inside(drawnM - abs(dM), mpp) * min(1.0, boost * halfM / drawnM);
 }
 
-/** Countryside: woods where their noise rises — more readily by 'woodBias', from the layout — fields elsewhere. */
-vec3 countryLevel(uint level, vec2 p, uint i, uint j, uint seed, vec3 featuresAlong, float woodBias) {
-  if (landFeature(p, featuresAlong.y, uFeaturesAcross.y, seed + 23u) > 0.6 - woodBias - uBiomeWoodBias) return woodLevel(i, j, seed);
-  // Fields: FIELD_CELLS blocks, offset row to row so their boundaries don't line up into a grid.
-  uint fieldRow = j / ${FIELD_CELLS[1]}u;
-  uint fieldColumn = (i + uint(landHash(fieldRow, seed, 6u) * ${FIELD_CELLS[0]}.0)) / ${FIELD_CELLS[0]}u;
-  return stripedField(fieldColumn, fieldRow, i, j, seed, level);
+/**
+ * A band repeating every 'pitchM' — a street grid's streets — 'edgeM' from the nearest. Past a pixel or
+ * so per pitch, several fall in each pixel, so it settles to the share of the ground they cover.
+ */
+float gridLine(float edgeM, float halfM, float pitchM, float mpp) {
+  return mix(band(edgeM, halfM, mpp, 1.0), 2.0 * halfM / pitchM, smoothstep(0.25, 0.75, mpp / pitchM));
+}
+
+/** Value noise on a lattice 'spacingM' apart on the ground — a whole number of cells round a ring, so it wraps. */
+float groundNoise(vec2 p, vec2 stripM, float spacingM, uint seed) {
+  float along = stripM.x / spacingM;
+  float period = 1.0e7;
+  if (uPeriodic > 0.5) {
+    along = max(1.0, floor(along + 0.5));
+    period = along;
+  }
+  return landNoise(p.x * along, p.y * stripM.y / spacingM, period, seed);
+}
+
+/**
+ * Texture at every distance: fractal noise from 'largestM' down to 'finestM', each finer octave fading
+ * in only once its lattice is a few pixels across. Up close it shows its finest detail; from afar only
+ * its coarse octaves, never shimmering; past even those, nothing — the mean. Centred on 0, within ±0.6.
+ */
+float grain(vec2 p, vec2 stripM, float largestM, float finestM, float mpp, uint seed) {
+  float sum = 0.0;
+  float weight = 0.5;
+  float spacingM = largestM;
+  for (int octave = 0; octave < 8; octave++) {
+    if (spacingM < finestM) break;
+    float shown = smoothstep(2.0, 4.0, spacingM / mpp);
+    if (shown <= 0.0) break;
+    sum += weight * shown * (groundNoise(p, stripM, spacingM, seed + uint(octave) * 31u) - 0.5);
+    weight *= 0.6;
+    spacingM *= 0.5;
+  }
+  return sum;
+}
+
+/**
+ * How far past 'bar' feature noise 'n' at 'p' is, m — negative short of it: its height over the bar, over
+ * its slope. Worked out only within 'reachM' of the edge, which is all anything drawn needs; beyond, just
+ * "far", either way.
+ */
+float noiseEdgeM(vec2 p, float along, float across, uint seed, float n, float bar, vec2 stripM, float reachM) {
+  // Value noise climbs at most about 2.2 a lattice cell, so past that much over the reach, the edge is out of it.
+  float steepest = 2.2 * max(along / stripM.x, across / stripM.y);
+  if (abs(n - bar) > steepest * reachM) return n > bar ? 1.0e9 : -1.0e9;
+  vec2 stepP = ${SHORE_STEP_M.toFixed(1)} / stripM;
+  float east = landFeature(p + vec2(stepP.x, 0.0), along, across, seed) - n;
+  float north = landFeature(p + vec2(0.0, stepP.y), along, across, seed) - n;
+  float slope = length(vec2(east, north)) / ${SHORE_STEP_M.toFixed(1)};
+  return (n - bar) / max(slope, 1.0e-7);
+}
+
+// ---- What the land is made of -------------------------------------------------------------------------
+
+/** A woodland tone, 0…1 along the biome's palette — blended between neighbouring tones rather than stepped. */
+vec3 forestTone(float t) {
+  float x = clamp(t, 0.0, 1.0) * ${WOOD_TONES - 1}.0;
+  int k = min(int(x), ${WOOD_TONES - 2});
+  return mix(uForestGreens[k], uForestGreens[k + 1], x - float(k));
+}
+
+/** Woodland: groves and stands in the biome's woodland tones, and up close, single crowns, lit on top and shaded between. */
+vec3 woodColour(vec2 p, vec2 stripM, float mpp, uint seed) {
+  float stands = grain(p, stripM, ${GROVE_M.toFixed(1)}, ${(2 * CROWN_M).toFixed(1)}, mpp, seed + 3u);
+  float crowns = (groundNoise(p, stripM, ${CROWN_M.toFixed(1)}, seed + 7u) - 0.5) * smoothstep(2.0, 4.0, ${CROWN_M.toFixed(1)} / mpp);
+  return forestTone(0.5 + 1.2 * stands) * (1.0 + 0.5 * crowns);
+}
+
+/** A square wave — 0 and 1 in alternate strips 'widthM' wide — antialiased over a pixel. */
+float stripes(float xM, float widthM, float mpp) {
+  float triangle = abs(fract(0.5 * xM / widthM) * 2.0 - 1.0);
+  return clamp((triangle - 0.5) * widthM / mpp + 0.5, 0.0, 1.0);
+}
+
+/**
+ * A field, keyed by its (column, row): sown in strips of two tones STRIPE_M wide, along it or across it
+ * — or one tone, when both picks agree.
+ *
+ * From afar the strips widen by powers of two, cross-faded, to stay a pixel or two across — so a field
+ * still reads as striped at a distance, as woods still read as woods. Drawn true to width they'd only
+ * average away. And once a whole field ('sizeM' across) is down to a pixel or two, the fields settle to
+ * their average, with a grain of their tones, rather than shimmering field by field.
+ */
+vec3 stripedField(uint column, uint row, vec2 p, vec2 m, vec2 stripM, float sizeM, float mpp, uint seed) {
+  vec3 first = uFieldGreens[int(landHash(column, row, seed, 59u) * ${FIELD_TONES}.0)];
+  vec3 second = uFieldGreens[int(landHash(column, row, seed, 61u) * ${FIELD_TONES}.0)];
+  float xM = landHash(column, row, seed, 67u) < 0.5 ? m.x : m.y;
+  float level = max(0.0, log2(1.5 * mpp / ${STRIPE_M.toFixed(1)}));
+  float widthM = ${STRIPE_M.toFixed(1)} * exp2(floor(level));
+  float strip = mix(stripes(xM, widthM, mpp), stripes(xM, 2.0 * widthM, mpp), smoothstep(0.3, 0.7, fract(level)));
+  vec3 field = mix(first, second, strip);
+  float far = smoothstep(0.5, 2.0, mpp / sizeM);
+  if (far > 0.0) field = mix(field, uFieldAverage * (1.0 + 0.6 * grain(p, stripM, 8.0 * sizeM, sizeM, mpp, seed + 11u)), far);
+  return field;
+}
+
+/** The countryside's fields, FIELD_M each, offset row to row so their boundaries don't line up into a grid. */
+vec3 fieldColour(vec2 p, vec2 m, vec2 stripM, float mpp, uint seed) {
+  uint row = uint(int(floor(m.y / ${FIELD_M[1].toFixed(1)})));
+  float x = m.x / ${FIELD_M[0].toFixed(1)} + landHash(row, seed, 6u);
+  return stripedField(uint(int(floor(x))), row, p, m, stripM, ${FIELD_M[1].toFixed(1)}, mpp, seed);
+}
+
+/**
+ * A town: a street grid of TOWN_BLOCK_M blocks, each split into lots two by two in assorted greys, or
+ * left a park. As they come down to a few pixels the lots fade to their average, the parks too, and the
+ * streets to the share of the ground they cover — so from afar a town is its own average tone, with a
+ * grain of its districts, not a shimmer of lots.
+ */
+vec3 townColour(vec2 p, vec2 m, vec2 stripM, float mpp, uint seed) {
+  vec2 pitch = vec2(${TOWN_BLOCK_M[0].toFixed(1)}, ${TOWN_BLOCK_M[1].toFixed(1)});
+  vec2 q = m / pitch;
+  vec2 block = floor(q);
+  vec2 inBlockM = (q - block) * pitch;
+  uint bi = uint(int(block.x));
+  uint bj = uint(int(block.y));
+  uint li = bi * 2u + (inBlockM.x > 0.5 * pitch.x ? 1u : 0u);
+  uint lj = bj * 2u + (inBlockM.y > 0.5 * pitch.y ? 1u : 0u);
+  vec3 lot = uBlockGreys[int(landHash(li, lj, seed, 4u) * ${BLOCK_GREYS.length}.0)];
+  vec3 colour = mix(lot, uBlockAverage, smoothstep(0.1, 0.4, mpp / (0.5 * pitch.y)));
+  float parks = smoothstep(0.1, 0.4, mpp / pitch.y);
+  float park = landHash(bi, bj, seed, 9u) < 0.12 ? 1.0 : 0.0;
+  colour = mix(colour, uPark, mix(park, 0.12, parks));
+  vec2 edgeM = min(inBlockM, pitch - inBlockM);
+  float street = max(gridLine(edgeM.x, ${STREET_HALF_M.toFixed(1)}, pitch.x, mpp), gridLine(edgeM.y, ${STREET_HALF_M.toFixed(1)}, pitch.y, mpp));
+  colour = mix(colour, uStreet, street);
+  return colour * (1.0 + 0.35 * grain(p, stripM, 1600.0, 200.0, mpp, seed + 13u));
 }
 
 // The layouts — LAND_LAYOUTS' order.
 ${LAND_LAYOUTS.map((layout, index) => `#define LAYOUT_${layout.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()} ${index}`).join('\n')}
 
-// What landUse says a point is.
+// What the land outside town is.
 #define USE_COUNTRY 0
-#define USE_TOWN 1
-#define USE_STREET 2
-#define USE_PARK 3
-#define USE_HEDGE 4
-#define USE_WOOD 5
-#define USE_CROP 6
-#define USE_WATER 7
+#define USE_WOOD 1
+#define USE_CROP 2
+#define USE_WATER 3
+
+/**
+ * How the land at a point is laid out, under the habitat's layout — every edge as a distance on the
+ * ground, so the painter can draw it sharp at any range.
+ */
+struct Land {
+  /** What the country side is: USE_COUNTRY (woods and fields, by their noise), or a patchwork parcel's wood, crop or water. */
+  int country;
+  /** How far inside town, m — negative outside it. */
+  float townM;
+  /** A patchwork crop parcel's colour. */
+  vec3 crop;
+  /** How much more (or, negative, less) readily lakes and woods form here than in the unplanned scatter. */
+  float lakeBias;
+  float woodBias;
+  /** Distance to the nearest country road, m. */
+  float roadM;
+  /** To a planned street — round a city parcel, a garden city's ring road — and to a hedgerow round a farm parcel, m. */
+  float streetM;
+  float hedgeM;
+  /** How far inside a park in town (a riverbank's, a garden city's centre), and a pond, m — negative outside. */
+  float parkM;
+  float pondM;
+};
 
 /**
  * How far 'p' is from the shore of the nearest lake, m — negative inside one. A lake is where the lake
  * noise clears its bar — lowered by 'lakeBias', from the layout, and the biome's, and raised out of reach
- * on land that isn't level. Near a shore, the distance is the noise's height under the bar over its
- * slope, as the continental coast's is; further off, it's just "far".
+ * on land that isn't level. Worked out within 'reachM' of a shore; further off, it's just "far".
  */
-float lakeShoreM(vec2 p, float b, vec3 featuresAlong, uint seed, float lakeBias, vec2 stripM) {
+float lakeShoreM(vec2 p, float b, vec3 featuresAlong, uint seed, float lakeBias, vec2 stripM, float reachM) {
   if (uLakes < 0.5) return 1.0e9;
   // Lakes need level ground: past the level band the bar rises out of reach, starting a quarter of the way
   // in from its edge so shorelines curve away from the slope rather than stopping dead along it.
   float lakeBar = 0.86 + 0.2 * smoothstep(0.75 * uLakeBand, uLakeBand, abs(b)) - lakeBias - uBiomeLakeBias;
   float n = landFeature(p, featuresAlong.z, uFeaturesAcross.z, seed + 17u);
-  if (n > lakeBar) return -1.0;
-  if (n < lakeBar - 0.1) return 1.0e9;
-  vec2 stepP = ${SHORE_STEP_M.toFixed(1)} / stripM;
-  float east = landFeature(p + vec2(stepP.x, 0.0), featuresAlong.z, uFeaturesAcross.z, seed + 17u) - n;
-  float north = landFeature(p + vec2(0.0, stepP.y), featuresAlong.z, uFeaturesAcross.z, seed + 17u) - n;
-  float slope = length(vec2(east, north)) / ${SHORE_STEP_M.toFixed(1)};
-  return (lakeBar - n) / max(slope, 1.0e-7);
+  return -noiseEdgeM(p, featuresAlong.z, uFeaturesAcross.z, seed + 17u, n, lakeBar, stripM, reachM);
 }
 
 /** Whole periods of 'spacingM' in 'lengthM', and at least 'least' — whole so that a band or a lattice closes round a ring. */
@@ -825,29 +957,20 @@ float latticeRoadsM(vec2 p, vec2 stripM, vec3 featuresAlong, uint seed, float f)
 }
 
 /**
- * What the land at 'p' is used for, under the habitat's layout (see LandLayout): the town noise for
- * 'scattered'; for the planned layouts, a shape drawn to the strip in metres, sized so that town covers
- * uUrbanFraction of it. 'b' is across in −1…1, 'river' the river's centre line there. A patchwork parcel
- * sown with a crop returns its colour in 'crop'. For the countryside, 'lakeBias' and 'woodBias' say how
- * much more (or, negative, less) readily lakes and woods form there than in the unplanned scatter, and
- * 'roadM' how far it is to the nearest country road — the roads linking the towns, laid out to suit
- * the plan.
+ * How the land at 'p' (m on the ground: 'm') is laid out under the habitat's layout (see LandLayout):
+ * the town noise for 'scattered'; for the planned layouts, a shape drawn to the strip in metres, sized so
+ * that town covers uUrbanFraction of it. 'b' is across in −1…1, 'river' the river's centre line there.
+ * Edges come back as distances (see Land), worked out to within a pixel or so ('mpp') of them.
  */
-int landUse(uint level, uint i, uint j, vec2 p, float b, float river, uint seed, vec2 cells, vec3 featuresAlong,
-    out vec3 crop, out float lakeBias, out float woodBias, out float roadM) {
-  crop = vec3(0.0);
-  lakeBias = 0.0;
-  woodBias = 0.0;
-  roadM = 1.0e9;
+Land landUse(vec2 p, vec2 m, float b, float river, uint seed, vec2 stripM, vec3 featuresAlong, float mpp) {
+  Land land = Land(USE_COUNTRY, -1.0e9, vec3(0.0), 0.0, 0.0, 1.0e9, 1.0e9, 1.0e9, -1.0e9, -1.0e9);
   float f = uUrbanFraction;
   float town = landFeature(p, featuresAlong.x, uFeaturesAcross.x, seed + 5u);
-  vec2 stripM = cells * ${LAND_CELL_M.toFixed(1)};
-  vec2 m = p * stripM;
   if (uLandLayout == LAYOUT_SCATTERED || f >= 1.0) {
-    if (level <= ${ROAD_MAX_LEVEL}u) roadM = latticeRoadsM(p, stripM, featuresAlong, seed, f);
-    return town > 1.0 - f ? USE_TOWN : USE_COUNTRY;
+    land.roadM = latticeRoadsM(p, stripM, featuresAlong, seed, f);
+    land.townM = f >= 1.0 ? 1.0e9 : noiseEdgeM(p, featuresAlong.x, uFeaturesAcross.x, seed + 5u, town, 1.0 - f, stripM, mpp);
+    return land;
   }
-  bool fine = level == 0u;
   // −1…1, on the town lattice: a planned edge wanders a block or so either side of its line.
   float jitter = 2.0 * landFeature(p, featuresAlong.x, uFeaturesAcross.x, seed + 29u) - 1.0;
 
@@ -862,18 +985,17 @@ int landUse(uint level, uint i, uint j, vec2 p, float b, float river, uint seed,
     float phase = landHash(seed, 37u, 1u) < 0.5 ? 0.0 : 0.5;
     float wander = jitter * min(${PLANNED_EDGE_JITTER_M.toFixed(1)}, 0.2 * f * periodM);
     float t = fract(((banded ? m.y : m.x) + wander) / periodM + phase);
-    // How far out of the city, in metres, and as a fraction of the way to the middle of the countryside.
-    float outside = abs(t - 0.5) - 0.5 * f;
-    if (outside < 0.0) return USE_TOWN;
-    float outsideM = outside * periodM;
-    float middle = outside / max(0.5 - 0.5 * f, 1.0e-6);
+    // How far out of the city, in metres (negative in it), and as a fraction of the way to the middle of the countryside.
+    float outsideM = (abs(t - 0.5) - 0.5 * f) * periodM;
+    land.townM = -outsideM;
+    float middle = outsideM / max((0.5 - 0.5 * f) * periodM, 1.0e-6);
     // A woodland belt along the city's edge, fields beyond; lakes strung down the middle.
-    woodBias = mix(0.45, -0.08, smoothstep(0.6, 1.0, outsideM / ${CITY_WOODLAND_BELT_M.toFixed(1)}));
-    lakeBias = 0.1 * smoothstep(0.3, 1.0, middle) - 0.06;
+    land.woodBias = mix(0.45, -0.08, smoothstep(0.6, 1.0, outsideM / ${CITY_WOODLAND_BELT_M.toFixed(1)}));
+    land.lakeBias = 0.1 * smoothstep(0.3, 1.0, middle) - 0.06;
     // Roads straight across the countryside from city to city, every ROAD_SPACING_M, and one down its middle.
     float crossM = parallelRoadsM(banded ? m.x : m.y, ${ROAD_SPACING_M.toFixed(1)});
-    roadM = min(crossM, min(t, 1.0 - t) * periodM);
-    return USE_COUNTRY;
+    land.roadM = min(crossM, min(t, 1.0 - t) * periodM);
+    return land;
   }
 
   if (uLandLayout == LAYOUT_TWIN_CITIES) {
@@ -885,67 +1007,80 @@ int landUse(uint level, uint i, uint j, vec2 p, float b, float river, uint seed,
     float u = ring ? fract(2.0 * p.x + landHash(seed, 37u, 2u)) : p.x;
     float reach = 0.45 * f * (1.15 - 0.45 * b * b);
     float d = min(u, 1.0 - u) + jitter * min(${PLANNED_EDGE_JITTER_M.toFixed(1)} / spanM, 0.25 * reach);
-    if (d < reach) return USE_TOWN;
+    land.townM = (reach - d) * spanM;
     // Farmland round the cities, growing wilder toward the midpoint: woods closing in, then lakes.
     float wild = clamp((d - reach) / max(0.5 - reach, 1.0e-6), 0.0, 1.0);
-    woodBias = 0.38 * smoothstep(0.3, 1.0, wild) - 0.12;
-    lakeBias = 0.1 * smoothstep(0.45, 1.0, wild) - 0.05;
+    land.woodBias = 0.38 * smoothstep(0.3, 1.0, wild) - 0.12;
+    land.lakeBias = 0.1 * smoothstep(0.45, 1.0, wild) - 0.05;
     // Highways from pole to pole, winding a little — one down the land, or more on wider land.
     float bend = 0.04 * stripM.y * sin(2.0 * PI * (2.0 * u + landHash(seed, 37u, 3u)));
-    roadM = parallelRoadsM(m.y + bend, stripM.y / periods(stripM.y, ${ROAD_SPACING_M.toFixed(1)}, 1.0));
+    land.roadM = parallelRoadsM(m.y + bend, stripM.y / periods(stripM.y, ${ROAD_SPACING_M.toFixed(1)}, 1.0));
     // Past the edge, satellite towns, thinning out to open country.
     float fringe = (d - reach) / (0.6 * reach);
-    return fringe < 1.0 && town > 0.68 + 0.32 * fringe ? USE_TOWN : USE_COUNTRY;
+    if (fringe > 0.0 && fringe < 1.0) {
+      float satelliteM = noiseEdgeM(p, featuresAlong.x, uFeaturesAcross.x, seed + 5u, town, 0.68 + 0.32 * fringe, stripM, mpp);
+      land.townM = max(land.townM, satelliteM);
+    }
+    return land;
   }
 
   if (uLandLayout == LAYOUT_PATCHWORK) {
     // Parcels in courses across the land, each course offset like brickwork.
     float rows = periods(stripM.y, ${PARCEL_ACROSS_M.toFixed(1)}, 1.0);
     float rowM = stripM.y / rows;
-    float row = min(floor(m.y / rowM), rows - 1.0);
+    float row = clamp(floor(m.y / rowM), 0.0, rows - 1.0);
     float columns = periods(stripM.x, ${PARCEL_ALONG_M.toFixed(1)}, 1.0);
     float columnM = stripM.x / columns;
     float x = m.x / columnM + landHash(uint(row), seed, 43u);
     uint column = uint(mod(floor(x), columns));
     uint course = uint(row);
     // No natural lakes in surveyed land: its water is in parcels of its own.
-    lakeBias = -1.0;
+    land.lakeBias = -1.0;
     // Roads on every third course boundary out from the middle — not the walls — and straight across
     // every ROAD_SPACING_M and a half, cutting through the parcels.
     float middleRow = floor(0.5 * rows);
     float nearestRoad = middleRow + 3.0 * floor((m.y / rowM - middleRow) / 3.0 + 0.5);
     float alongM = nearestRoad > 0.0 && nearestRoad < rows ? abs(m.y - nearestRoad * rowM) : 1.0e9;
-    roadM = min(alongM, parallelRoadsM(m.x, ${(1.5 * ROAD_SPACING_M).toFixed(1)}));
-    // Each parcel's leading cells, along and across, are its boundary: a street round a city parcel, a hedgerow round a farm's.
-    bool boundary = fine && (fract(x) * columnM < ${LAND_CELL_M.toFixed(1)} || m.y - row * rowM < ${LAND_CELL_M.toFixed(1)});
-    if (landHash(column, course, seed, 47u) < f) return boundary ? USE_STREET : USE_TOWN;
+    land.roadM = min(alongM, parallelRoadsM(m.x, ${(1.5 * ROAD_SPACING_M).toFixed(1)}));
+    // The parcel's edges: a street round a city parcel, a hedgerow round a farm's.
+    float edgeM = min(min(fract(x), 1.0 - fract(x)) * columnM, min(m.y - row * rowM, (row + 1.0) * rowM - m.y));
+    if (landHash(column, course, seed, 47u) < f) {
+      land.townM = 1.0e9;
+      land.streetM = edgeM;
+      return land;
+    }
+    land.hedgeM = edgeM;
     // A reservoir — only on level ground, where lakes could form at all. Under a water biome, the other
     // way about: most of the parcels are sea, the farms polders among them, its roads running on dikes.
     float parcelB = ((row + 0.5) * rowM / stripM.y) * 2.0 - 1.0;
     bool levelGround = uLakes > 0.5 && abs(parcelB) < 0.75 * uLakeBand;
     float flood = landHash(column, course, seed, 73u);
-    if (levelGround && uBiomeSea > 0.5 && flood > 0.25) return USE_WATER;
-    if (boundary) return USE_HEDGE;
-    if (levelGround && flood < 0.07) return USE_WATER;
-    if (landHash(column, course, seed, 53u) < 0.22 + uBiomeWoodBias) return USE_WOOD;
-    // One crop to a parcel — a single field the size of it.
-    crop = stripedField(column, course, i, j, seed, level);
-    return USE_CROP;
+    if ((levelGround && uBiomeSea > 0.5 && flood > 0.25) || (levelGround && flood < 0.07)) {
+      land.country = USE_WATER;
+      land.hedgeM = 1.0e9;
+    } else if (landHash(column, course, seed, 53u) < 0.22 + uBiomeWoodBias) {
+      land.country = USE_WOOD;
+    } else {
+      // One crop to a parcel — a single field the size of it.
+      land.country = USE_CROP;
+      land.crop = stripedField(column, course, p, m, stripM, ${PARCEL_ACROSS_M.toFixed(1)}, mpp, seed);
+    }
+    return land;
   }
 
   if (uLandLayout == LAYOUT_RIVERSIDE) {
     // Out from the river's banks, in metres; the city reaches f of the half-strip out on each side.
     float halfWidthM = 0.5 * stripM.y;
     float fromBankM = (abs(b - river) - uRiverHalfWidth) * halfWidthM;
-    if (level <= 1u && fromBankM < ${RIVERBANK_PARK_M.toFixed(1)}) return USE_PARK;
+    land.parkM = ${RIVERBANK_PARK_M.toFixed(1)} - fromBankM;
     float reachM = f * halfWidthM + jitter * min(${PLANNED_EDGE_JITTER_M.toFixed(1)}, 0.3 * f * halfWidthM);
-    if (fromBankM < reachM) return USE_TOWN;
+    land.townM = reachM - fromBankM;
     // Farmland out from the city, wooded where it meets the walls.
-    woodBias = 0.4 * smoothstep(0.75, 0.95, abs(b)) - 0.05;
+    land.woodBias = 0.4 * smoothstep(0.75, 0.95, abs(b)) - 0.05;
     // A highway either side, parallel to the city a third of the way out to the walls, and lanes out to them.
     float highwayM = abs(fromBankM - (f + 0.35 * (1.0 - f)) * halfWidthM);
-    roadM = min(highwayM, parallelRoadsM(m.x, ${ROAD_SPACING_M.toFixed(1)}));
-    return USE_COUNTRY;
+    land.roadM = min(highwayM, parallelRoadsM(m.x, ${ROAD_SPACING_M.toFixed(1)}));
+    return land;
   }
 
   if (uLandLayout == LAYOUT_GARDEN_CITIES) {
@@ -986,72 +1121,81 @@ int landUse(uint level, uint i, uint j, vec2 p, float b, float river, uint seed,
         nearestRadiusM = townRadiusM;
       }
     }
-    if (nearest < 1.0) {
-      // A pond in a park at the centre, the ring road round the edge.
-      if (nearest < 0.14 && uLakes > 0.5) return USE_WATER;
-      if (nearest < 0.24) return USE_PARK;
-      return fine && nearestM > nearestRadiusM - ${LAND_CELL_M.toFixed(1)} ? USE_STREET : USE_TOWN;
-    }
-    roadM = parkwayM;
+    land.townM = nearestRadiusM - nearestM;
+    // A pond in a park at the centre, the ring road just inside the edge.
+    land.pondM = (0.14 - nearest) * nearestRadiusM;
+    land.parkM = (0.24 - nearest) * nearestRadiusM;
+    land.streetM = abs(nearestM - (nearestRadiusM - ${STREET_HALF_M.toFixed(1)}));
+    land.roadM = parkwayM;
     // The green belt: a hexagonal ring of woodland round each town, open fields beyond.
-    woodBias = mix(0.45, -0.1, smoothstep(0.8, 1.0, (nearest - 1.0) / ${GARDEN_BELT.toFixed(2)}));
-    return USE_COUNTRY;
+    land.woodBias = mix(0.45, -0.1, smoothstep(0.8, 1.0, (nearest - 1.0) / ${GARDEN_BELT.toFixed(2)}));
+    return land;
   }
-  return town > 1.0 - f ? USE_TOWN : USE_COUNTRY;
+  land.townM = noiseEdgeM(p, featuresAlong.x, uFeaturesAcross.x, seed + 5u, town, 1.0 - f, stripM, mpp);
+  return land;
+}
+
+/** The country side of the land: a patchwork parcel as it's sown, or woods where their noise rises — more readily by the layout's 'woodBias' — and fields elsewhere. */
+vec3 countryColour(Land land, vec2 p, vec2 m, vec2 stripM, vec3 featuresAlong, float mpp, uint seed) {
+  if (land.country == USE_WATER) return uWater;
+  if (land.country == USE_WOOD) return woodColour(p, stripM, mpp, seed);
+  if (land.country == USE_CROP) return land.crop;
+  float n = landFeature(p, featuresAlong.y, uFeaturesAcross.y, seed + 23u);
+  float wood = inside(noiseEdgeM(p, featuresAlong.y, uFeaturesAcross.y, seed + 23u, n, 0.6 - land.woodBias - uBiomeWoodBias, stripM, mpp), mpp);
+  vec3 colour = vec3(0.0);
+  if (wood < 1.0) colour = fieldColour(p, m, stripM, mpp, seed);
+  if (wood > 0.0) colour = mix(colour, woodColour(p, stripM, mpp, seed), wood);
+  return colour;
 }
 
 /**
- * The land at a level of detail: a grid of 2^level × 2^level base cells, the cell containing
- * base cell (i0, j0) painted as the land at its centre. Level 0 is the full-detail street grid; above
- * it, the lines a cell wide — streets, hedgerows — drop out, and towns become a mosaic (see townLevel).
+ * The land at one pixel, 'mpp' metres across — worked out at the pixel itself, so every edge (a town's,
+ * a lake's shore, a river's bank, a road) is a sharp, antialiased curve at any range, and every texture
+ * (lots, field strips, tree crowns) fades to its average as it comes down to a pixel rather than
+ * shimmering. Layered up: town and country, the parks and planned lines in them, beaches, water, and the
+ * country roads over it all.
  */
-vec3 landLevel(uint level, uint i0, uint j0, uint seed, vec2 cells, vec3 featuresAlong) {
-  uint size = 1u << level;
-  uint i = (i0 >> level) * size + (size >> 1u);
-  uint j = (j0 >> level) * size + (size >> 1u);
-  vec2 p = (vec2(float(i), float(j)) + 0.5) / cells;
+vec3 landPixel(vec2 p, uint seed, vec2 stripM, vec3 featuresAlong, float mpp) {
+  vec2 m = p * stripM;
   float b = p.y * 2.0 - 1.0;
-
   // Phases offset by the strip's own seed, as every other feature is: without it, every deck of a
   // stacked habitat — every level of a Diskworld, every floor of a dumbbell — ran its river down
   // exactly the same course, and seen end-on they lined up.
   float river = uRiverMeander * (
       0.42 * sin(uRiverCycles.x * p.x * 6.2831853 + uRiverPhases.x + 6.2831853 * landHash(seed, 31u, 1u))
     + 0.18 * sin(uRiverCycles.y * p.x * 6.2831853 + uRiverPhases.y + 6.2831853 * landHash(seed, 31u, 2u)));
-  vec3 crop;
-  float lakeBias;
-  float woodBias;
-  float roadM;
-  int usage = landUse(level, i, j, p, b, river, seed, cells, featuresAlong, crop, lakeBias, woodBias, roadM);
-  vec2 stripM = cells * ${LAND_CELL_M.toFixed(1)};
-  float cellM = ${LAND_CELL_M.toFixed(1)} * float(size);
-  // Lines drawn a cell wide out to ROAD_MAX_LEVEL — roads, beaches — at least their own width up close.
-  bool lines = level <= ${ROAD_MAX_LEVEL}u;
-  float lineM = 0.5 * cellM;
+  Land land = landUse(p, m, b, river, seed, stripM, featuresAlong, mpp);
+
+  float town = inside(land.townM, mpp);
+  vec3 colour = vec3(0.0);
+  if (town < 1.0) colour = countryColour(land, p, m, stripM, featuresAlong, mpp, seed);
+  if (town > 0.0) colour = mix(colour, townColour(p, m, stripM, mpp, seed), town);
+  colour = mix(colour, uPark, town * inside(land.parkM, mpp));
+  colour = mix(colour, uStreet, town * band(land.streetM, ${STREET_HALF_M.toFixed(1)}, mpp, 1.0));
+  colour = mix(colour, uForestGreens[0], (1.0 - town) * band(land.hedgeM, ${HEDGE_HALF_M.toFixed(1)}, mpp, 1.0));
+
   // Lakes in the countryside — and, in the unplanned scatter, wherever they are, towns grown up round
-  // them. But not a water biome's sea: its cities are kept dry.
-  bool lakeLand = usage == USE_COUNTRY || (uLandLayout == LAYOUT_SCATTERED && uBiomeSea < 0.5);
-  float shoreM = lakeLand ? lakeShoreM(p, b, featuresAlong, seed, lakeBias, stripM) : 1.0e9;
+  // them. But not a water biome's sea: its towns are kept dry.
+  float lakeLand = uLandLayout == LAYOUT_SCATTERED && uBiomeSea < 0.5 ? 1.0 : 1.0 - town;
+  float shoreM = lakeLand > 0.0 ? lakeShoreM(p, b, featuresAlong, seed, land.lakeBias, stripM, mpp + 2.0 * ${BEACH_M.toFixed(1)}) : 1.0e9;
+  float lake = lakeLand * inside(-shoreM, mpp);
+  // Beaches round the lakes, and along a broad river through the countryside.
+  float beach = lakeLand * band(shoreM - ${(0.5 * BEACH_M).toFixed(1)}, ${(0.5 * BEACH_M).toFixed(1)}, mpp, 2.0);
+  float riverHalfM = uRiverHalfWidth * 0.5 * stripM.y;
+  float fromRiverM = abs(b - river) * 0.5 * stripM.y - riverHalfM;
+  if (riverHalfM >= ${BEACH_RIVER_HALF_WIDTH_M.toFixed(1)} && land.country == USE_COUNTRY) {
+    beach = max(beach, (1.0 - town) * band(fromRiverM - ${(0.5 * BEACH_M).toFixed(1)}, ${(0.5 * BEACH_M).toFixed(1)}, mpp, 2.0));
+  }
+  colour = mix(colour, uSand, beach);
+  colour = mix(colour, uWater, max(lake, town * inside(uLakes > 0.5 ? land.pondM : -1.0e9, mpp)));
+  colour = mix(colour, uWater, band(abs(b - river) * 0.5 * stripM.y, riverHalfM, mpp, 2.0));
+
   // Country roads, over whatever countryside they cross — bridging rivers, on causeways over lakes and
   // reservoirs. Within a town, its own streets take over. Over a water biome's sea, only the planned
   // layouts' roads carry on, on causeways; the scatter's stop at the shore.
-  bool countryside = usage == USE_COUNTRY || usage == USE_WOOD || usage == USE_CROP || usage == USE_HEDGE || usage == USE_WATER;
-  bool roadAtSea = shoreM < 0.0 && uBiomeSea > 0.5 && uLandLayout == LAYOUT_SCATTERED;
-  if (countryside && lines && !roadAtSea && roadM < max(${ROAD_HALF_WIDTH_M.toFixed(1)}, lineM)) return uRoad;
-  float fromRiverM = (abs(b - river) - uRiverHalfWidth) * 0.5 * stripM.y;
-  if (fromRiverM < 0.0) return uWater;
-  if (usage == USE_WATER || shoreM < 0.0) return uWater;
-  // Beaches round the lakes, and along a broad river through the countryside.
-  float beachM = max(${BEACH_M.toFixed(1)}, lineM);
-  bool broadRiver = uRiverHalfWidth * 0.5 * stripM.y >= ${BEACH_RIVER_HALF_WIDTH_M.toFixed(1)};
-  if (lines && (shoreM < beachM || (usage == USE_COUNTRY && broadRiver && fromRiverM < beachM))) return uSand;
-  if (usage == USE_TOWN) return townLevel(level, i, j, seed);
-  if (usage == USE_STREET) return uStreet;
-  if (usage == USE_PARK) return uPark;
-  if (usage == USE_HEDGE) return uForestGreens[0];
-  if (usage == USE_WOOD) return woodLevel(i, j, seed);
-  if (usage == USE_CROP) return crop;
-  return countryLevel(level, p, i, j, seed, featuresAlong, woodBias);
+  float road = (1.0 - town) * band(land.roadM, ${ROAD_HALF_WIDTH_M.toFixed(1)}, mpp, 2.5);
+  if (uLandLayout == LAYOUT_SCATTERED && uBiomeSea > 0.5) road *= 1.0 - lake;
+  return mix(colour, uRoad, road);
 }
 
 // ---- Continental style ----------------------------------------------------------------------------
@@ -1085,30 +1229,6 @@ float continentMoisture(vec2 p, uint seed) {
   return landFbm(p * uContinentLattice * 2.0 + vec2(13.7, 3.1), period, seed + 59u, 4);
 }
 
-/**
- * A continental city at a level of detail, like landLevel: at full detail its street grid; coarser, a
- * mosaic of lot greys with the street tone mixed in.
- */
-vec3 cityLevel(uint level, uint i0, uint j0, uint seed) {
-  uint size = 1u << level;
-  uint i = (i0 >> level) * size + (size >> 1u);
-  uint j = (j0 >> level) * size + (size >> 1u);
-  if (level == 0u) {
-    if (i % 6u == 0u || j % 5u == 0u) return uStreet;
-    if (landHash(i / 6u, j / 5u, seed, 9u) < 0.08) return uPark;
-    return uBlockGreys[int(landHash(i, j, seed, 4u) * ${BLOCK_GREYS.length}.0)];
-  }
-  float pick = landHash(i >> level, j >> level, seed + level, 4u);
-  return mix(uBlockGreys[int(pick * ${BLOCK_GREYS.length}.0)], uStreet, 0.33);
-}
-
-/** Stands of trees, two base cells across, at a level of detail. */
-vec3 forestLevel(uint level, uint i0, uint j0, uint seed) {
-  uint i = i0 >> max(level, 1u);
-  uint j = j0 >> max(level, 1u);
-  return uForestGreens[int(landHash(i, j, seed + level, 3u) * ${WOOD_TONES}.0)];
-}
-
 /** How far 'x' is past 'edge', 0 to 1 across one pixel's worth of change ('aa') — a hard boundary, antialiased. */
 float crossing(float x, float edge, float aa) {
   return smoothstep(edge - aa, edge + aa, x);
@@ -1121,11 +1241,11 @@ float crossing(float x, float edge, float aa) {
  * snowlines come out as smooth curves at any distance, not a stair-step of coarse cells. Variation
  * within a biome is a smooth noise texture, likewise per pixel.
  *
- * The cell-based detail — the pastoral farmland (landLevel), city street grids, stands of trees — comes
- * in only while its cells are fine enough to read: past a few hundred metres a pixel it fades to the
- * average of what it would draw, which is the colour that biome shows from afar.
+ * The fine detail — the pastoral farmland (landPixel), city street grids, woodland — comes in only
+ * while it's fine enough to read: past a few hundred metres a pixel it fades to the average of what it
+ * would draw, which is the colour that biome shows from afar.
  */
-vec3 continentLand(vec2 p, float e, float coastDistanceM, float metresPerPixel, float lod, uint level, float blend, uint i0, uint j0, uint seed, vec2 cells, vec3 featuresAlong) {
+vec3 continentLand(vec2 p, float e, float coastDistanceM, float metresPerPixel, uint seed, vec2 stripM, vec3 featuresAlong) {
   float m = continentMoisture(p, seed);
   float eAA = max(fwidth(e), 1.0e-4);
   float mAA = max(fwidth(m), 1.0e-4);
@@ -1133,25 +1253,17 @@ vec3 continentLand(vec2 p, float e, float coastDistanceM, float metresPerPixel, 
   float variation = landFbm(p * uContinentLattice * 40.0 + vec2(3.7, 1.9), texturePeriod, seed + 67u, 3);
   float cityNoise = landFeature(p, uCityLattice.x, uCityLattice.y, seed + 71u);
   float cityAA = max(fwidth(cityNoise), 1.0e-4);
-  // Cell detail is drawn while base cells are under ~2^3 per pixel, gone by ~2^5 (320 m cells).
-  float detail = 1.0 - smoothstep(3.0, 5.0, lod);
+  // The fine detail is drawn while it's under ~80 m a pixel, gone by ~320 m.
+  float detail = 1.0 - smoothstep(80.0, 320.0, metresPerPixel);
 
   // Moisture bands, dry to wet: desert, steppe, farmland, forest, rainforest.
   vec3 farm = uFarmAverage;
   vec3 forest = uForestAverage;
   vec3 city = mix(uBiomes[13], uBlockGreys[int(variation * ${BLOCK_GREYS.length}.0)], 0.5);
   if (detail > 0.0) {
-    vec3 pastoral = landLevel(level, i0, j0, seed, cells, featuresAlong);
-    vec3 stands = forestLevel(level, i0, j0, seed);
-    vec3 streets = cityLevel(level, i0, j0, seed);
-    if (blend > 0.0) {
-      pastoral = mix(pastoral, landLevel(level + 1u, i0, j0, seed, cells, featuresAlong), blend);
-      stands = mix(stands, forestLevel(level + 1u, i0, j0, seed), blend);
-      streets = mix(streets, cityLevel(level + 1u, i0, j0, seed), blend);
-    }
-    farm = mix(farm, pastoral, detail);
-    forest = mix(forest, stands, detail);
-    city = mix(city, streets, detail);
+    farm = mix(farm, landPixel(p, seed, stripM, featuresAlong, metresPerPixel), detail);
+    forest = mix(forest, woodColour(p, stripM, metresPerPixel, seed), detail);
+    city = mix(city, townColour(p, p * stripM, stripM, metresPerPixel, seed), detail);
   }
   vec3 colour = mix(uBiomes[3], uBiomes[4], smoothstep(0.42, 0.58, variation));
   colour = mix(colour, uBiomes[5] * (0.94 + 0.12 * variation), crossing(m, 0.38, mAA));
@@ -1201,6 +1313,8 @@ float continentShade(vec2 slope, float e) {
  */
 float cloudShade(vec3 land) {
   if (uCloudShadow < 0.5) return 1.0;
+  float strip = mod(floor(land.z + 0.5), uCloudStrips.z);
+  if (strip < uCloudStrips.x - 0.5 || strip > uCloudStrips.y + 0.5) return 1.0;
   return 1.0 - ${CLOUD_SHADOW.toFixed(2)} * cloudDensity(land.xy, land.z);
 }
 
@@ -1214,28 +1328,20 @@ vec3 habitatLand(vec3 land, float scale) {
   vec2 cells = vec2(max(1.0, floor(uLandCells.x * scale + 0.5)), uLandCells.y);
   vec3 featuresAlong = max(vec3(1.0), floor(uFeaturesAlong * scale + 0.5));
   if (uPeriodic < 0.5) featuresAlong = uFeaturesAlong * scale;
-  vec2 cellCoord = land.xy * cells;
-  // Base cells per pixel decides the level: the finest grid whose cells are still about a pixel
-  // wide. Between two levels, a short cross-fade rather than a pop.
-  vec2 footprint = fwidth(cellCoord);
-  float lod = clamp(log2(max(max(footprint.x, footprint.y) * 1.25, 1.0)), 0.0, 20.0);
-  uint level = uint(lod);
-  float blend = smoothstep(0.35, 0.65, fract(lod));
-
-  uint i0 = uint(mod(floor(cellCoord.x), cells.x));
-  uint j0 = uint(min(floor(cellCoord.y), ceil(cells.y) - 1.0));
+  vec2 stripM = cells * ${LAND_CELL_M.toFixed(1)};
+  // How much ground a pixel spans, m — the larger way, at a grazing angle, so nothing finer than that
+  // way's pixel is drawn to shimmer.
+  vec2 footprintM = fwidth(land.xy) * stripM;
+  float mpp = max(max(footprintM.x, footprintM.y), 0.01);
   if (uContinental > 0.5) {
     float e = continentElevation(land.xy, seed);
-    float metresPerPixel = max(footprint.x * uStripM.x / cells.x, footprint.y * uStripM.y / cells.y);
-    vec2 slope = continentSlope(land.xy, e, metresPerPixel, seed);
+    vec2 slope = continentSlope(land.xy, e, mpp, seed);
     // How far inland this is, m: its height above the sea over the slope down to it.
     float coastDistanceM = (e - SEA_LEVEL) / max(length(slope), 1.0e-12);
-    vec3 continent = continentLand(land.xy, e, coastDistanceM, metresPerPixel, lod, level, blend, i0, j0, seed, cells, featuresAlong);
+    vec3 continent = continentLand(land.xy, e, coastDistanceM, mpp, seed, stripM, featuresAlong);
     return continent * continentShade(slope, e) * cloudShade(land);
   }
-  vec3 colour = landLevel(level, i0, j0, seed, cells, featuresAlong);
-  if (blend > 0.0) colour = mix(colour, landLevel(level + 1u, i0, j0, seed, cells, featuresAlong), blend);
-  return colour * cloudShade(land);
+  return landPixel(land.xy, seed, stripM, featuresAlong, mpp) * cloudShade(land);
 }
 `;
 
@@ -1278,6 +1384,8 @@ export function landMaterial(strip: LandStrip, options: LandscapeOptions): THREE
     uCityLattice: { value: new THREE.Vector2(...(parameters.continental?.cityLattice ?? [1, 1])) },
     uBiomes: { value: BIOMES },
     uFarmAverage: { value: farmAverage(biome) },
+    uFieldAverage: { value: average(biome.fields) },
+    uBlockAverage: { value: average(BLOCK_GREYS) },
     uForestAverage: { value: average(biome.woods) },
     // Shared with the cloud material by reference, so the two drift in step.
     ...(options.clouds?.uniforms ?? noClouds()),
@@ -1353,6 +1461,38 @@ const CLOUD_DRIFT_PER_S = 1 / 2400;
 const CLOUD_OPACITY = 0.85;
 
 /**
+ * The least headroom a spun habitat's interior needs for weather of its own, m: clouds form at
+ * INTERIOR_CLOUD_HEIGHT_M, and they need about as much again above them to be clouds rather than fog
+ * against the ceiling. O'Neill's Island Three studies (a 3.2 km radius) expected clouds; a few hundred
+ * metres of deck, or a Stanford torus's tube, is just a big room. A level with less gets none.
+ */
+export const CLOUD_MIN_CEILING_M = 2_000;
+/**
+ * The cloud base over an interior, m. Spin gravity falls off toward the axis, so the air thins and
+ * cools more slowly with height than on Earth, and moist air has to rise further to condense — but in
+ * an enclosed, irrigated habitat it starts out near saturation, which brings the base down. About a
+ * kilometre up, low fair-weather cumulus.
+ */
+export const INTERIOR_CLOUD_HEIGHT_M = 1_000;
+/** Lattice spacing of an interior's clouds, m: cumulus a kilometre or two across, broken up by the finer octaves. */
+const INTERIOR_CLOUD_SPACING_M = 3_000;
+/** How fast an interior's clouds drift, m/s — a breeze stirred by the habitat's own air handling. */
+const INTERIOR_CLOUD_DRIFT_M_PER_S = 4;
+/** Fair weather: less of the sky cloud than a megastructure's. */
+const INTERIOR_CLOUD_COVER = 0.35;
+
+/** Whether a level with this much headroom, m, has clouds. */
+export function hasClouds(ceilingM: number): boolean {
+  return ceilingM >= CLOUD_MIN_CEILING_M;
+}
+
+/** Of a habitat's levels, by their headroom in m (indexed by strip), the first and last that have clouds — or undefined if none does. */
+export function cloudyStrips(ceilingsM: number[]): [first: number, last: number] | undefined {
+  const cloudy = ceilingsM.flatMap((ceilingM, strip) => (hasClouds(ceilingM) ? [strip] : []));
+  return cloudy.length > 0 ? [cloudy[0], cloudy.at(-1)!] : undefined;
+}
+
+/**
  * A habitat's cloud deck: the uniforms its clouds and its land's cloud shadows share, and `update` to
  * drift them. Laid out on the same (along, across) strip as the land beneath, so a cloud and its shadow
  * share coordinates.
@@ -1364,23 +1504,33 @@ export interface CloudCover {
     uCloudTime: { value: number };
     uCloudCover: { value: number };
     uCloudSeed: { value: number };
+    uCloudStrips: { value: THREE.Vector3 };
   };
   update(elapsedS: number): void;
 }
 
-export function cloudCover(strip: LandStrip, seed: number): CloudCover {
-  const along = strip.periodic ? Math.max(1, Math.round(strip.lengthM / CLOUD_SPACING_M)) : strip.lengthM / CLOUD_SPACING_M;
+/**
+ * A cloud deck over `strip`. By default a megastructure's — weather systems CLOUD_SPACING_M across,
+ * over every strip. `interior` makes it a spun habitat's own fair-weather cumulus instead (see
+ * CLOUD_MIN_CEILING_M), over only the strips from `strips[0]` to `strips[1]` — the levels with the
+ * headroom for it — counting strip indices modulo `every`, if given (the same floors of each sphere).
+ */
+export function cloudCover(strip: LandStrip, seed: number, interior?: { strips: [first: number, last: number]; every?: number }): CloudCover {
+  const spacingM = interior ? INTERIOR_CLOUD_SPACING_M : CLOUD_SPACING_M;
+  const along = strip.periodic ? Math.max(1, Math.round(strip.lengthM / spacingM)) : strip.lengthM / spacingM;
+  const driftPerS = interior ? INTERIOR_CLOUD_DRIFT_M_PER_S / spacingM : CLOUD_DRIFT_PER_S;
   const uniforms = {
-    uCloudLattice: { value: new THREE.Vector2(along, strip.widthM / CLOUD_SPACING_M) },
+    uCloudLattice: { value: new THREE.Vector2(along, strip.widthM / spacingM) },
     uCloudPeriodic: { value: strip.periodic ? 1 : 0 },
     uCloudTime: { value: 0 },
-    uCloudCover: { value: CLOUD_COVER },
+    uCloudCover: { value: interior ? INTERIOR_CLOUD_COVER : CLOUD_COVER },
     uCloudSeed: { value: (seed + 977) >>> 0 },
+    uCloudStrips: { value: new THREE.Vector3(...(interior?.strips ?? [0, 1e6]), interior?.every ?? 1e7) },
   };
   return {
     uniforms,
     update(elapsedS) {
-      uniforms.uCloudTime.value = elapsedS * CLOUD_DRIFT_PER_S;
+      uniforms.uCloudTime.value = elapsedS * driftPerS;
     },
   };
 }
@@ -1393,7 +1543,13 @@ function noClouds(): CloudCover['uniforms'] {
     uCloudTime: { value: 0 },
     uCloudCover: { value: 0 },
     uCloudSeed: { value: 0 },
+    uCloudStrips: { value: new THREE.Vector3(0, -1, 1e7) },
   };
+}
+
+/** A cloud deck's sheet: `geometry`, carrying `landUV` over the land it shades, in cloudMaterial. */
+export function cloudDeck(geometry: THREE.BufferGeometry, cover: CloudCover): THREE.Mesh {
+  return Object.assign(new THREE.Mesh(geometry, cloudMaterial(cover)), { name: 'clouds' });
 }
 
 /**
@@ -1414,8 +1570,8 @@ export function cloudMaterial(cover: CloudCover): THREE.MeshStandardMaterial {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, cover.uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 landUV;\nvarying vec3 vCloud;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvCloud = landUV;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 landUV;\nattribute vec2 landInstance;\nvarying vec3 vCloud;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvCloud = landUV + vec3(0.0, 0.0, landInstance.y);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vCloud;\n${NOISE_GLSL}\n${CLOUD_GLSL}`)
       .replace(

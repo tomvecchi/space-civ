@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { AsteroidShapeGenerator } from '../scene-inspector/shapes/AsteroidGeometry';
 import { buildHabitatModel, type HabitatModel } from '../scene-inspector/shapes/HabitatShape';
-import { regolithSeed, setRockSurface, withRockSurface } from '../scene-inspector/shapes/rockSurface';
+import { regolithSeed, setRockRelief, setRockSurface, withRockSurface } from '../scene-inspector/shapes/rockSurface';
+import { solidSurfaceDistance } from '../scene-inspector/surfaceFlight';
+import type { SurfaceProbe } from './CameraController';
 import type { BodyView } from '../data/bodyView';
 import type { HabitatAssignment } from '../data/proceduralHabitat';
 import { spectralTypeAppearance, type SpectralTypeAppearance } from '../data/spectralTypeColor';
@@ -36,6 +38,15 @@ const CAMERA_MARGIN_RADII = 4;
  * level, including when the camera ends up closer to the object than `CAMERA_MARGIN_RADII`.
  */
 const CAMERA_NEAR_FRACTION = 0.05;
+/**
+ * But never past the camera's own orbit target, nor this share of the way to it: close in on a habitat,
+ * the target is a pivot just in front of the camera (see surfaceFlight.ts), and the decks round it are
+ * nearer than any share of the way to the habitat's centre — a `near` set by that distance alone cut
+ * through them.
+ */
+const TARGET_NEAR_FRACTION = 0.01;
+/** How far out from its centre anything of the body can reach, in its radii: a rock's bumps, or a habitat's bound. */
+const REACH_RADII = 1.4;
 
 /** The material's look before anything's selected, and for a natural body with no spectral type to colour it by (a synthetic body with no habitat). */
 const DEFAULT_APPEARANCE: SpectralTypeAppearance = { color: 0xffffff, roughness: 0.9, metalness: 0.05 };
@@ -157,8 +168,9 @@ export class SelectedBodySphere {
     // ShapeFactory. No `transparent`/renderOrder trickery needed here (unlike before this owned
     // its own render pass): this renders in its own pass, strictly after the main scene, on its
     // own transparent canvas layered on top — see class doc comment.
-    // With the inspector's regolith colouring, pointed at each body in turn as it's selected.
-    this.material = withRockSurface(new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05 }), { radiusKm: 1, kmPerUnit: 1, seed: 0 });
+    // With the inspector's regolith, in colour rather than relief (see RockSurfaceOptions.relief), pointed
+    // at each body in turn as it's selected.
+    this.material = withRockSurface(new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05 }), { radiusKm: 1, kmPerUnit: 1, seed: 0, relief: false });
     this.mesh = new THREE.Mesh(UNIT_SPHERE_GEOMETRY, this.material);
     this.root.add(this.mesh);
     this.root.visible = false;
@@ -206,12 +218,14 @@ export class SelectedBodySphere {
     this.material.roughness = appearance.roughness;
     this.material.metalness = appearance.metalness;
     // Built at unit radius, so a unit of it is the body's radius.
-    setRockSurface(this.material, { radiusKm, kmPerUnit: radiusKm, seed: regolithSeed(id) });
+    setRockSurface(this.material, { radiusKm, kmPerUnit: radiusKm, seed: regolithSeed(id), relief: false });
     this.naturalRadiusSceneUnits = radiusKm / AU_KM;
     this.mesh.scale.setScalar(this.naturalRadiusSceneUnits);
     this.sunRig(truePositionAU);
     this.habitatModel = habitat ? buildHabitatModel(habitat, radiusKm, id) : null;
     if (this.habitatModel) {
+      // Its host rock, likewise in colour.
+      setRockRelief(this.habitatModel.object, false);
       this.habitatModel.orient(this.sunDirection, ECLIPTIC_NORTH);
       this.habitatModel.object.scale.setScalar(this.habitatModel.boundingRadiusKm / AU_KM);
       this.root.add(this.habitatModel.object);
@@ -324,14 +338,16 @@ export class SelectedBodySphere {
    * inheriting `mainCamera`'s — see class doc comment for why that's the whole point of this class
    * owning a separate camera (and renderer/canvas) at all.
    */
-  render(mainCamera: THREE.PerspectiveCamera): void {
+  render(mainCamera: THREE.PerspectiveCamera, focusDistance: number): void {
     if (this.root.visible) {
       const distance = mainCamera.position.distanceTo(this.root.position);
       const margin = this.radiusSceneUnits * CAMERA_MARGIN_RADII;
       this.camera.position.copy(mainCamera.position);
       this.camera.quaternion.copy(mainCamera.quaternion);
       this.camera.fov = mainCamera.fov;
-      this.camera.near = Math.max(distance * CAMERA_NEAR_FRACTION, 1e-15);
+      // Well outside the body, most of the way to it; inside its reach, a share of the way to the target.
+      const clearance = distance - this.radiusSceneUnits * REACH_RADII;
+      this.camera.near = Math.max(clearance > 0 ? clearance * 0.9 : 0, Math.min(distance * CAMERA_NEAR_FRACTION, focusDistance * TARGET_NEAR_FRACTION), 1e-17);
       this.camera.far = distance + margin;
       this.camera.updateProjectionMatrix();
       // After the camera is placed: a model that draws detail near the camera needs to know where it is.
@@ -339,6 +355,20 @@ export class SelectedBodySphere {
     }
     this.renderer.render(this.scene, this.camera);
   }
+
+  /**
+   * The wheel's surface to fly to (see CameraController.SurfaceProbe): whichever face is showing, when
+   * it's resolved on screen — its habitat, or the rock.
+   */
+  readonly probe: SurfaceProbe = {
+    covers: (ray) => this.root.visible && ray.intersectsSphere(new THREE.Sphere(this.root.position, this.radiusSceneUnits * REACH_RADII)),
+    distance: (raycaster) => {
+      this.root.updateMatrixWorld(true);
+      const face = this.habitatModel?.object.visible ? this.habitatModel.object : this.mesh;
+      return solidSurfaceDistance(raycaster, face);
+    },
+    radius: () => this.radiusSceneUnits,
+  };
 
   dispose(): void {
     this.material.dispose();

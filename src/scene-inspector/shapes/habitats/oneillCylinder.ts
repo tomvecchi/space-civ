@@ -14,7 +14,7 @@ import {
   type SurfacePoint,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landBiome, landLayout, landMaterial, varyLandByHull } from './landscape';
+import { cloudCover, cloudDeck, hasClouds, INTERIOR_CLOUD_HEIGHT_M, landBiome, landLayout, landMaterial, varyLandByHull, type CloudCover, type LandStrip } from './landscape';
 import { separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
@@ -50,8 +50,12 @@ export function buildOneillCylinder(design: RotatingDesign, seed: number, finish
   const L = (design.lengthM ?? (ROTATING_GEOMETRY.oneillClassic.lengthCoefficient ?? 8) * design.spinRadiusM) / design.spinRadiusM;
   const materials = habitatMaterials(finish);
 
+  // Clouds, if the land is far enough from the axis — its headroom — for weather of its own.
+  const strip = landStrip(R, L, design);
+  const clouds = hasClouds(LAND_RADIUS_R * design.spinRadiusM) ? cloudCover(strip, seed, { strips: [0, STRIP_COUNT - 1] }) : undefined;
+
   // One hull's worth of meshes, shared by every hull in the complex.
-  const hullMeshes = buildHull(R, L, design, seed, materials);
+  const hullMeshes = buildHull(R, L, design, seed, materials, strip, clouds);
 
   // Mirror-image pairs, side by side along Z. Each pair's second hull is the first reflected across
   // the pair's midplane (scale.x = −1) and spun the other way, so the two stay mirror images all the
@@ -92,6 +96,7 @@ export function buildOneillCylinder(design: RotatingDesign, seed: number, finish
     spinRateRpm: design.spinRateRpm,
     viewDirection: new THREE.Vector3(0.6, 0.35, 1),
     sunAlignment: 'axis',
+    animate: clouds ? (elapsedS) => clouds.update(elapsedS) : undefined,
   });
 }
 
@@ -141,11 +146,12 @@ function mirrorReach(R: number, L: number): number {
 // One hull
 // ---------------------------------------------------------------------------
 
-function buildHull(R: number, L: number, design: RotatingDesign, seed: number, materials: HabitatMaterials): THREE.Mesh[] {
+function buildHull(R: number, L: number, design: RotatingDesign, seed: number, materials: HabitatMaterials, strip: LandStrip, clouds: CloudCover | undefined): THREE.Mesh[] {
   return [
     new THREE.Mesh(buildShell(R, L, seed), materials.hull),
     new THREE.Mesh(buildWindows(R, L), materials.glass),
-    buildLand(R, L, design, seed),
+    buildLand(R, L, strip, design, seed, clouds),
+    ...(clouds ? [cloudDeck(buildCloudSheets(R, L, INTERIOR_CLOUD_HEIGHT_M / design.spinRadiusM), clouds)] : []),
     new THREE.Mesh(buildHullFrame(R, L), materials.frame),
     new THREE.Mesh(buildRadiators(R, L), materials.radiator),
     new THREE.Mesh(buildAgriculturalPods(R, L), materials.greenhouse),
@@ -220,19 +226,28 @@ function buildWindows(R: number, L: number): THREE.BufferGeometry {
 }
 
 /** The three land strips on the inside of the hull, facing the axis, each its own valley — painted by landMaterial at the habitat's real size, the strip index seeding each one differently. */
-function buildLand(R: number, L: number, design: RotatingDesign, seed: number): THREE.Mesh {
+function buildLand(R: number, L: number, strip: LandStrip, design: RotatingDesign, seed: number, clouds: CloudCover | undefined): THREE.Mesh {
   const radius = LAND_RADIUS_R * R;
   const parts: THREE.BufferGeometry[] = [];
   for (let k = 0; k < STRIP_COUNT; k++) {
     // Straight along the axis, so a single segment that way; across, enough to follow the curve.
     parts.push(gridSurface(1, 16, stripSurface(L, radius, k, -1)));
   }
-  const metresPerUnit = design.spinRadiusM / R;
-  const material = landMaterial(
-    { lengthM: L * metresPerUnit, widthM: radius * STRIP_ANGLE * metresPerUnit, periodic: false },
-    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) },
-  );
+  const material = landMaterial(strip, { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed), clouds });
   return new THREE.Mesh(mergeGeometries(parts), material);
+}
+
+/** The ground each land strip covers, at the habitat's real size. */
+function landStrip(R: number, L: number, design: RotatingDesign): LandStrip {
+  const metresPerUnit = design.spinRadiusM / R;
+  return { lengthM: L * metresPerUnit, widthM: LAND_RADIUS_R * R * STRIP_ANGLE * metresPerUnit, periodic: false };
+}
+
+/** The cloud deck: a sheet `height` in from each land strip, over the same (along, across). */
+function buildCloudSheets(R: number, L: number, height: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < STRIP_COUNT; k++) parts.push(gridSurface(1, 16, stripSurface(L, LAND_RADIUS_R * R - height, k, -1)));
+  return mergeGeometries(parts);
 }
 
 /** Land strip `k` as a surface at `radius`, carrying its `landUV`; `facing` −1 toward the axis. */

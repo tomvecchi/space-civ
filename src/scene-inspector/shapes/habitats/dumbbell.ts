@@ -12,7 +12,7 @@ import {
   type HabitatModel,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landBiome, landLayout, landMaterial, varyLandByHull } from './landscape';
+import { cloudCover, cloudDeck, cloudyStrips, INTERIOR_CLOUD_HEIGHT_M, landBiome, landLayout, landMaterial, varyLandByHull } from './landscape';
 import { separatePowerGear, tetherDisk, type PowerSupply } from './powerSource';
 
 /**
@@ -62,7 +62,16 @@ export function buildDumbbell(design: DumbbellDesign, seed: number, maxRadiusM: 
   // hub. Its floors are each sphere's own (see buildFloors), so no two spheres share a landscape.
   const sphereMeshes = buildSphere(r, floors, seed, materials);
   const landWidthM = 2 * design.sphereRadiusM;
-  const land = landMaterial({ lengthM: landWidthM, widthM: landWidthM, periodic: false }, { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) });
+  const strip = { lengthM: landWidthM, widthM: landWidthM, periodic: false };
+  // Clouds over whichever floors have the headroom: up to the underside of the floor above, the top
+  // floor up to the shell. (Spin gravity is outward, along +Y here, so "up" is −Y.)
+  const unitM = design.spinRadiusM / R;
+  const thickness = floorThickness(r, floors);
+  const ceilingsM = floors.map((y, level) => (level + 1 < floors.length ? y - (floors[level + 1] + thickness) : y + r) * unitM);
+  const cloudy = cloudyStrips(ceilingsM);
+  // Strips are numbered on through the spheres (see buildFloors), so the same floors of every sphere repeat every floors.length.
+  const clouds = cloudy ? cloudCover(strip, seed, { strips: cloudy, every: floors.length }) : undefined;
+  const land = landMaterial(strip, { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed), clouds });
   const centreRadius = R - r;
   const rotor = new THREE.Group();
   for (let k = 0; k < design.sphereCount; k++) {
@@ -72,6 +81,13 @@ export function buildDumbbell(design: DumbbellDesign, seed: number, maxRadiusM: 
     sphere.add(buildFloors(r, floors, k, land));
     // Each sphere is a hull of its own, with its own climate.
     varyLandByHull(sphere, k);
+    if (clouds && cloudy) {
+      const decks: THREE.BufferGeometry[] = [];
+      for (let level = cloudy[0]; level <= cloudy[1]; level++) {
+        decks.push(floorDisk(r, floors[level] - INTERIOR_CLOUD_HEIGHT_M / unitM, -1, k * floors.length + level));
+      }
+      sphere.add(cloudDeck(mergeGeometries(decks), clouds));
+    }
     // Local +Y (outward along the tether) → +X, then round to this sphere's angle.
     sphere.quaternion
       .setFromAxisAngle(UP, -angle)
@@ -81,7 +97,6 @@ export function buildDumbbell(design: DumbbellDesign, seed: number, maxRadiusM: 
   }
   rotor.add(new THREE.Mesh(buildTethersAndRoad(R, r, design.sphereCount, maxRadiusM / design.spinRadiusM), materials.frame));
 
-  const unitM = design.spinRadiusM / R;
   if (power?.mounting === 'tetherDisk' && power.solarArrayAreaM2 !== undefined) {
     rotor.add(...tetherDisk(power.solarArrayAreaM2 / unitM ** 2, HUB_RADIUS * r, materials, seed));
   }
@@ -105,6 +120,7 @@ export function buildDumbbell(design: DumbbellDesign, seed: number, maxRadiusM: 
     // From above the plane the spheres turn in, at an angle.
     viewDirection: new THREE.Vector3(0.5, 0.9, 0.8),
     sunAlignment: 'axis',
+    animate: clouds ? (elapsedS) => clouds.update(elapsedS) : undefined,
   });
 }
 

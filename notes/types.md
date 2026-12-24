@@ -100,7 +100,7 @@ Two setting-level decisions that the rest of this list depends on:
   * **Multi-level** (see below) — having no windows at all, it's the cleanest case. Earns a second level from a host of about 1.9 km.
 
 * Hempsell cylinder
-  * Source: Paper by Mark Hempsell
+  * Source: Hempsell, Mark (2021), "Space Colonies: An Alternative To The Globus Cylinder", *Journal of the British Interplanetary Society* 74, 234, <https://www.researchgate.net/publication/377407484_Space_Colonies_An_Alternative_To_The_Globus_Cylinder>
   * Same as Kalpana cylinder, except that it has a transparent ceiling at 1 km “height” above the 1g surface, or 0.25 r, whichever is smaller. This reduces the mass of atmosphere and endcap material required, making it more mass efficient.
   * Because of this, it is more stable, length can be set as 1.6 r.
   * **Multi-level** (see below). Earns a second level from a host of about 2.0 km, and is the most common stacking type on the map.

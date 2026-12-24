@@ -5,7 +5,7 @@ import { finishModel, gridSurface, horizontalRing, hullPlating, toNonIndexed, ty
 import { habitatMaterials, type StructuralFinish } from './habitatMaterials';
 import { placeholderRock, rockAppearance } from './hostRock';
 import { withRockSurface } from '../rockSurface';
-import { landBiome, landLayout, landMaterial } from './landscape';
+import { cloudCover, cloudDeck, hasClouds, INTERIOR_CLOUD_HEIGHT_M, landBiome, landLayout, landMaterial, type CloudCover } from './landscape';
 import { HOST_ROCK_CLEARANCE, separatePowerGear, type PowerSupply } from './powerSource';
 import { surfaceStructures, type SurfaceStructureKind } from './surfaceStructures';
 
@@ -69,18 +69,22 @@ export function buildRobinsonTerrarium(
     materials,
   );
   structures.fitTo(rock.geometry);
+  // Clouds, if the cavity is wide enough — the wall far enough from the axis — for weather of its own.
+  const strip = { lengthM: TAU * design.cavityRadiusM, widthM: design.cavityLengthM, periodic: true };
+  const clouds = hasClouds(design.cavityRadiusM) ? cloudCover(strip, seed, { strips: [0, 0] }) : undefined;
   const rotor = new THREE.Group();
   rotor.add(
     rock,
     shafts,
     structures.group,
     new THREE.Mesh(buildCavityEnds(cavityRadius, cavityLength, portal), materials.artificialSky),
-    buildCavityLand(cavityRadius, cavityLength, design, hostRadiusM, seed),
+    buildCavityLand(cavityRadius, cavityLength, design, hostRadiusM, seed, clouds),
     new THREE.Mesh(buildCavityLiner(cavityRadius, cavityLength, portal, seed), materials.hull),
     new THREE.Mesh(buildPortalGlass(cavityLength, portal), materials.glass),
     new THREE.Mesh(buildPortalFrames(cavityLength, portal), materials.frame),
     buildLightline(cavityLength),
   );
+  if (clouds) rotor.add(cloudDeck(cavityWall(cavityRadius - INTERIOR_CLOUD_HEIGHT_M / hostRadiusM, cavityLength), clouds));
 
   const content = new THREE.Group();
   content.add(rotor);
@@ -101,6 +105,7 @@ export function buildRobinsonTerrarium(
     // From above one end, looking in through its portal along the axis.
     viewDirection: new THREE.Vector3(0.35, 1, 0.45),
     sunAlignment: 'azimuth',
+    animate: clouds ? (elapsedS) => clouds.update(elapsedS) : undefined,
     setHostShape(geometry) {
       rock.geometry.dispose();
       rock.geometry = geometry.clone();
@@ -172,8 +177,17 @@ function buildCavityEnds(radius: number, length: number, portal: number): THREE.
 }
 
 /** The cavity wall, facing the axis: land at its real size, the circumference round by the cavity's length across. */
-function buildCavityLand(radius: number, length: number, design: TerrariumDesign, hostRadiusM: number, seed: number): THREE.Mesh {
-  const geometry = gridSurface(144, 2, (u, v) => {
+function buildCavityLand(radius: number, length: number, design: TerrariumDesign, hostRadiusM: number, seed: number, clouds: CloudCover | undefined): THREE.Mesh {
+  const material = landMaterial(
+    { lengthM: TAU * radius * hostRadiusM, widthM: length * hostRadiusM, periodic: true },
+    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed), clouds },
+  );
+  return new THREE.Mesh(cavityWall(radius, length), material);
+}
+
+/** A cylinder of `radius` the cavity's length, facing the axis and carrying the land's `landUV` — the land itself, or a cloud deck over it. */
+function cavityWall(radius: number, length: number): THREE.BufferGeometry {
+  return gridSurface(144, 2, (u, v) => {
     const angle = u * TAU;
     return {
       position: new THREE.Vector3(radius * Math.cos(angle), (v - 0.5) * length, radius * Math.sin(angle)),
@@ -181,11 +195,6 @@ function buildCavityLand(radius: number, length: number, design: TerrariumDesign
       land: new THREE.Vector3(u, v, 0),
     };
   });
-  const material = landMaterial(
-    { lengthM: TAU * radius * hostRadiusM, widthM: length * hostRadiusM, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) },
-  );
-  return new THREE.Mesh(geometry, material);
 }
 
 /** Points round each shaft's rim at which the rock's surface is sampled. */

@@ -1,16 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decodePopulation, encodePopulationByte } from '../../shared/minor-planet-schema';
 import { HABITAT_TYPE_ORDER } from './habitatCatalog';
-import {
-  COLOR_MODE_ORDER,
-  HABITAT_GROUP_BY_TYPE_INDEX,
-  HABITAT_GROUP_COLOR,
-  HABITAT_GROUP_ORDER,
-  habitatColorGroup,
-  POPULATION_RAMP,
-  sampleRamp,
-  SIZE_RAMP,
-} from './minorPlanetColorModes';
+import { COLOR_MODE_ORDER, HABITAT_GROUP_BY_TYPE_INDEX, HABITAT_GROUP_ORDER, habitatColorGroup, sampleRamp } from './minorPlanetColorModes';
+import { HABITAT_GROUP_COLOR, POPULATION_RAMP, SIZE_RAMP } from './palette';
 
 describe('colour modes', () => {
   it('offers one mode per encodable quantity', () => {

@@ -14,7 +14,7 @@ import {
   type HabitatModel,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landBiome, landLayout, landMaterial } from './landscape';
+import { cloudCover, cloudDeck, hasClouds, INTERIOR_CLOUD_HEIGHT_M, landBiome, landLayout, landMaterial, type CloudCover } from './landscape';
 import { hullSolarBand, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
@@ -55,17 +55,23 @@ export function buildStanfordTorus(design: RotatingDesign, seed: number, finish?
   const r = profile.r;
 
   const materials = habitatMaterials(finish);
+  const unitM = design.spinRadiusM / R;
+
+  // Clouds, if the tube is tall enough — floor to the arch's crown — for weather of its own.
+  const clouds = hasClouds((profile.wall + r) * unitM)
+    ? cloudCover({ lengthM: TAU * R * unitM, widthM: 2 * r * unitM, periodic: true }, seed, { strips: [0, 0] })
+    : undefined;
 
   // The rotor turns; the primary mirror and its mast don't.
   const rotor = new THREE.Group();
   rotor.add(
     new THREE.Mesh(buildHull(profile, seed), materials.hull),
     new THREE.Mesh(buildArch(profile), materials.glass),
-    buildFloor(profile, design, seed),
+    buildFloor(profile, design, seed, clouds),
     new THREE.Mesh(buildRotorFrame(profile), materials.frame),
     new THREE.Mesh(buildSecondaryMirror(r), materials.facetMirror),
   );
-  const unitM = design.spinRadiusM / R;
+  if (clouds) rotor.add(cloudDeck(buildCloudSheet(profile, INTERIOR_CLOUD_HEIGHT_M / unitM), clouds));
   if (power?.mounting === 'hull' && power.solarArrayAreaM2 !== undefined) {
     // Edge-on, a band `height` tall shows the Sun 2R × height however the ring turns.
     const height = Math.min(power.solarArrayAreaM2 / unitM ** 2 / (2 * R), 2 * r);
@@ -88,6 +94,7 @@ export function buildStanfordTorus(design: RotatingDesign, seed: number, finish?
     // From above, on the mirror's sunward side, where its reflecting face shows.
     viewDirection: new THREE.Vector3(1, 0.6, 0.4),
     sunAlignment: 'azimuth',
+    animate: clouds ? (elapsedS) => clouds.update(elapsedS) : undefined,
   });
 }
 
@@ -198,7 +205,7 @@ function buildArch(profile: TorusProfile): THREE.BufferGeometry {
  * The deck: a cylindrical band round the spin axis at R — "level", as spin gravity sees it — 2r wide,
  * curving up at both edges into a shallow valley that meets the arch's springline. Painted by landMaterial at the habitat's real size, 2πR round by the floor's width across.
  */
-function buildFloor(profile: TorusProfile, design: RotatingDesign, seed: number): THREE.Mesh {
+function buildFloor(profile: TorusProfile, design: RotatingDesign, seed: number, clouds: CloudCover | undefined): THREE.Mesh {
   const { R, r, wall } = profile;
 
   // Only as many triangles as the curvature needs: the land itself is painted per pixel.
@@ -216,9 +223,29 @@ function buildFloor(profile: TorusProfile, design: RotatingDesign, seed: number)
   const metresPerUnit = design.spinRadiusM / R;
   const material = landMaterial(
     { lengthM: TAU * R * metresPerUnit, widthM: 2 * r * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed, flatHalfWidth, layout: landLayout(seed), biome: landBiome(seed) },
+    { densityPerKm2: design.densityPerKm2, seed, flatHalfWidth, layout: landLayout(seed), biome: landBiome(seed), clouds },
   );
   return new THREE.Mesh(geometry, material);
+}
+
+/**
+ * The cloud deck: a band round the ring `height` in from the floor's middle, out across the tube as far
+ * as it stays clear of the valley's sides and the arch, a little short of either. Its `landUV` is the
+ * floor's straight beneath, so each cloud sits over its own shadow.
+ */
+function buildCloudSheet(profile: TorusProfile, height: number): THREE.BufferGeometry {
+  const { R, r, springline } = profile;
+  const radius = R - height;
+  const clear = (y: number) =>
+    radius < valleyRadius(profile, y) && (radius >= springline || (springline - radius) ** 2 + y * y < r * r);
+  let halfWidth = 0;
+  for (let step = 1; step <= 200 && clear((step / 200) * r); step++) halfWidth = (step / 200) * r;
+  halfWidth *= 0.96;
+  return gridSurface(AROUND, 8, (u, v) => {
+    const theta = u * TAU;
+    const y = (v * 2 - 1) * halfWidth;
+    return { position: ringPoint(radius, y, theta), normal: radialDirection(theta).negate(), land: new THREE.Vector3(u, (y / r + 1) / 2, 0) };
+  });
 }
 
 // ---------------------------------------------------------------------------

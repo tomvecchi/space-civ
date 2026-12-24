@@ -28,34 +28,6 @@ export function classifyMinorPlanet(a: number, e: number): MinorPlanetCategory {
 /** Fixed display order — also the order categories appear in the map legend. */
 export const MINOR_PLANET_CATEGORY_ORDER: MinorPlanetCategory[] = ['neo', 'mbo', 'trojan', 'centaur', 'kbo', 'sdo'];
 
-/**
- * Dark-surface-validated categorical hues (see the dataviz skill's palette, validated with
- * `validate_palette.js --mode dark`). Listed in distance order, which is also the order they are
- * read in adjacent pairs — the legend, the filter checkboxes, and the statistics page's region
- * chart all run NEO → SDO.
- *
- * Against the statistics page's #0a0c12 surface every slot now clears 3:1 contrast, and the worst
- * adjacent CVD pair is mbo↔neo at ΔE 6.9 (protan). That sits in the 6–8 band, which is legal only
- * with secondary encoding, so **every surface using these must label by text as well as colour**:
- * the filter list has checkbox labels, the statistics charts direct-label every slice.
- *
- * Trojan was 0xa83232 until the statistics page put all six in one graphic. That red collided with
- * mbo's green at ΔE 3.4 under deuteranopia — a hard fail, not a warn — and was itself under 3:1 on
- * the dark surface. Slot 8 of the reference palette fixes both without moving Trojans off red.
- *
- * Six simultaneous hues remain past the palette's documented all-pairs ceiling, so these are safe
- * for adjacent comparison (legend rows, neighbouring pie slices) rather than for picking any two
- * out of six by colour alone at a distance.
- */
-export const MINOR_PLANET_CATEGORY_COLOR: Record<MinorPlanetCategory, number> = {
-  neo: 0xc98500,
-  mbo: 0x008300,
-  trojan: 0xe66767,
-  centaur: 0x1c6f9c,
-  kbo: 0x9085e9,
-  sdo: 0xd55181,
-};
-
 export const MINOR_PLANET_CATEGORY_LABEL: Record<MinorPlanetCategory, string> = {
   neo: 'Near-Earth Object',
   mbo: 'Main-Belt Object',

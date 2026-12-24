@@ -5,9 +5,11 @@ import type { InspectableObject } from '../data/CelestialObject';
 import { AsteroidShapeGenerator, DEFAULT_ICY_SPECTRAL_TYPE } from './shapes/AsteroidGeometry';
 import { buildHabitatModel, type HabitatModel } from './shapes/HabitatShape';
 import { SUN_DIRECTION } from './shapes/habitats/habitatMaterials';
+import { loadReferenceShape, referenceSpectralType } from './shapes/referenceShapes';
 import { regolithSeed } from './shapes/rockSurface';
 import { boundingRadiusKm, buildIrregularBodyMaterial, buildShapeMesh } from './shapes/ShapeFactory';
 import { worldDressing } from './shapes/worldDressing';
+import { CLOSE_SHARE, flyStep, FLY_STANDOFF_KM, LOOK_PIVOT_MIN_KM, pointerNdc, solidSurfaceDistance, wheelPixels } from './surfaceFlight';
 
 /** Camera distance as a multiple of the object's bounding radius — this is what makes framing "normalized": a 5km asteroid and a 60,000km planet both end up filling the viewport the same way. */
 const FRAMING_DISTANCE_FACTOR = 3;
@@ -43,6 +45,7 @@ const MIN_DISTANCE_FRACTION = { natural: 0.2, habitat: 0.002 };
  * to its 10 m street grid, a range no single near/far pair holds without the depth buffer collapsing.
  */
 const NEAR_FRACTION = 0.01;
+
 
 function naturalFace(mesh: THREE.Mesh, radiusKm: number): ShownFace {
   return {
@@ -106,6 +109,9 @@ export class InspectorScene {
   private currentObjectToken = 0;
   /** Bounding radius of whatever's on stage, km — what fitClipPlanes fits the depth range around. */
   private framedRadiusKm = 1;
+  /** Wheel movement waiting for the next frame — see flyToCursor — and where the cursor was, in normalised device coordinates. */
+  private pendingFly?: { deltaPx: number; pointer: THREE.Vector2 };
+  private raycaster = new THREE.Raycaster();
   /** Whether the camera has been framed on the current object yet. Only the first face shown is framed afresh; a later swap carries the camera over (see carryCamera), so flipping views never loses the angle the user turned to. */
   private framed = false;
   /** World-space direction the current object is first framed from — the habitat's preferred view when it has one, so both faces open on the same angle. */
@@ -146,6 +152,7 @@ export class InspectorScene {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.1;
+    this.renderer.domElement.addEventListener('wheel', this.handleWheel, { passive: false });
 
     // The inspector's Sun: habitats orient to it (see setObject), and their reflections show it here.
     const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
@@ -203,6 +210,35 @@ export class InspectorScene {
         if (model.setHostShape) this.hostQuaternion = model.object.quaternion.clone();
         this.hostShapePending = model.setHostShape !== undefined && object.shapeType === 'irregular';
       }
+    }
+
+    // A body with a measured shape (Phobos, Deimos) wears it, as rock, in place of its ellipsoid.
+    const reference = loadReferenceShape(object.id);
+    if (reference) {
+      this.naturalPending = true;
+      this.showCurrentView();
+      const settle = (face: ShownFace) => {
+        this.natural = face;
+        this.alignToHost(face);
+        this.naturalPending = false;
+        if (this.view === 'natural') this.showCurrentView();
+        else this.reportLoading();
+      };
+      reference
+        .then((geometry) => {
+          if (token !== this.currentObjectToken) {
+            geometry.dispose();
+            return;
+          }
+          const reachKm = geometry.boundingSphere?.radius ?? radiusKm;
+          const surface = { radiusKm, kmPerUnit: 1, seed: regolithSeed(object.id) };
+          settle(naturalFace(new THREE.Mesh(geometry, buildIrregularBodyMaterial(referenceSpectralType(object.id), surface)), reachKm));
+        })
+        .catch((error: unknown) => {
+          console.error(`Failed to load ${object.name}'s shape:`, error);
+          if (token === this.currentObjectToken) settle(this.dressedFace(object, buildShapeMesh(object), radiusKm));
+        });
+      return;
     }
 
     if (object.shapeType !== 'irregular') {
@@ -341,13 +377,12 @@ export class InspectorScene {
     const distance = radiusKm * FRAMING_DISTANCE_FACTOR;
     this.framedRadiusKm = radiusKm;
     this.camera.position.copy(direction).setLength(distance);
-    // A habitat is explored rather than just turned over: zoom toward whatever's under the cursor, and
-    // faster, since there's three orders of magnitude between the whole ring and a city block.
+    // A habitat is explored rather than just turned over: the wheel flies toward whatever's under the
+    // cursor (flyToCursor) in place of OrbitControls' zoom, and the camera may come right up to it.
     const exploring = minDistanceFraction < MIN_DISTANCE_FRACTION.natural;
-    this.controls.zoomToCursor = exploring;
-    this.controls.zoomSpeed = exploring ? 2 : 1;
+    this.controls.enableZoom = !exploring;
     this.controls.target.set(0, 0, 0);
-    this.controls.minDistance = distance * minDistanceFraction;
+    this.controls.minDistance = exploring ? 1e-9 : distance * minDistanceFraction;
     this.controls.maxDistance = distance * 5;
   }
 
@@ -429,8 +464,36 @@ export class InspectorScene {
     this.onScaleChange(kmPerPixel > 0 ? kmPerPixel : undefined);
   }
 
+  private handleWheel = (event: WheelEvent): void => {
+    if (this.controls.enableZoom || !this.shown) return;
+    event.preventDefault();
+    this.pendingFly = { deltaPx: (this.pendingFly?.deltaPx ?? 0) + wheelPixels(event), pointer: pointerNdc(event, this.renderer.domElement) };
+  };
+
+  /**
+   * The wheel, exploring a habitat: flies toward the surface under the cursor (see surfaceFlight.ts).
+   * Once a frame, however many wheel events came in: a raycast through a whole habitat isn't free.
+   */
+  private flyToCursor(): void {
+    const fly = this.pendingFly;
+    this.pendingFly = undefined;
+    if (!fly || !this.shown) return;
+    this.raycaster.setFromCamera(fly.pointer, this.camera);
+    // Nothing under the cursor: toward the middle of the habitat, as far off as it is.
+    const distance = solidSurfaceDistance(this.raycaster, this.shown.object) ?? this.camera.position.length();
+    const { position, target } = flyStep(this.raycaster.ray, this.camera.getWorldDirection(new THREE.Vector3()), distance, fly.deltaPx, {
+      standoff: FLY_STANDOFF_KM,
+      maxDistance: this.controls.maxDistance,
+      closeDistance: CLOSE_SHARE * this.framedRadiusKm,
+      minPivot: LOOK_PIVOT_MIN_KM,
+    });
+    this.camera.position.copy(position);
+    this.controls.target.copy(target);
+  }
+
   private animate = (): void => {
     this.animationHandle = requestAnimationFrame(this.animate);
+    this.flyToCursor();
     this.controls.update();
     this.fitClipPlanes();
     this.camera.updateMatrixWorld();
@@ -445,6 +508,7 @@ export class InspectorScene {
     this.clear();
     cancelAnimationFrame(this.animationHandle);
     this.resizeObserver.disconnect();
+    this.renderer.domElement.removeEventListener('wheel', this.handleWheel);
     this.controls.dispose();
     this.shapeGenerator.dispose();
     this.renderer.dispose();

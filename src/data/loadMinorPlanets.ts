@@ -1,3 +1,4 @@
+import { dataUrl } from './dataUrl';
 import { HABITAT_TYPE_ORDER } from './habitatCatalog';
 import { classifyMinorPlanet } from './minorPlanetClassification';
 import type { DecodeMinorPlanetsRequest, DecodeMinorPlanetsResponse } from './minorPlanets.worker';
@@ -42,11 +43,11 @@ export interface DecodedMinorPlanets {
 export async function loadMinorPlanets(targetEpochJD: number): Promise<DecodedMinorPlanets> {
   const [binaryResponse, namesResponse, spectralTypesResponse, habitatsResponse, populationsResponse] =
     await Promise.all([
-    fetch('/data/minor-planets.bin'),
-    fetch('/data/minor-planets-names.json'),
-    fetch('/data/minor-planets-spectral-types.json'),
-    fetch('/data/minor-planets-habitats.bin'),
-    fetch('/data/minor-planets-population.bin'),
+    fetch(dataUrl('minor-planets.bin')),
+    fetch(dataUrl('minor-planets-names.json')),
+    fetch(dataUrl('minor-planets-spectral-types.json')),
+    fetch(dataUrl('minor-planets-habitats.bin')),
+    fetch(dataUrl('minor-planets-population.bin')),
   ]);
   if (!binaryResponse.ok) {
     throw new Error(`Failed to load minor-planets.bin: ${binaryResponse.status} ${binaryResponse.statusText}`);

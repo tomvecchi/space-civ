@@ -1,3 +1,4 @@
+import { dataUrl } from './dataUrl';
 import type { PhysicalProperties, ShapeType } from './CelestialObject';
 import type { HabitatType } from './habitatCatalog';
 import type { HabitatDesign } from './habitatDesign';
@@ -41,7 +42,7 @@ export interface SyntheticShowcaseEntry {
 
 /** Small enough to load whole, same pattern as loadPlanets. */
 export async function loadHabitatShowcase(): Promise<HabitatShowcaseEntry[]> {
-  const response = await fetch('/data/habitat-showcase.json');
+  const response = await fetch(dataUrl('habitat-showcase.json'));
   if (!response.ok) {
     throw new Error(
       `Failed to load habitat-showcase.json: ${response.status} ${response.statusText} — run \`npm run data:showcase\` to generate it.`,

@@ -14,6 +14,9 @@ import { MOON_COLOR, PLANET_COLORS } from './planetColors';
 import { FINE_UNIT_SPHERE_GEOMETRY, TO_SCALE_RENDER_ORDER, UNIT_SPHERE_GEOMETRY } from './toScaleRendering';
 import { planetTexture } from '../scene-inspector/shapes/planetTextures';
 import { worldDressing, type WorldDressing } from '../scene-inspector/shapes/worldDressing';
+import { hasReferenceShape, loadReferenceShape, referenceSpectralType } from '../scene-inspector/shapes/referenceShapes';
+import { regolithSeed, withRockSurface } from '../scene-inspector/shapes/rockSurface';
+import { spectralTypeAppearance } from '../data/spectralTypeColor';
 
 interface Entry {
   id: string;
@@ -27,6 +30,13 @@ interface Entry {
   dressing?: WorldDressing;
   /** Toward the Sun from this body, scene frame — fixed, since the epoch is. Set for a dressed body, whose sky it lights. */
   sunDirection?: THREE.Vector3;
+  /**
+   * For a body drawn in its measured shape (see referenceShapes.ts), tidally locked: the planet its +X
+   * keeps facing, and its orbit's normal, which its pole (+Y) keeps to.
+   */
+  lockedTo?: { parentId: string; pole: THREE.Vector3 };
+  /** Fetches its measured shape — once, the first time it's resolved; cleared once called. */
+  loadShape?: () => void;
 }
 
 /**
@@ -79,15 +89,23 @@ export class PlanetSphereField {
       // side of the planet. It was `transparent: true` for a while, purely so TO_SCALE_RENDER_ORDER
       // could place it *after* the then-depthTest:false orbit lines — and drawing last is exactly what
       // made it paint over things it should have been behind. See TO_SCALE_RENDER_ORDER.
+      const dimensionsKm = object.physical.dimensionsKm;
+      // A body with a measured shape (Phobos, Deimos) is rock, as an asteroid is: coloured by its type,
+      // in the regolith's colouring (relief is for the inspector — see RockSurfaceOptions.relief).
+      const reference = hasReferenceShape(object.id);
+      const rock = reference ? spectralTypeAppearance(referenceSpectralType(object.id)) : undefined;
       const material = new THREE.MeshStandardMaterial({
-        color,
+        color: rock?.color ?? color,
         map: map ?? null,
-        roughness: map ? 0.85 : 0.9,
-        metalness: map ? 0 : 0.05,
+        roughness: rock?.roughness ?? (map ? 0.85 : 0.9),
+        metalness: rock?.metalness ?? (map ? 0 : 0.05),
         fog: false,
       });
+      if (reference) {
+        const radiusKm = dimensionsKm ? Math.max(...dimensionsKm) : (object.physical.radiusKm ?? 1);
+        withRockSurface(material, { radiusKm, kmPerUnit: 1, seed: regolithSeed(object.id), relief: false });
+      }
 
-      const dimensionsKm = object.physical.dimensionsKm;
       let radiusSceneUnits: number;
       let scale: [number, number, number];
       if (dimensionsKm) {
@@ -145,7 +163,7 @@ export class PlanetSphereField {
         );
       }
 
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(geometry, material);
       mesh.visible = false;
       // See TO_SCALE_RENDER_ORDER's comment: orbit lines render with depthTest:false and would
       // otherwise paint over this sphere regardless of actual depth.
@@ -153,6 +171,20 @@ export class PlanetSphereField {
       mesh.scale.set(...scale);
       mesh.quaternion.copy(orientation);
       this.group.add(mesh);
+      // Its measured shape, in km, replaces the ellipsoid — fetched the first time it's drawn, not before.
+      const loadShape = reference
+        ? () =>
+            loadReferenceShape(object.id)
+              ?.then((geometry) => {
+                mesh.geometry = geometry;
+                mesh.scale.setScalar(1 / AU_KM);
+              })
+              .catch((error: unknown) => console.error(`Failed to load ${object.name}'s shape:`, error))
+        : undefined;
+      const lockedTo =
+        reference && object.parentId !== undefined
+          ? { parentId: object.parentId, pole: toSceneVector(ringPlaneNormal(object.elements.iDeg, object.elements.omDeg, 0)).normalize() }
+          : undefined;
 
       if (dressing) {
         dressing.group.scale.setScalar(radiusSceneUnits);
@@ -181,7 +213,7 @@ export class PlanetSphereField {
         return attachmentMesh;
       });
 
-      this.entries.push({ id: object.id, mesh, material, radiusSceneUnits, attachmentMeshes, dressing, sunDirection: sunDirectionScene });
+      this.entries.push({ id: object.id, mesh, material, radiusSceneUnits, attachmentMeshes, dressing, sunDirection: sunDirectionScene, lockedTo, loadShape });
     }
   }
 
@@ -192,6 +224,7 @@ export class PlanetSphereField {
       if (!position) continue;
       entry.mesh.position.copy(position);
       entry.dressing?.group.position.copy(position);
+      if (entry.lockedTo) this.faceParent(entry.mesh, entry.lockedTo, planetMarkers);
       for (const attachmentMesh of entry.attachmentMeshes) {
         attachmentMesh.position.copy(position);
       }
@@ -210,6 +243,10 @@ export class PlanetSphereField {
       const diameterPx = projectedDiameterPx(entry.radiusSceneUnits, distance, camera.fov, viewportHeightPx);
       const resolved = diameterPx >= MIN_RESOLVED_DIAMETER_PX;
       entry.mesh.visible = resolved;
+      if (resolved && entry.loadShape) {
+        entry.loadShape();
+        entry.loadShape = undefined;
+      }
       planetMarkers.setMarkerVisible(entry.id, !resolved);
       if (entry.dressing) entry.dressing.group.visible = resolved;
       for (const attachmentMesh of entry.attachmentMeshes) {
@@ -225,8 +262,22 @@ export class PlanetSphereField {
     }
   }
 
+  /** Turns a tidally locked body's +X to its planet, its pole (+Y) as near its orbit's normal as that allows. */
+  private faceParent(mesh: THREE.Mesh, lockedTo: { parentId: string; pole: THREE.Vector3 }, planetMarkers: PlanetMarkers): void {
+    const parent = planetMarkers.getPositionById(lockedTo.parentId);
+    if (!parent) return;
+    const toward = parent.clone().sub(mesh.position);
+    if (toward.lengthSq() === 0) return;
+    toward.normalize();
+    const pole = lockedTo.pole.clone().addScaledVector(toward, -lockedTo.pole.dot(toward)).normalize();
+    const third = new THREE.Vector3().crossVectors(toward, pole);
+    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(toward, pole, third));
+  }
+
   dispose(): void {
     for (const entry of this.entries) {
+      // A measured shape is the mesh's own; the shared unit spheres aren't.
+      if (entry.mesh.geometry !== UNIT_SPHERE_GEOMETRY && entry.mesh.geometry !== FINE_UNIT_SPHERE_GEOMETRY) entry.mesh.geometry.dispose();
       entry.material.dispose();
       entry.dressing?.dispose();
       // Unlike the shared UNIT_SPHERE_GEOMETRY, an attachment's geometry is per-instance (a ring's

@@ -2,24 +2,11 @@ import { useEffect, useState } from 'react';
 import type { HabitatType } from '../data/habitatCatalog';
 import { HABITAT_GROUPS, HABITAT_LABEL, HABITAT_TYPE_ORDER } from '../data/habitatCatalog';
 import type { MinorPlanetCategory } from '../data/minorPlanetClassification';
-import {
-  MINOR_PLANET_CATEGORY_COLOR,
-  MINOR_PLANET_CATEGORY_LABEL,
-  MINOR_PLANET_CATEGORY_ORDER,
-} from '../data/minorPlanetClassification';
-import {
-  COLOR_MODE_LABEL,
-  COLOR_MODE_ORDER,
-  HABITAT_GROUP_COLOR,
-  HABITAT_GROUP_LABEL,
-  HABITAT_GROUP_ORDER,
-  POPULATION_EMPTY_COLOR,
-  POPULATION_RAMP,
-  SIZE_RAMP,
-  type MinorPlanetColorMode,
-} from '../data/minorPlanetColorModes';
+import { MINOR_PLANET_CATEGORY_LABEL, MINOR_PLANET_CATEGORY_ORDER } from '../data/minorPlanetClassification';
+import { COLOR_MODE_LABEL, COLOR_MODE_ORDER, HABITAT_GROUP_LABEL, HABITAT_GROUP_ORDER, type MinorPlanetColorMode } from '../data/minorPlanetColorModes';
 import { useDebouncedCallback } from './hooks/useDebouncedCallback';
 import { useAppStore } from './store';
+import { HABITAT_GROUP_COLOR, MEGASTRUCTURE_COLOR, MINOR_PLANET_CATEGORY_COLOR, POPULATION_EMPTY_COLOR, POPULATION_RAMP, SIZE_RAMP, SYNTHETIC_COLOR } from '../data/palette';
 
 function hexColor(color: number): string {
   return `#${color.toString(16).padStart(6, '0')}`;
@@ -262,9 +249,8 @@ export function FilterPanel() {
           {/*
             Ruled off from the dynamical categories above because it isn't one: synthetic bodies are
             the hand-authored habitats, swarms and stations, and they sit on this legend only
-            because they're drawn in the same style as the catalog dots. Its swatch is hollow for
-            the same reason — each one is coloured by whichever category its own orbit falls in (see
-            PlanetMarkers.markerStyleFor), so no single filled colour would be truthful.
+            because they're drawn in the same style as the catalog dots. They have a colour of their
+            own in category mode (SYNTHETIC_COLOR), not the dynamical class of their orbit.
           */}
           <li className="map-canvas__filters-category-extra">
             <label>
@@ -273,15 +259,14 @@ export function FilterPanel() {
                 checked={filters.showSynthetic}
                 onChange={() => patchFilters({ showSynthetic: !filters.showSynthetic })}
               />
-              <span className="map-canvas__legend-swatch map-canvas__legend-swatch--outline" />
-              Synthetic objects
+              <span className="map-canvas__legend-swatch" style={{ backgroundColor: hexColor(SYNTHETIC_COLOR) }} />
+              Standalone habitats
             </label>
           </li>
           {/*
             Megastructures get their own switch rather than riding along with the synthetic bodies
             above: four objects against 2,411, one of which holds more residents than the entire rest
-            of the authored fleet. Hollow swatch for the same reason as the row above — they take the
-            dynamical colour of whatever orbit they sit in.
+            of the authored fleet. Their own colour too (MEGASTRUCTURE_COLOR), distinct from the rest.
           */}
           <li>
             <label>
@@ -290,7 +275,7 @@ export function FilterPanel() {
                 checked={filters.showMegastructures}
                 onChange={() => patchFilters({ showMegastructures: !filters.showMegastructures })}
               />
-              <span className="map-canvas__legend-swatch map-canvas__legend-swatch--outline" />
+              <span className="map-canvas__legend-swatch" style={{ backgroundColor: hexColor(MEGASTRUCTURE_COLOR) }} />
               Megastructures
             </label>
           </li>

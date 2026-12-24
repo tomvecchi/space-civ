@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  CLOUD_MIN_CEILING_M,
+  cloudyStrips,
+  hasClouds,
   LAND_BIOMES,
   LAND_CELL_M,
   LAND_LAYOUTS,
@@ -164,5 +167,18 @@ describe('water biomes', () => {
     expect(landscapeParameters(strip, { ...OPTIONS, biome: 'skerries' }).riverHalfWidth).toBe(
       landscapeParameters(strip, { ...OPTIONS, biome: 'temperate' }).riverHalfWidth,
     );
+  });
+});
+
+describe('interior clouds', () => {
+  it('need a couple of kilometres of headroom', () => {
+    expect(hasClouds(CLOUD_MIN_CEILING_M)).toBe(true);
+    expect(hasClouds(CLOUD_MIN_CEILING_M - 1)).toBe(false);
+  });
+
+  it('cover the run of levels from the first with the headroom to the last', () => {
+    expect(cloudyStrips([300, 300, 300])).toBeUndefined();
+    expect(cloudyStrips([300, 300, 4_000])).toEqual([2, 2]);
+    expect(cloudyStrips([2_500, 2_500, 6_000])).toEqual([0, 2]);
   });
 });

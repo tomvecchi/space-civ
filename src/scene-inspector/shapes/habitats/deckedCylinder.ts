@@ -16,7 +16,7 @@ import {
   type SurfacePoint,
 } from './habitatModel';
 import { habitatMaterials, type HabitatMaterials, type StructuralFinish } from './habitatMaterials';
-import { landBiome, landLayout, landMaterial } from './landscape';
+import { cloudCover, cloudDeck, cloudyStrips, INTERIOR_CLOUD_HEIGHT_M, landBiome, landLayout, landMaterial, type CloudCover, type LandStrip } from './landscape';
 import { hullSolarBand, separatePowerGear, type PowerSupply } from './powerSource';
 
 /**
@@ -100,20 +100,32 @@ function buildDeckedCylinder(design: RotatingDesign, seed: number, finish: Struc
     mirrored: (design.levelCount ?? 1) <= MIRROR_MAX_LEVELS,
   };
 
+  // Clouds over whichever levels have the headroom: each deck up to the underside of the next, the
+  // innermost up to the core — or, with none, the axis.
+  const unitM = design.spinRadiusM / R;
+  const deckThickness = DECK_THICKNESS * deckSpacing;
+  const levelRadii = [LAND_RADIUS_R * R, ...deckRadii];
+  const ceilingsM = levelRadii.map((radius, level) => {
+    const above = level + 1 < levelRadii.length ? levelRadii[level + 1] + deckThickness : (layout.coreRadius ?? 0);
+    return (radius - above) * unitM;
+  });
+  const strip: LandStrip = { lengthM: TAU * LAND_RADIUS_R * R * unitM, widthM: L * unitM, periodic: true };
+  const cloudy = cloudyStrips(ceilingsM);
+  const clouds = cloudy ? cloudCover(strip, seed, { strips: cloudy }) : undefined;
+
   const rotor = new THREE.Group();
   rotor.add(
     new THREE.Mesh(buildShell(layout, seed), materials.hull),
-    buildLand(layout, deckRadii, design, seed),
+    buildLand(layout, levelRadii, strip, design, seed, clouds),
     new THREE.Mesh(buildRotorFrame(layout), materials.frame),
   );
   const innerSky = buildInnerSky(layout);
   if (innerSky) rotor.add(Object.assign(new THREE.Mesh(innerSky, materials.artificialSky), { name: 'inner sky' }));
   const glazing = buildGlazing(layout);
   if (glazing) rotor.add(new THREE.Mesh(glazing, materials.glass));
-  const deckThickness = DECK_THICKNESS * deckSpacing;
+  if (clouds && cloudy) rotor.add(cloudDeck(buildCloudSheets(layout, levelRadii, cloudy, INTERIOR_CLOUD_HEIGHT_M / unitM), clouds));
   if (deckRadii.length > 0) rotor.add(Object.assign(new THREE.Mesh(buildDeckUndersides(L, deckRadii, deckThickness), materials.artificialSky), { name: 'deck undersides' }));
   rotor.add(new THREE.Mesh(buildDeckEnds(layout, deckRadii, deckThickness), materials.frame));
-  const unitM = design.spinRadiusM / R;
   if (power?.mounting === 'hull' && power.solarArrayAreaM2 !== undefined) {
     // Side-on to the Sun, a band `width` long shows it 2R × width however it turns.
     const width = Math.min(power.solarArrayAreaM2 / unitM ** 2 / (2 * R), L);
@@ -137,6 +149,7 @@ function buildDeckedCylinder(design: RotatingDesign, seed: number, finish: Struc
     // From the sunward side, a little above, where the mirror's face and the lit end show.
     viewDirection: new THREE.Vector3(1, 0.45, 0.75),
     sunAlignment: 'azimuth',
+    animate: clouds ? (elapsedS) => clouds.update(elapsedS) : undefined,
   });
 }
 
@@ -303,27 +316,26 @@ function buildGlazing(layout: Layout): THREE.BufferGeometry | null {
  * the deck index seeding each level differently. Every level is a ring round the axis by the
  * cylinder's length across. Straight along the axis, so a couple of segments that way suffice.
  */
-function buildLand(layout: Layout, deckRadii: number[], design: RotatingDesign, seed: number): THREE.Mesh {
-  const { R, L } = layout;
-  const levels = [LAND_RADIUS_R * R, ...deckRadii];
-  const geometry = mergeGeometries(
-    levels.map((radius, level) =>
-      gridSurface(144, 2, (u, v) => {
-        const angle = u * TAU;
-        return {
-          position: cylinderPoint(radius, angle, (v - 0.5) * L),
-          normal: outward(angle).negate(),
-          land: new THREE.Vector3(u, v, level),
-        };
-      }),
-    ),
-  );
-  const metresPerUnit = design.spinRadiusM / R;
-  const material = landMaterial(
-    { lengthM: TAU * LAND_RADIUS_R * R * metresPerUnit, widthM: L * metresPerUnit, periodic: true },
-    { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed) },
-  );
+function buildLand(layout: Layout, levelRadii: number[], strip: LandStrip, design: RotatingDesign, seed: number, clouds: CloudCover | undefined): THREE.Mesh {
+  const { L } = layout;
+  const geometry = mergeGeometries(levelRadii.map((radius, level) => gridSurface(144, 2, levelSurface(L, radius, level))));
+  const material = landMaterial(strip, { densityPerKm2: design.densityPerKm2, seed, layout: landLayout(seed), biome: landBiome(seed), clouds });
   return new THREE.Mesh(geometry, material);
+}
+
+/** Level `level`'s land as a surface at `radius`, facing the axis and carrying its `landUV`. */
+function levelSurface(L: number, radius: number, level: number): (u: number, v: number) => SurfacePoint {
+  return (u, v) => {
+    const angle = u * TAU;
+    return { position: cylinderPoint(radius, angle, (v - 0.5) * L), normal: outward(angle).negate(), land: new THREE.Vector3(u, v, level) };
+  };
+}
+
+/** The cloud deck over each level from `cloudy[0]` to `cloudy[1]`: a sheet `height` in from its land, over the same (along, across). */
+function buildCloudSheets(layout: Layout, levelRadii: number[], cloudy: [number, number], height: number): THREE.BufferGeometry {
+  const sheets: THREE.BufferGeometry[] = [];
+  for (let level = cloudy[0]; level <= cloudy[1]; level++) sheets.push(gridSurface(144, 2, levelSurface(layout.L, levelRadii[level] - height, level)));
+  return mergeGeometries(sheets);
 }
 
 /**

@@ -4,17 +4,10 @@ import { asteroidComposition } from '../../../data/asteroidComposition';
 import type { MillennialSphereDesign } from '../../../data/habitatDesign';
 import { POWER_PER_RESIDENT_W } from '../../../data/habitatCatalog';
 import { fusionPlant, habitatDesign } from '../../../data/habitatSizing';
-import type { LandscapeParameters } from './landscape';
-import {
-  buildMillennialSphere,
-  compartments,
-  MAX_STRANDS,
-  octahedralAxes,
-  strandNetwork,
-  strandStock,
-  TUBE_ACROSS_M,
-  URBAN_DENSITY_PER_KM2,
-} from './millennialSphere';
+import { buildMillennialSphere, octahedralAxes } from './millennialSphere';
+import { builtVolume, compartments, FLOOR_HEIGHT_M, LIGHT_SOURCES, URBAN_DENSITY_PER_KM2 } from './zeroGCommon';
+import { crowding, rollZeroG, ZERO_G_CLIMATES, type ZeroGRolls } from './zeroGInterior';
+import { ZERO_G_LAYOUTS, type ZeroGLayout } from './zeroGLayouts';
 
 /** A generated sphere on a host of `diameterKm`, with its population. */
 function sphere(diameterKm: number): { design: MillennialSphereDesign; population: number } {
@@ -23,193 +16,217 @@ function sphere(diameterKm: number): { design: MillennialSphereDesign; populatio
   return { design: record.geometry, population: record.population ?? 0 };
 }
 
-/** A camera at `position` (in the model's own frame, sphere radii), looking at the middle. */
-function view(model: ReturnType<typeof buildMillennialSphere>, position: THREE.Vector3, heightPx = 1000) {
-  const camera = new THREE.PerspectiveCamera(50, 1, 1e-6, 100);
-  model.object.updateMatrixWorld(true);
-  // The model's own frame sits under finishModel's normalising scale; the content is its grandchild.
-  const content = model.object.children[0].children[0];
-  camera.position.copy(content.localToWorld(position.clone()));
-  camera.lookAt(content.localToWorld(new THREE.Vector3(0, 0, 0.001)));
-  camera.updateMatrixWorld(true);
-  return { camera, heightPx };
+/**
+ * Every instance in the interior: its centre, the radius of a ball of its volume — what it holds — and how
+ * far from the sphere's middle its farthest bounding-box corner reaches.
+ */
+function placements(model: THREE.Object3D): { name: string; centre: THREE.Vector3; radius: number; reach: number }[] {
+  const found: { name: string; centre: THREE.Vector3; radius: number; reach: number }[] = [];
+  const interior = model.getObjectByName('zero-g interior')!;
+  const matrix = new THREE.Matrix4();
+  const [position, turn, scale] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+  interior.traverse((node) => {
+    if (!(node instanceof THREE.InstancedMesh)) return;
+    node.geometry.computeBoundingBox();
+    node.geometry.computeBoundingSphere();
+    const { min, max } = node.geometry.boundingBox!;
+    const ball = node.geometry.boundingSphere!;
+    const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => new THREE.Vector3(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z));
+    const size = max.clone().sub(min);
+    for (let index = 0; index < node.count; index++) {
+      node.getMatrixAt(index, matrix);
+      matrix.decompose(position, turn, scale);
+      // Two bounds on how far it reaches — its box's corners, its bounding ball's — of which the nearer is the tighter.
+      const reach = Math.min(
+        Math.max(...corners.map((corner) => corner.clone().applyMatrix4(matrix).length())),
+        ball.center.clone().applyMatrix4(matrix).length() + ball.radius * Math.max(scale.x, scale.y, scale.z),
+      );
+      // The geometry's own volume, taken as its box's for a box and a ball's for the rest.
+      const boxVolume = size.x * size.y * size.z * scale.x * scale.y * scale.z;
+      const volume = node.geometry.type === 'BoxGeometry' ? boxVolume : (Math.PI / 6) * boxVolume;
+      found.push({ name: node.name, centre: position.clone(), radius: Math.cbrt((3 * volume) / (4 * Math.PI)), reach });
+    }
+  });
+  return found;
 }
 
-/** The city tubes shown, as meshes. */
-function shownTubes(model: ReturnType<typeof buildMillennialSphere>): THREE.Mesh[] {
-  return (model.object.getObjectByName('city tubes') as THREE.Group).children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh && child.visible);
-}
+const build = (diameterKm: number, rolls: Partial<ZeroGRolls>) => {
+  const { design, population } = sphere(diameterKm);
+  return buildMillennialSphere(design, population, 7, undefined, rolls);
+};
 
-describe('compartments', () => {
-  it('packs 13 spheres a third the size, cuboctahedrally — touching, never overlapping', () => {
-    const cells = compartments();
-    expect(cells).toHaveLength(13);
-    for (const a of cells) {
-      expect(a.centre.length() + a.radius).toBeLessThanOrEqual(1 + 1e-9);
-      for (const b of cells) if (a !== b) expect(a.centre.distanceTo(b.centre)).toBeGreaterThanOrEqual(a.radius + b.radius - 1e-9);
-    }
+describe('builtVolume', () => {
+  it("is the people's floor at a dense city's density, a storey deep", () => {
+    const radiusM = 1000;
+    const volume = builtVolume(30_000, radiusM);
+    expect(volume * radiusM ** 3).toBeCloseTo((30_000 / URBAN_DENSITY_PER_KM2) * 1e6 * FLOOR_HEIGHT_M, 3);
   });
 });
 
-describe('strandStock', () => {
-  it('gives the people tube surface at a dense city’s density, on tubes 100 m thick', () => {
-    const { design, population } = sphere(3);
-    const stock = strandStock(design, population);
-    expect(stock.tubeRadius * 2 * design.radiusM).toBeCloseTo(TUBE_ACROSS_M, 6);
-    const areaKm2 = (Math.PI * TUBE_ACROSS_M * stock.strandLength * design.radiusM) / 1e6;
-    expect(population / areaKm2).toBeCloseTo(URBAN_DENSITY_PER_KM2, 0);
-    expect(stock.densityPerKm2).toBeCloseTo(URBAN_DENSITY_PER_KM2, 0);
+describe('rollZeroG', () => {
+  it('rolls every layout, climate and light source across enough spheres, the same each time for a seed', () => {
+    const layouts = new Set<string>();
+    const climates = new Set<string>();
+    const lights = new Set<string>();
+    for (let seed = 0; seed < 600; seed++) {
+      const rolls = rollZeroG(seed, 0.01);
+      layouts.add(rolls.layout);
+      climates.add(rolls.climate);
+      lights.add(rolls.light);
+    }
+    expect([...layouts].sort()).toEqual([...ZERO_G_LAYOUTS].sort());
+    expect([...climates].sort()).toEqual([...ZERO_G_CLIMATES].sort());
+    expect([...lights].sort()).toEqual([...LIGHT_SOURCES].sort());
+    expect(rollZeroG(42, 0.01)).toEqual(rollZeroG(42, 0.01));
   });
 
-  it('thins the tubes in a small sphere, where 100 m would crowd its compartments', () => {
-    const { design, population } = sphere(0.3);
-    const stock = strandStock(design, population);
-    expect(stock.tubeRadius * 2 * design.radiusM).toBeLessThan(TUBE_ACROSS_M);
-    expect(stock.tubeRadius * 2).toBeLessThanOrEqual((0.12 / 3) * 1.000001);
-  });
-
-  it('crowds a small sphere with strand and thins a large one out', () => {
-    // How much of the sphere's face its tubes would cover, laid side by side: the density, as they show it.
-    const coverage = ({ design, population }: { design: MillennialSphereDesign; population: number }) => {
-      const stock = strandStock(design, population);
-      return (stock.strandLength * 2 * stock.tubeRadius) / Math.PI;
-    };
-    expect(coverage(sphere(1))).toBeGreaterThan(1.5);
-    expect(coverage(sphere(30))).toBeLessThan(0.5);
-  });
-
-  it('thickens the tubes rather than adding strands, past the cap', () => {
-    // No catalogued sphere is crowded enough to reach the cap: forty times the people is.
-    const { design, population } = sphere(100);
-    const stock = strandStock(design, population * 40);
-    expect(stock.tubeRadius * 2 * design.radiusM).toBeGreaterThan(TUBE_ACROSS_M);
-    expect(strandNetwork(stock).strands.length).toBeLessThan(MAX_STRANDS * 1.3);
-  });
-});
-
-describe('strandNetwork', () => {
-  it('lays about the strand needed, the same in every compartment, and inside it', () => {
-    for (const size of [1, 3, 30]) {
-      const { design, population } = sphere(size);
-      const stock = strandStock(design, population);
-      const { strands, laid } = strandNetwork(stock);
-      // Whole symmetric sets, so not exactly: within a symmetry set's worth.
-      expect(laid / stock.strandLength).toBeGreaterThan(0.6);
-      expect(laid / stock.strandLength).toBeLessThan(1.8);
-      expect(strands.length % 13).toBe(0);
-      const cells = compartments();
-      for (const { points, compartment } of strands) {
-        for (const point of points) expect(point.distanceTo(cells[compartment].centre)).toBeLessThanOrEqual(cells[compartment].radius + 1e-9);
-      }
+  it('lights a spindle down its axis, and never lights a city on the walls from them', () => {
+    for (let seed = 0; seed < 600; seed++) {
+      const { layout, light } = rollZeroG(seed, 0.01);
+      if (layout === 'spindle') expect(light).toBe('axis');
+      else expect(light).not.toBe('axis');
+      if (layout === 'insideOut') expect(light).not.toBe('walls');
     }
   });
 
-  it('runs its through-strands wall to wall through the hub', () => {
-    const { design, population } = sphere(3);
-    const { strands } = strandNetwork(strandStock(design, population));
-    const home = compartments()[0];
-    const through = strands.filter(({ points, compartment }) => compartment === 0 && points[0].distanceTo(points[points.length - 1]) > 1e-6);
-    expect(through.length).toBeGreaterThanOrEqual(3);
-    for (const { points } of through) {
-      expect(points[0].distanceTo(home.centre)).toBeCloseTo(home.radius, 9);
-      expect(points[points.length - 1].distanceTo(home.centre)).toBeCloseTo(home.radius, 9);
-      expect(points[Math.floor(points.length / 2)].distanceTo(home.centre)).toBeLessThan(1e-9);
-    }
-  });
-
-  it('is octahedrally symmetric: a quarter turn about any cube axis gives back the same strands', () => {
-    const { design, population } = sphere(30);
-    const { strands } = strandNetwork(strandStock(design, population));
-    const home = compartments()[0].centre;
-    const mine = strands.filter((strand) => strand.compartment === 0).map(({ points }) => points.map((point) => point.clone().sub(home)));
-    // A through-strand by its two ends, either way round; a ring by its plane and radius.
-    const round = (value: number) => (Math.abs(value) < 5e-7 ? 0 : value).toFixed(6);
-    const key = (points: THREE.Vector3[]) => {
-      const first = points[0];
-      const last = points[points.length - 1];
-      if (first.distanceTo(last) > 1e-6) return [first, last].map((point) => point.toArray().map(round).join(',')).sort().join('|');
-      const normal = points[1].clone().cross(points[Math.floor(points.length / 4)]).normalize();
-      // Either way up: signed by its first component that isn't rounding noise.
-      const sign = Math.sign(normal.toArray().find((value) => Math.abs(value) > 1e-6) ?? 1);
-      return `ring ${normal.multiplyScalar(sign).toArray().map(round).join(',')} ${round(first.length())}`;
-    };
-    const keys = new Set(mine.map(key));
-    expect(keys.size).toBe(mine.length);
-    for (const axis of [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]) {
-      const turn = new THREE.Quaternion().setFromAxisAngle(axis, Math.PI / 2);
-      for (const points of mine) expect(keys.has(key(points.map((point) => point.clone().applyQuaternion(turn))))).toBe(true);
-    }
-  });
-});
-
-describe('octahedralAxes', () => {
-  it('comes a whole symmetry set at a time, simplest first: 3 axes, 6 edges, 4 diagonals', () => {
-    expect(octahedralAxes(3)).toHaveLength(3);
-    expect(octahedralAxes(4)).toHaveLength(9);
-    expect(octahedralAxes(10)).toHaveLength(13);
-    expect(octahedralAxes(14).length).toBeGreaterThan(13);
+  it('leans a crowded sphere toward froth and the fractal, a sparse one toward swarms and reefs', () => {
+    const share = (volume: number, layouts: ZeroGLayout[]) =>
+      Array.from({ length: 2000 }, (_, seed) => rollZeroG(seed, volume).layout).filter((layout) => layouts.includes(layout)).length;
+    const crowded = 0.5;
+    const sparse = 1e-7;
+    expect(crowding(crowded)).toBeGreaterThan(0.9);
+    expect(crowding(sparse)).toBe(0);
+    expect(share(crowded, ['froth', 'savage'])).toBeGreaterThan(share(sparse, ['froth', 'savage']) * 1.5);
+    expect(share(sparse, ['lanternSwarm'])).toBeGreaterThan(share(crowded, ['lanternSwarm']) * 1.5);
   });
 });
 
 describe('buildMillennialSphere', () => {
-  it('shows the city tubes of the compartments near the camera, and none from far away', () => {
-    const { design, population } = sphere(30);
-    const model = buildMillennialSphere(design, population, 1);
-    model.update(0, view(model, new THREE.Vector3(0, 0.62, 0)));
-    const near = shownTubes(model);
-    expect(near.length).toBeGreaterThan(0);
-    expect(near.length).toBeLessThan(13);
-    const far = buildMillennialSphere(design, population, 1);
-    far.update(0, view(far, new THREE.Vector3(0, 0, 50)));
-    expect(shownTubes(far)).toHaveLength(0);
-  });
-
-  it('wraps each tube in the zero-g city: all streets and blocks, no water, at real size', () => {
-    const { design, population } = sphere(3);
-    const model = buildMillennialSphere(design, population, 1);
-    // Close enough, from the middle, for every compartment's tubes.
-    model.update(0, view(model, new THREE.Vector3(0, 0, 0.001), 100_000));
-    const tubes = shownTubes(model);
-    expect(tubes).toHaveLength(13);
-    const material = tubes[0].material as THREE.Material;
-    expect(material.customProgramCacheKey()).toBe('habitat-land');
-    const landscape = material.userData.landscape as LandscapeParameters;
-    expect(landscape.urbanFraction).toBe(1);
-    expect(landscape.lakes).toBe(false);
-    expect(landscape.riverHalfWidth).toBe(0);
-    expect(landscape.periodic).toBe(true);
-    // Tube surface, all compartments: about what the people need, give or take the whole symmetry sets.
-    const stock = strandStock(design, population);
-    const { laid } = strandNetwork(stock);
-    let area = 0;
-    for (const tube of tubes) {
-      const positions = tube.geometry.getAttribute('position');
-      const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-      for (let index = 0; index < positions.count; index += 3) {
-        a.fromBufferAttribute(positions, index);
-        b.fromBufferAttribute(positions, index + 1);
-        c.fromBufferAttribute(positions, index + 2);
-        area += b.sub(a).cross(c.sub(a)).length() / 2;
+  it('builds every layout, small to giant, with everything inside the shell', () => {
+    for (const diameterKm of [0.1, 3, 300]) {
+      for (const layout of ZERO_G_LAYOUTS) {
+        const model = build(diameterKm, { layout });
+        expect(model.object.userData.interior.layout).toBe(layout);
+        for (const { name, reach } of placements(model.object)) {
+          // Inside the shell: the fractal's glass tiers just touch it, by design.
+          expect(reach, `${layout} ${name} at ${diameterKm} km`).toBeLessThanOrEqual(1 + 2e-3);
+        }
+        model.dispose();
       }
     }
-    // A 12-sided tube is a touch under a round one's surface.
-    expect(area / (laid * 2 * Math.PI * stock.tubeRadius)).toBeGreaterThan(0.95);
-    expect(area / (laid * 2 * Math.PI * stock.tubeRadius)).toBeLessThan(1.01);
   });
 
-  it('floats gardens round every hub', () => {
-    const { design, population } = sphere(3);
-    const model = buildMillennialSphere(design, population, 1);
-    const gardens = model.object.getObjectByName('zero-g gardens') as THREE.InstancedMesh;
-    expect(gardens.count).toBe(13 * 14);
+  it('keeps every layout to a few thousand instances, however many people', () => {
+    for (const layout of ZERO_G_LAYOUTS) {
+      const total = placements(build(300, { layout }).object).length;
+      expect(total, layout).toBeLessThan(7000);
+    }
   });
 
-  it('shrinks its gardens with a small sphere, so they don’t crowd its compartments', () => {
+  it('holds its city at its real size where the sphere is small enough to see it', () => {
     const { design, population } = sphere(3);
-    const small = strandStock({ ...design, radiusM: 50 }, population);
-    const compartment = compartments()[0].radius;
-    expect(small.gardenRadius * 2).toBeLessThan(0.1 * compartment);
-    expect(small.gardenRadius).toBeLessThan(small.tubeRadius);
+    const volume = builtVolume(population, design.radiusM);
+    for (const layout of ['froth', 'lanternSwarm'] as const) {
+      const modules = placements(buildMillennialSphere(design, population, 7, undefined, { layout }).object).filter(({ name }) => name === 'froth bubbles' || name === 'lantern modules');
+      expect(modules.length).toBeGreaterThan(40);
+      const drawn = modules.reduce((sum, { radius }) => sum + (4 / 3) * Math.PI * radius ** 3, 0);
+      expect(drawn / volume, layout).toBeGreaterThan(0.6);
+      expect(drawn / volume, layout).toBeLessThan(1.6);
+    }
+  });
+
+  it("draws Savage's fractal three tiers deep, the smallest the city", () => {
+    const model = build(3, { layout: 'savage' });
+    const tier = (name: string) => model.object.getObjectByName(name) as THREE.InstancedMesh | undefined;
+    expect(tier('compartment shells')!.count).toBe(13);
+    expect(tier('sub-compartment shells')!.count).toBe(169);
+    const cells = ['fractal city', 'fractal gardens', 'fractal pools'].reduce((sum, name) => sum + (tier(name)?.count ?? 0), 0);
+    expect(cells).toBeLessThanOrEqual(13 ** 3);
+    expect(tier('fractal city')!.count).toBeGreaterThanOrEqual(0.25 * 13 ** 3 * 0.8);
+    // The packing it's built on: 13 spheres a third the size, touching, never overlapping.
+    const packing = compartments();
+    for (const a of packing) {
+      expect(a.centre.length() + a.radius).toBeLessThanOrEqual(1 + 1e-9);
+      for (const b of packing) if (a !== b) expect(a.centre.distanceTo(b.centre)).toBeGreaterThanOrEqual(a.radius + b.radius - 1e-9);
+    }
+  });
+
+  /** Each tower's base and the direction it rises (its +Y), in the sphere's frame. */
+  const towers = (layout: ZeroGLayout, name: string) => {
+    const mesh = build(3, { layout }).object.getObjectByName(name) as THREE.InstancedMesh;
+    const matrix = new THREE.Matrix4();
+    return Array.from({ length: mesh.count }, (_, index) => {
+      mesh.getMatrixAt(index, matrix);
+      const base = new THREE.Vector3().setFromMatrixPosition(matrix);
+      const up = new THREE.Vector3(0, 1, 0).transformDirection(matrix);
+      const height = new THREE.Vector3().setFromMatrixColumn(matrix, 1).length();
+      return { base, up, height };
+    });
+  };
+
+  it('stands the inside-out city on the inner wall, rising toward the open middle', () => {
+    const city = towers('insideOut', 'wall city');
+    expect(city.length).toBeGreaterThan(300);
+    for (const { base, up, height } of city) {
+      expect(base.length()).toBeCloseTo(0.975, 6);
+      expect(up.dot(base.clone().normalize())).toBeCloseTo(-1, 6);
+      expect(base.length() - height).toBeGreaterThanOrEqual(0.45 - 1e-9);
+    }
+  });
+
+  it('builds the onion on its shells, both faces, never across to the next', () => {
+    const model = build(3, { layout: 'onion' }).object;
+    const shells = model.getObjectByName('onion shells') as THREE.InstancedMesh;
+    const radii = Array.from({ length: shells.count }, (_, index) => {
+      const matrix = new THREE.Matrix4();
+      shells.getMatrixAt(index, matrix);
+      return new THREE.Vector3().setFromMatrixColumn(matrix, 0).length();
+    });
+    const city = towers('onion', 'onion towers');
+    let inward = 0;
+    for (const { base, up } of city) {
+      expect(radii.some((radius) => Math.abs(base.length() - radius) < 1e-6)).toBe(true);
+      expect(Math.abs(up.dot(base.clone().normalize()))).toBeCloseTo(1, 6);
+      if (up.dot(base) < 0) inward++;
+    }
+    expect(inward / city.length).toBeGreaterThan(0.3);
+    expect(inward / city.length).toBeLessThan(0.7);
+  });
+
+  it('roots the spindle’s towers on the axis, bristling straight out from it', () => {
+    for (const { base, up } of towers('spindle', 'spindle towers')) {
+      expect(Math.hypot(base.x, base.z)).toBeCloseTo(0.035, 6);
+      expect(up.y).toBeCloseTo(0, 6);
+      expect(up.dot(new THREE.Vector3(base.x, 0, base.z).normalize())).toBeCloseTo(1, 6);
+    }
+  });
+
+  it('shows its light source, and a centrepiece in an open middle the light isn’t in', () => {
+    expect(build(3, { layout: 'reef', light: 'core' }).object.getObjectByName('core sun')).toBeDefined();
+    expect(build(3, { layout: 'spindle', light: 'axis' }).object.getObjectByName('light tube')).toBeDefined();
+    const reef = build(3, { layout: 'reef', light: 'poles' }).object;
+    expect(reef.getObjectByName('polar light')).toBeDefined();
+    expect(reef.getObjectByName('central lake') ?? reef.getObjectByName('central forest')).toBeDefined();
+  });
+
+  it('measures the haze from the camera, in the sphere’s own frame', () => {
+    const model = build(3, { layout: 'froth' });
+    const camera = new THREE.PerspectiveCamera(50, 1, 1e-6, 100);
+    model.object.updateMatrixWorld(true);
+    const content = model.object.children[0].children[0];
+    camera.position.copy(content.localToWorld(new THREE.Vector3(0, 0, 3)));
+    camera.updateMatrixWorld(true);
+    model.update(5, { camera, heightPx: 1000 });
+    // Any interior material carries the shared uniforms; compile one to read them.
+    const bubbles = model.object.getObjectByName('froth bubbles') as THREE.Mesh;
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: '#include <common>\n#include <begin_vertex>',
+      fragmentShader: '#include <common>\n#include <color_fragment>\n#include <emissivemap_fragment>\n#include <fog_fragment>',
+    };
+    (bubbles.material as THREE.Material).onBeforeCompile(shader as never, undefined as never);
+    expect((shader.uniforms.uZgCamera.value as THREE.Vector3).z).toBeCloseTo(3, 6);
+    expect(shader.uniforms.uZgTime.value).toBe(5);
   });
 
   it('rings the equator with a radiator belt of the design’s area, when it has one', () => {
@@ -264,5 +281,14 @@ describe('buildMillennialSphere', () => {
     const acrossM = (reactor.boundingBox!.max.x - reactor.boundingBox!.min.x) * design.radiusM;
     expect(acrossM / (2 * 1.47 * drumRadiusM)).toBeCloseTo(1, 2);
     expect(acrossM / (2 * design.radiusM)).toBeLessThan(0.1);
+  });
+});
+
+describe('octahedralAxes', () => {
+  it('comes a whole symmetry set at a time, simplest first: 3 axes, 6 edges, 4 diagonals', () => {
+    expect(octahedralAxes(3)).toHaveLength(3);
+    expect(octahedralAxes(4)).toHaveLength(9);
+    expect(octahedralAxes(10)).toHaveLength(13);
+    expect(octahedralAxes(14).length).toBeGreaterThan(13);
   });
 });

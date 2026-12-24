@@ -34,8 +34,8 @@ interface AppState {
   swapSelection: () => void;
 
   /**
-   * Whether the 3D views (inspector viewport, the map's to-scale selected body) show the natural
-   * body or the habitat built from it. Global and sticky across selections, so you can click from
+   * Whether the inspector's viewport shows the natural body or the habitat built from it (the map's
+   * to-scale selected body always shows the habitat). Global and sticky across selections, so you can click from
    * habitat to habitat; each object resolves it for itself via `resolveBodyView`, since not every
    * object has both faces.
    */

@@ -1,23 +1,13 @@
 import * as THREE from 'three';
 import type { CelestialObject } from '../data/CelestialObject';
 import { SYNTHETIC_ONLY_TYPES } from '../data/habitatCatalog';
-import {
-  HABITAT_GROUP_COLOR,
-  habitatColorGroup,
-  POPULATION_EMPTY_COLOR,
-  POPULATION_RAMP,
-  sampleRamp,
-  SIZE_RAMP,
-  SIZE_RAMP_LOG_MAX,
-  SIZE_RAMP_LOG_MIN,
-  type MinorPlanetColorMode,
-} from '../data/minorPlanetColorModes';
-import { classifyMinorPlanet, MINOR_PLANET_CATEGORY_COLOR } from '../data/minorPlanetClassification';
+import { habitatColorGroup, sampleRamp, SIZE_RAMP_LOG_MAX, SIZE_RAMP_LOG_MIN, type MinorPlanetColorMode } from '../data/minorPlanetColorModes';
 import type { MinorPlanetFilterState } from '../data/minorPlanetFilters';
 import { addVectorsAU, type Vector3AU } from '../orbital-mechanics/coordinates';
 import { computePosition } from '../orbital-mechanics/kepler';
 import { toSceneVectorRelative } from './coordinateFrame';
 import { makeSoftPointTexture } from './markers';
+import { HABITAT_GROUP_COLOR, MEGASTRUCTURE_COLOR, POPULATION_EMPTY_COLOR, POPULATION_RAMP, SIZE_RAMP, SYNTHETIC_COLOR } from '../data/palette';
 
 /** Same as MinorPlanetField's: a synthetic body is part of the small-body population visually, so it gets the same dot. */
 const POINT_SIZE_PX = 3;
@@ -27,9 +17,6 @@ const PICK_SEARCH_RADIUS_CSS_PX = 6;
 
 /** See MinorPlanetField's constant of the same name: past this much fog a point is too faint to be a plausible click target, so it is excluded from picking rather than merely dimmed. */
 const FOG_PICK_DISCARD_THRESHOLD = 0.85;
-
-/** Same grey ShapeFactory's minorPlanet fallback uses — only reachable if a body's `parentId` names something unknown, which the synthetic-bodies build already rejects. */
-const ASTEROID_FALLBACK_COLOR = 0x8a7f6b;
 
 /**
  * Every synthetic (non-catalogue) body as one GPU point cloud — the Lagrange swarms, the orbital
@@ -71,7 +58,7 @@ export class SyntheticBodyField {
   private count: number;
   private absolutePositionsAU: Float64Array;
   private indexById = new Map<string, number>();
-  /** Dynamical class index per body, for 'category' colouring — computed once, since the orbits don't change. */
+  /** Each body's 'category' colour: synthetic or megastructure. */
   private categoryColorByIndex: number[];
   private lowercaseNames: string[];
   private pickScene = new THREE.Scene();
@@ -119,12 +106,11 @@ export class SyntheticBodyField {
       this.absolutePositionsAU[i * 3 + 1] = positionAU.y;
       this.absolutePositionsAU[i * 3 + 2] = positionAU.z;
 
-      // Classified off the *parent's* heliocentric orbit for a parent-relative body — the same
-      // substitution minorMoonHabitat makes, because a 42,000 km orbit around Earth says nothing
-      // about where in the solar system the body is, which is what a dynamical class describes.
-      const classifyFrom = (object.parentId ? elementsById.get(object.parentId) : undefined) ?? object.elements;
-      const category = classifyMinorPlanet(classifyFrom.a, classifyFrom.e);
-      this.categoryColorByIndex[i] = MINOR_PLANET_CATEGORY_COLOR[category] ?? ASTEROID_FALLBACK_COLOR;
+      // Not a dynamical class: these aren't minor planets, and coloured as the class of whatever orbit
+      // they sat in they vanished among the catalogue dots. Their own colour instead, one for the
+      // megastructures and one for everything else — the same split the filter panel's switches make.
+      const habitatType = object.authoredHabitat?.type;
+      this.categoryColorByIndex[i] = habitatType !== undefined && SYNTHETIC_ONLY_TYPES.has(habitatType) ? MEGASTRUCTURE_COLOR : SYNTHETIC_COLOR;
     }
 
     this.geometry = new THREE.BufferGeometry();
