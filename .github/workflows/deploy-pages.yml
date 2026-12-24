@@ -1,0 +1,59 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # The fetched catalogue (~100 MB raw) lives on the catalogue-v1 release, not in git.
+      - name: Download catalogue
+        run: npm run data:pull
+
+      # Habitat bins, showcase and statistics are derived offline from the catalogue + generator code.
+      - name: Derive data
+        run: npm run data:derived
+
+      - run: npm test
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      # base_path is "/<repo>" for a project site, "" for a user site or custom domain.
+      - name: Build
+        run: npm run build -- --base="${{ steps.pages.outputs.base_path }}/"
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

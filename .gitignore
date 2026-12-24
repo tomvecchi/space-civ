@@ -1,0 +1,39 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Raw cached JPL SBDB API responses (large, easily re-fetched via `npm run data:minor-planets`)
+data-pipeline/cache/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Large generated data — not committed (see data-pipeline/catalogue-release.ts).
+# Fetched catalogue: shipped as a GitHub release asset, restored with `npm run data:pull`.
+public/data/minor-planets.bin
+public/data/minor-planets-names.json
+public/data/minor-planets-spectral-types.json
+public/data/minor-planets-index.json
+public/data/shapes/
+space-civ-catalogue.tar.gz
+# Derived offline from the catalogue by `npm run data:derived`.
+public/data/minor-planets-habitats.bin
+public/data/minor-planets-population.bin
